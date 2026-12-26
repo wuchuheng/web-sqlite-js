@@ -1,32 +1,19 @@
-import { defineConfig, Plugin } from "vite";
+import { defineConfig } from "vite";
 import { resolve } from "path";
 import dts from "vite-plugin-dts";
+import { sqliteWorkerPlugin } from "./scripts/sqlite-worker-plugin";
 
 const sourceMap = process.env.SOURCE_MAP === "true";
 const minify = process.env.MINIFY === "true"; // Disable minify as default value;
 
-const sqliteOptimizePlugin: Plugin = {
-  name: "sqlite-optimize",
-  transform(code, id) {
-    if (id.includes("sqlite3.mjs")) {
-      return code;
-      // .replace(
-      //   /var ENVIRONMENT_IS_NODE =[\s\S]*?;/,
-      //   "var ENVIRONMENT_IS_NODE = false;",
-      // )
-      // .replace(
-      //   /var ENVIRONMENT_IS_SHELL =[\s\S]*?;/,
-      //   "var ENVIRONMENT_IS_SHELL = false;",
-      // );
-    }
-    return null;
-  },
-};
-
 export default defineConfig({
+  worker: {
+    plugins: () => (minify ? [sqliteWorkerPlugin()] : []),
+  },
   plugins: [
-    sqliteOptimizePlugin,
     dts({
+      include: ["src/**/*.ts"],
+      compilerOptions: { types: ["vite/client", "node"] },
       insertTypesEntry: true,
       rollupTypes: true,
       tsconfigPath: "./tsconfig.json",

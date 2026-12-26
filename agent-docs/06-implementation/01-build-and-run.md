@@ -72,7 +72,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     A[Source Code] --> B[WASM Optimization<br/>wasm-opt -Oz]
-    B --> C[WASM Bundling<br/>base64 encoding]
+    B --> C[WASM Bundling<br/>Zopfli gzip + Base64]
     C --> D[Vite Build<br/>TypeScript -> JS]
     D --> E[Type Generation<br/>.d.ts files]
     E --> F[Minification<br/>Terser]
@@ -86,11 +86,12 @@ flowchart LR
 
 1. **WASM Optimization** (prebuild hook)
    - Optimizes SQLite WASM binary with `wasm-opt -Oz`
-   - Compresses with gzip and base64-encodes
-   - Outputs to `src/jswasm/wasm-asset.js`
+   - `scripts/bundle-sqlite-assets.ts` uses Zopfli to gzip the binary, verifies the decompressed bytes and writes `src/jswasm/wasm-asset.js`.
+   - The same script minifies the OPFS proxy with esbuild and writes the JavaScript as text to `src/jswasm/opfs-proxy-asset.js`.
 
 2. **Vite Build**
    - Compiles TypeScript to ES modules
+   - Production builds use `scripts/sqlite-worker-plugin.ts` to trim unused SQLite JavaScript bindings in the private Worker. When upgrading SQLite, review the initializer and export mappings. The plugin warns and keeps the full glue if the version or expected counts change.
    - Bundles WASM asset inline
    - Generates type definitions
 
@@ -359,7 +360,7 @@ npm run http:docs
 | -------------------- | ----------------------------------------- | --------------- |
 | `npm test`           | Run all tests (build + lint + unit + E2E) | CI + Local      |
 | `npm run test:unit`  | Unit tests only                           | Local           |
-| `npm run test:e2e`   | E2E tests only                            | Local           |
+| `npm run test:e2e`   | Browser tests, including the built Worker | After build     |
 | `npm run test:debug` | E2E tests in debug mode (no parallelism)  | Local debugging |
 
 ### 5.3 Debug Mode
