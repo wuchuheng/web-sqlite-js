@@ -86,6 +86,7 @@ flowchart LR
 
 1. **WASM Optimization** (prebuild hook)
    - The vendored `sqlite3.wasm` comes from [SQLite 3.55.0](https://www.sqlite.org/2026/sqlite-wasm-3550000.zip). Keep it unmodified. The build verifies its SHA-256, removes the private Worker's unused Session and C test exports, and optimizes the module with Binaryen.
+   - To reproduce the official binary independently, follow the [SQLite 3.55.0 source build and verification guide](06-sqlite-wasm-build.md).
    - Upgrade `sqlite3.wasm`, `sqlite3.mjs` and `sqlite3-opfs-async-proxy.js` together. Preserve the inline loader, regular OPFS Blob worker, 3-second wait limit and close-error notification. Keep KVVFS unregistered in the Worker and omit the separate Web Locks proxy. Review the hash, the two trim lists, the version in the production bundle test and the local typings.
    - `scripts/bundle-sqlite-assets.ts` uses Zopfli to gzip the binary, verifies the decompressed bytes and writes `src/jswasm/wasm-asset.js`.
    - The same script minifies the OPFS proxy with esbuild and writes the JavaScript as text to `src/jswasm/opfs-proxy-asset.js`.
