@@ -1,7 +1,3 @@
-<script setup>
-defineEmits(["try-live"]);
-</script>
-
 <template>
   <header class="hero">
     <svg
@@ -14,19 +10,15 @@ defineEmits(["try-live"]);
       stroke-linejoin="round"
       aria-hidden="true"
     >
-      <g transform="translate(34 26) rotate(-9 65 84)">
-        <image href="/logo.svg" x="28" width="82" height="82" />
-        <path d="M10 72q-1 38 1 74c4 24 115 23 116 0l1-74" fill="#a9decb" />
-        <path d="M11 122c4 23 111 23 116-1M10 97c4 23 114 22 118 0" />
-        <path d="M10 72c-1-24 114-24 118 0 2 23-114 23-118 0Z" fill="#dcf6ea" />
-        <path
-          d="M29 94v4m0 20v5m0 20v4"
-          stroke="currentColor"
-          stroke-width="5"
-        />
-        <path class="rays" d="m6 39-13-7m25-6L12 12m98 19 9-13m-1 23 13-4" />
-      </g>
-      <g transform="translate(926 54) rotate(8 85 70)">
+      <image
+        href="/logo.svg"
+        x="15"
+        y="23"
+        width="176"
+        height="176"
+        transform="translate(20 21) scale(.8)"
+      />
+      <g transform="translate(941 64) scale(.8) rotate(8 85 70)">
         <path
           d="M11 123 5 27Q4 21 10 21l46-1 12 12 79-2q5 0 5 5l2 88Z"
           fill="#ecb16f"
@@ -45,18 +37,12 @@ defineEmits(["try-live"]);
     </svg>
 
     <h1>SQLite in your <span>browser.</span></h1>
-    <p>
-      Run SQL without a database server. Your data stays in this browser across
-      page reloads.
-    </p>
+    <p>Run SQL locally. Your data survives page reloads.</p>
 
     <div class="actions">
       <a class="start" href="/getting-started.html">
         Get Started <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
       </a>
-      <button class="try" type="button" @click="$emit('try-live')">
-        <i class="fa-solid fa-play" aria-hidden="true"></i> Try it live
-      </button>
       <div class="vp-doc">
         <div class="language-bash install">
           <button
@@ -66,7 +52,7 @@ defineEmits(["try-live"]);
             title="Copy install command"
           ></button>
           <span aria-hidden="true">$</span>
-          <pre><code>npm install web-sqlite-js</code></pre>
+          <pre><code>npm install web-sqlite-js@2.3.1</code></pre>
         </div>
       </div>
     </div>
@@ -78,7 +64,7 @@ defineEmits(["try-live"]);
   width: min(100%, 1120px);
   position: relative;
   text-align: center;
-  padding: clamp(18px, 3vw, 42px) 0 10px;
+  padding: clamp(18px, 4.1vw, 59px) 0 20px;
   color: var(--vp-c-text-1);
   font-family: var(--vp-font-family-base);
 }
@@ -128,15 +114,14 @@ h1 span::before {
 p {
   font-size: clamp(16px, 1.7vw, 19px);
   color: var(--vp-c-text-2);
-  max-width: 48ch;
+  max-width: 60ch;
   text-wrap: balance;
   margin: 10px auto 24px;
   line-height: 1.55;
 }
 
 .actions,
-.start,
-.try {
+.start {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -144,8 +129,7 @@ p {
   flex-wrap: wrap;
 }
 
-.start,
-.try {
+.start {
   gap: 10px;
   min-height: 46px;
   padding: 4px 19px;
@@ -153,24 +137,15 @@ p {
   color: #222b29;
   border: 2px solid #282a2e;
   box-shadow: 2px 2px #282a2e;
-}
-
-.start {
   background: #ace2c7;
   border-radius: 10% 5% 8% 6% / 20% 16% 13% 25%;
-}
-
-.try {
-  background: #ffe3df;
-  border-radius: 6% 8% 5% 8% / 18% 26% 16% 22%;
 }
 
 i {
   font-size: 0.76em;
 }
 
-.start:is(:hover, :focus-visible),
-.try:is(:hover, :focus-visible) {
+.start:is(:hover, :focus-visible) {
   box-shadow: 3px 3px #282a2e;
   transform: translate(-1px, -1px);
 }
@@ -215,7 +190,7 @@ i {
   }
 }
 
-@media (min-width: 456px) and (max-width: 735px) {
+@media (max-width: 735px) {
   .sketch {
     display: none;
   }
@@ -228,14 +203,50 @@ i {
     gap: 12px 8px;
   }
 
-  .start,
-  .try {
+  .start {
     padding: 4px 9px;
     font-size: 15px;
   }
 
   .vp-doc .install {
     font-size: 13px;
+  }
+}
+
+@media (max-width: 540px) {
+  h1 {
+    font-size: clamp(38px, 11vw, 46px);
+  }
+  .hero {
+    padding: 15px 0 0;
+  }
+  p {
+    font-size: clamp(14px, 3.8vw, 16px);
+    margin: 8px auto 18px;
+  }
+  .actions {
+    flex-direction: column;
+    gap: 13px;
+  }
+  .start {
+    padding: 4px 18px;
+  }
+  .vp-doc .install {
+    height: 36px;
+    background: none;
+    border: 0;
+  }
+  .vp-doc .install button.copy {
+    top: -2px;
+  }
+}
+
+@media (max-width: 355px) {
+  .vp-doc .install {
+    font-size: 12px;
+  }
+  .install span {
+    display: none;
   }
 }
 </style>

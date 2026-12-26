@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import type { Browser } from "playwright";
 
-const library = fileURLToPath(new URL("../../dist/index.js", import.meta.url));
+const library = fileURLToPath(import.meta.resolve("web-sqlite-js"));
 
 export async function checkExamples(browser: Browser, baseURL: string) {
   const page = await browser.newPage({ baseURL, serviceWorkers: "block" });
@@ -13,7 +13,9 @@ export async function checkExamples(browser: Browser, baseURL: string) {
       const [path, id] = section.split("#");
       await page.goto(`/${path}.html#${id}`);
       const code = await page
-        .locator(`#${id} ~ .language-js pre code`)
+        .locator(
+          `#${id} ~ .language-js pre code, #${id} ~ div > .language-js pre code`,
+        )
         .first()
         .innerText({ timeout: 5000 });
       assert.ok(code.includes("web-sqlite-js"), `Missing module in ${section}`);

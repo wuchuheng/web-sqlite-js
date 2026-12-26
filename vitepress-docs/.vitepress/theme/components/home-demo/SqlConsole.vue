@@ -1,6 +1,8 @@
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick, watch } from "vue";
+import { ref, onMounted, onUnmounted, watch } from "vue";
 import { EditorView, basicSetup } from "codemirror";
+import { syntaxHighlighting, HighlightStyle } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import { sql, SQLite } from "@codemirror/lang-sql";
 import {
   EditorState,
@@ -14,10 +16,9 @@ import { keymap } from "@codemirror/view";
 
 const props = defineProps({
   modelValue: String,
-  isProcessing: Boolean,
   canRun: Boolean,
   demo: Boolean,
-  progress: String,
+  stage: String,
   feedback: String,
   paused: Boolean,
   errorMsg: String,
@@ -32,30 +33,8 @@ const emit = defineEmits([
   "execute",
   "user-input",
   "toggle-pause",
+  "replay",
 ]);
-
-const presets = {
-  select: "SELECT * FROM users ORDER BY id",
-  insert:
-    "INSERT INTO users (username, email) VALUES ('baz', 'baz@domain.com');",
-  update: "UPDATE users SET email = 'new@domain.com' WHERE id = 2;",
-  delete: "DELETE FROM users WHERE id = 1;",
-};
-
-const tabIcons = {
-  select: "M5 10h14M5 15h14M12 10v9M5 5h14v14H5z",
-  insert: "M12 5v14M5 12h14",
-  update: "M4 20l1-5L16 4l4 4L9 19zM13 7l4 4",
-  delete: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7",
-};
-const activePreset = ref("select");
-const toolbarRef = ref(null);
-const tabRefs = ref({});
-const tabWidths = ref({});
-const maskStyle = ref({
-  left: "0px",
-  width: "0px",
-});
 
 const editorContainer = ref(null);
 let view = null;
@@ -98,15 +77,15 @@ const sqlSnippets = [
 const myTheme = EditorView.theme(
   {
     "&": {
-      height: "clamp(120px, 20vw, 156px)",
+      height: "100%",
       color: "#1f1f1f",
       backgroundColor: "#fdfbf6",
     },
     ".cm-content": {
       fontFamily: "var(--vp-font-family-mono)",
-      fontSize: "15px",
-      lineHeight: "1.45",
-      padding: "12px 10px",
+      fontSize: "clamp(13px, 1.17vw, 16px)",
+      lineHeight: "1.75",
+      padding: "21px 15px",
       caretColor: "#2d2d2d",
     },
     "&.cm-focused .cm-cursor": {
@@ -143,48 +122,7 @@ const myTheme = EditorView.theme(
   { dark: false },
 );
 
-const updateMask = () => {
-  const el = tabRefs.value[activePreset.value];
-  if (el) {
-    maskStyle.value = {
-      left: `${el.offsetLeft}px`,
-      width: `${el.offsetWidth}px`,
-    };
-  }
-  Object.keys(tabRefs.value).forEach((key) => {
-    if (tabRefs.value[key]) {
-      tabWidths.value[key] = tabRefs.value[key].offsetWidth;
-    }
-  });
-};
-
-const getTabPath = (width) => {
-  const slant = 12;
-  const height = 40;
-  const strokeWidth = 2;
-  const topY = strokeWidth;
-  const bottomY = height;
-  return `M 0,${bottomY} L ${slant},${topY} L ${
-    width - slant
-  },${topY} L ${width},${bottomY}`;
-};
-
-const setPreset = (action, manual = true) => {
-  activePreset.value = action;
-  if (manual) {
-    emit("user-input");
-    emit("update:modelValue", presets[action]);
-  }
-  nextTick(updateMask);
-};
-
-const handleExecute = () => {
-  if (props.canRun && props.modelValue.trim()) emit("execute");
-};
-
-let resizeObserver = null;
 onMounted(() => {
-  // Init CodeMirror
   const startState = EditorState.create({
     doc: props.modelValue,
     extensions: [
@@ -193,13 +131,21 @@ onMounted(() => {
           {
             key: "Mod-Enter",
             run: () => {
-              handleExecute();
+              if (props.canRun) emit("execute");
               return true;
             },
           },
         ]),
       ),
       basicSetup,
+      syntaxHighlighting(
+        HighlightStyle.define([
+          { tag: tags.keyword, color: "#116347", fontWeight: "bold" },
+          { tag: tags.string, color: "#a84127" },
+          { tag: tags.number, color: "#4d5489" },
+          { tag: tags.operator, color: "#555c56" },
+        ]),
+      ),
       sqlConfig.of(
         sql({
           dialect: SQLite,
@@ -207,7 +153,6 @@ onMounted(() => {
           upperCaseKeywords: true,
         }),
       ),
-      // Add snippets as a custom completion source
       SQLite.language.data.of({
         autocomplete: completeFromList(sqlSnippets),
       }),
@@ -228,26 +173,9 @@ onMounted(() => {
     state: startState,
     parent: editorContainer.value,
   });
-
-  if (typeof window !== "undefined" && toolbarRef.value) {
-    resizeObserver = new ResizeObserver(() => {
-      updateMask();
-    });
-    resizeObserver.observe(toolbarRef.value);
-  }
-
-  nextTick(() => {
-    setTimeout(updateMask, 100);
-  });
 });
-
 onUnmounted(() => {
-  if (resizeObserver) {
-    resizeObserver.disconnect();
-  }
-  if (view) {
-    view.destroy();
-  }
+  view?.destroy();
 });
 
 watch(
@@ -259,11 +187,6 @@ watch(
         selection: EditorSelection.cursor((newVal || "").length),
         annotations: Transaction.addToHistory.of(false),
       });
-    }
-
-    if (newVal !== presets[activePreset.value]) {
-      const found = Object.keys(presets).find((key) => presets[key] === newVal);
-      if (found) setPreset(found, false);
     }
   },
 );
@@ -286,7 +209,7 @@ watch(
   { deep: true },
 );
 
-defineExpose({ setPreset });
+defineExpose({ focus: () => view?.focus() });
 </script>
 
 <template>
@@ -298,105 +221,70 @@ defineExpose({ setPreset });
         <span class="light green"></span>
       </div>
       <div class="window-title">SQL editor</div>
-    </div>
-
-    <div class="window-toolbar" ref="toolbarRef">
       <button
-        v-for="(label, key) in {
-          select: 'Select',
-          insert: 'Insert',
-          update: 'Update',
-          delete: 'Delete',
-        }"
-        :key="key"
+        v-if="demo"
         type="button"
-        class="tool-btn"
-        :aria-pressed="activePreset === key"
-        :class="{ active: activePreset === key }"
-        :ref="(el) => (tabRefs[key] = el)"
-        @click="setPreset(key)"
-      >
-        <svg
-          class="tab-svg"
-          :viewBox="`0 0 ${tabWidths[key] || 100} 40`"
-          preserveAspectRatio="none"
-        >
-          <path :d="getTabPath(tabWidths[key] || 100)" class="tab-path" />
-        </svg>
-        <svg
-          class="icon"
-          aria-hidden="true"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path :d="tabIcons[key]" />
-        </svg>
-        {{ label }}
-      </button>
-      <div class="active-tab-mask" :style="maskStyle"></div>
-    </div>
-
-    <div
-      class="window-content"
-      @pointerdown="emit('user-input')"
-      @focusin="emit('user-input')"
-    >
-      <div ref="editorContainer" class="sql-editor-mount"></div>
-    </div>
-
-    <div v-if="demo" class="window-footer">
-      <button
-        type="button"
-        class="run"
-        :disabled="!progress || !!errorMsg"
+        class="pause"
+        :aria-label="paused ? 'Resume' : 'Pause'"
+        :title="paused ? 'Resume' : 'Pause'"
         @click="emit('toggle-pause')"
       >
         <i
           :class="['fa-solid', paused ? 'fa-play' : 'fa-pause']"
           aria-hidden="true"
         ></i>
-        {{ paused ? "Resume" : "Pause" }}
       </button>
-      <span v-if="progress" class="step"
-        >{{ progress }} <span>·</span> {{ feedback }}</span
-      >
-      <span v-else>{{
-        errorMsg ? "Demo unavailable" : "Opening database…"
-      }}</span>
     </div>
-    <div v-else class="window-footer">
+
+    <div
+      class="window-content"
+      :class="{ typing: stage === 'typing' || stage === 'waiting' }"
+      @pointerdown="emit('user-input')"
+      @focusin="emit('user-input')"
+    >
+      <div ref="editorContainer" class="sql-editor-mount"></div>
+    </div>
+
+    <div class="window-footer">
       <button
         type="button"
         class="run"
-        :disabled="!canRun || !modelValue.trim()"
-        @click="handleExecute"
+        :class="{ pressed: stage === 'pressed' }"
+        :disabled="!canRun"
+        @click="emit('execute')"
       >
-        Run SQL
+        <i class="fa-solid fa-play" aria-hidden="true"></i> Run SQL
       </button>
-      <span class="hint">{{
-        isProcessing ? "Running…" : "Ctrl / ⌘ + Enter"
+      <span class="step" :aria-live="demo ? 'off' : 'polite'">{{
+        feedback
       }}</span>
+      <button
+        type="button"
+        class="switch"
+        @click="emit(demo ? 'user-input' : 'replay')"
+      >
+        {{ demo ? "Try it live" : "Replay demo" }}
+        <i
+          :class="['fa-solid', demo ? 'fa-arrow-right' : 'fa-circle-play']"
+          aria-hidden="true"
+        ></i>
+      </button>
     </div>
     <div v-if="errorMsg" class="error-banner" role="alert">{{ errorMsg }}</div>
   </section>
 </template>
 
 <style scoped>
-@import url("/font-awesome/all.min.css");
-
 .sql-window {
   width: 100%;
   max-width: 620px;
   background: #fdfbf6;
-  border: 2px solid #2d2d2d;
+  align-self: stretch;
+  min-height: 314px;
+  color: #252b27;
+  border: 2px solid #292d28;
   border-radius: 12px;
-  box-shadow: 4px 5px 0 rgba(0, 0, 0, 0.15);
+  box-shadow: 4px 5px #252b2721;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -410,9 +298,9 @@ defineExpose({ setPreset });
   display: flex;
   align-items: center;
   justify-content: center;
-  border-bottom: 2px solid #2d2d2d;
+  border-bottom: 2px solid #292d28;
   position: relative;
-  min-height: 36px;
+  height: 62px;
 }
 
 .traffic-lights {
@@ -440,81 +328,15 @@ defineExpose({ setPreset });
 
 .window-title {
   font-weight: 700;
-  font-size: 16px;
+  font-size: 21px;
   color: #2d2d2d;
   font-family: "Kalam", cursive;
 }
 
-.window-toolbar {
-  padding: 8px 10px 0;
-  border-bottom: 2px solid #2d2d2d;
-  display: flex;
-  background: #fdfbf6;
-  position: relative;
-  z-index: 1;
-}
-
-.tool-btn {
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  font-size: 14px;
-  color: #2d2d2d;
-  padding: 6px 14px;
-  min-height: 40px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  position: relative;
-  z-index: 4;
-  margin-bottom: 0;
-  flex: 1;
-  justify-content: center;
-}
-
-.tab-svg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  z-index: -1;
-  overflow: visible;
-}
-
-.tab-path {
-  fill: #fdfbf6;
-  stroke: #2d2d2d;
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  transition: fill 0.2s ease;
-}
-
-.tool-btn:hover .tab-path {
-  fill: #f5f2e9;
-}
-
-.tool-btn.active .tab-path {
-  fill: #d8f3e6;
-}
-
-.active-tab-mask {
-  position: absolute;
-  bottom: -2px;
-  height: 2px;
-  background: #d8f3e6;
-  transition:
-    left 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  z-index: 2;
-}
-.tool-btn .icon {
-  font-size: 14px;
-}
-
 .window-content {
+  flex: 1;
+  min-height: 154px;
+  position: relative;
   border-bottom: 2px solid #2d2d2d;
   background: #fdfbf6;
 }
@@ -527,24 +349,25 @@ defineExpose({ setPreset });
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 16px;
+  height: 62px;
+  gap: 14px;
+  padding: 8px 18px;
+  font-size: 14px;
   background: #fdfbf6;
   color: #2d2d2d;
   font-weight: 600;
 }
 
 .run {
-  padding: 6px 20px;
-  min-height: 44px;
-  background: #d9f2d0;
-  color: #173d20;
+  background: #ace2c7;
+  color: #252b27;
+  box-shadow: 2px 2px #292d28;
+  min-height: 40px;
+  padding: 4px 14px;
+  transition: transform 0.1s;
   border: 2px solid #2d2d2d;
   border-radius: 8px 6px 9px 7px;
   font: 600 14px var(--vp-font-family-base);
-}
-.window-footer {
-  gap: 8px;
-  font-size: 14px;
 }
 .run i {
   font-size: 12px;
@@ -552,70 +375,15 @@ defineExpose({ setPreset });
 }
 .step {
   font-variant-numeric: tabular-nums;
-  color: #365e50;
-}
-.step span {
-  padding-inline: 5px;
-}
-.run:hover:not(:disabled) {
-  box-shadow: 2px 2px 0 #2d2d2d;
-}
-.run:disabled {
-  background: #eeebe5;
-  color: #605d56;
-  cursor: not-allowed;
+  font-size: 12px;
+  font-weight: 500;
+  color: #59615b;
 }
 button:focus-visible,
 .window-content:focus-within {
   outline: 2px solid #174eb9;
   outline-offset: -3px;
 }
-.hint {
-  font: 13px var(--vp-font-family-mono);
-}
-@media (max-width: 520px) {
-  .hint,
-  .tool-btn .icon {
-    display: none;
-  }
-  .window-toolbar {
-    padding: 6px 4px 0;
-  }
-  .tool-btn {
-    padding: 8px 3px;
-    flex: 1;
-    justify-content: center;
-  }
-  .traffic-lights {
-    gap: 3px;
-    left: 8px;
-  }
-  .window-footer {
-    padding: 6px 10px;
-    font-size: 13px;
-  }
-  .run {
-    padding: 5px 12px;
-  }
-  .run:has(+ .hint) {
-    width: 100%;
-  }
-  .tool-btn {
-    font-size: 13px;
-  }
-  .step span {
-    padding-inline: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .active-tab-mask,
-  .tool-btn,
-  .tab-path {
-    transition: none;
-  }
-}
-
 .error-banner {
   overflow-wrap: anywhere;
   background: #ffe8e0;
@@ -623,5 +391,89 @@ button:focus-visible,
   padding: 6px 15px;
   font-size: 13px;
   border-top: 2px solid #2d2d2d;
+}
+.pause {
+  position: absolute;
+  right: 5px;
+  width: 42px;
+  height: 42px;
+  font-size: 14px;
+  color: #555c56;
+}
+.sql-editor-mount {
+  position: absolute;
+  inset: 0;
+}
+.run.pressed,
+.run:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+.switch {
+  margin-left: auto;
+  color: #195b44;
+  font-weight: 600;
+  min-height: 42px;
+}
+.switch:hover {
+  text-decoration: underline;
+}
+.switch i {
+  margin-left: 4px;
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .typing :deep(.cm-line:last-child::after) {
+    content: "";
+    border-left: 2px solid #186044;
+    animation: blink 0.9s step-end infinite;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (max-width: 990px) {
+  .sql-window {
+    min-height: 0;
+  }
+  .window-content {
+    min-height: 135px;
+  }
+}
+@media (max-width: 520px) {
+  .window-header {
+    height: 43px;
+  }
+  .window-title {
+    font-size: 19px;
+  }
+  .window-footer {
+    height: 57px;
+    padding: 6px 11px;
+    font-size: 13px;
+    gap: 8px;
+  }
+  .window-content {
+    min-height: 116px;
+  }
+  .sql-editor-mount :deep(.cm-content) {
+    padding: 12px 6px;
+    font-size: 12px;
+  }
+  .run {
+    padding: 4px 10px;
+    min-height: 36px;
+    font-size: 13px;
+  }
+  .step {
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  .step {
+    display: none;
+  }
 }
 </style>

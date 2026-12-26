@@ -1,10 +1,6 @@
-<script>
-// A new VitePress page can mount before the previous database has closed.
-let databaseWork = Promise.resolve();
-</script>
-
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { runDatabaseWork } from "./home-demo/database-work";
 import SqlConsole from "./home-demo/SqlConsole.vue";
 import WorkerConnector from "./home-demo/WorkerConnector.vue";
 import ResultTable from "./home-demo/ResultTable.vue";
@@ -17,12 +13,12 @@ const PLAYBACK = [
   { preset: "select", sql: SELECT_USERS, verb: "read" },
   {
     preset: "insert",
-    sql: "INSERT INTO users (id, username, email)\nVALUES (3, 'Andy', 'andy@example.com');",
+    sql: "INSERT INTO users\n  (id, username, email)\nVALUES\n  (3, 'Andy', 'andy@example.com');",
     verb: "inserted",
   },
   {
     preset: "update",
-    sql: "UPDATE users\nSET username = 'Alex', email = 'alex@example.com'\nWHERE id = 3;",
+    sql: "UPDATE users\nSET username = 'Alex',\n    email = 'alex@example.com'\nWHERE id = 3;",
     verb: "updated",
   },
   { preset: "delete", sql: "DELETE FROM users WHERE id = 3;", verb: "deleted" },
@@ -33,7 +29,6 @@ const changes = ref(0);
 const paused = ref(false);
 const visible = ref(false);
 let observer;
-const MODE_KEY = "web-sqlite-js:playground";
 const practice = ref(false);
 const dbName = computed(() =>
   practice.value ? "local-demo" : "local-playback",
@@ -44,9 +39,14 @@ const schema = ref({});
 const isProcessing = ref(false);
 const status = ref("opening");
 const errorMsg = ref("");
+const stage = ref("opening");
 const feedback = computed(() => {
-  if (isProcessing.value) return "Running…";
   if (errorMsg.value) return "Stopped";
+  if (isProcessing.value) return "Running…";
+  if (stage.value === "restored") return "Reopened";
+  if (stage.value === "reopening") return "Reopening…";
+  if (stage.value !== "saved") return "";
+  if (practice.value) return "Done";
   const count =
     operation.value.preset === "select"
       ? resultTable.value.length
@@ -55,7 +55,6 @@ const feedback = computed(() => {
 });
 const reducedMotion = ref(false);
 const playground = ref(null);
-const practiceButton = ref(null);
 const consoleRef = ref(null);
 const opfsRef = ref(null);
 let active;
@@ -108,11 +107,9 @@ const disconnect = () => {
   const previous = active;
   active = null;
   if (previous) {
-    databaseWork = databaseWork
-      .then(() => previous.db?.close())
-      .catch((error) => {
-        console.error("Could not close the example database", error);
-      });
+    runDatabaseWork(() => previous.db?.close()).catch((error) => {
+      console.error("Could not close the example database", error);
+    });
   }
 };
 
@@ -126,7 +123,7 @@ const execute = async (session, sql, reset = false) => {
     return;
   isProcessing.value = true;
   errorMsg.value = "";
-  databaseWork = databaseWork.then(async () => {
+  await runDatabaseWork(async () => {
     if (session !== active) return;
     const { db } = session;
     try {
@@ -148,40 +145,115 @@ const execute = async (session, sql, reset = false) => {
       }
     }
   });
-  await databaseWork;
 };
 
-// Schedule only the next step. Pausing, switching databases and leaving the
-// viewport all cancel the pending timer without interrupting a running query.
+const busy = computed(
+  () =>
+    isProcessing.value ||
+    ["pressed", "sending", "executing", "reopening"].includes(stage.value),
+);
+const canRun = computed(
+  () =>
+    status.value === "ready" &&
+    !busy.value &&
+    (practice.value
+      ? !!sqlInput.value.trim()
+      : ["typing", "waiting"].includes(stage.value)),
+);
+
+// Run the statement that was visible on click, even if the user edits during the animation.
+let pending;
+const run = () => {
+  if (!canRun.value) return;
+  if (!practice.value) sqlInput.value = operation.value.sql;
+  pending = sqlInput.value.trim();
+  stage.value = "pressed";
+};
+const arrive = async () => {
+  if (stage.value !== "sending") return;
+  const session = active;
+  stage.value = "executing";
+  if (!reducedMotion.value) await opfsRef.value.pulse();
+  if (session !== active) return;
+  await execute(session, pending);
+  if (session === active) stage.value = errorMsg.value ? "failed" : "saved";
+};
+const reopen = () => {
+  const session = active;
+  stage.value = "reopening";
+  resultTable.value = [];
+  void runDatabaseWork(async () => {
+    try {
+      if (session !== active) return;
+      await session.db.close();
+      session.db = null;
+      const { openDB } = await import("web-sqlite-js");
+      await new Promise((resolve) => setTimeout(resolve, 850));
+      if (session !== active) return;
+      session.db = await openDB(session.name);
+      if (session !== active) return;
+      const rows = await session.db.query(SELECT_USERS);
+      if (session !== active) return;
+      resultTable.value = rows;
+      await opfsRef.value.refresh(session.db);
+      if (session === active) stage.value = "restored";
+    } catch (error) {
+      if (session === active) {
+        status.value = "failed";
+        errorMsg.value = error.message;
+        stage.value = "failed";
+      }
+    }
+  });
+};
+const nextStatement = () => {
+  step.value = (step.value + 1) % PLAYBACK.length;
+  sqlInput.value = reducedMotion.value ? operation.value.sql : "";
+  stage.value = reducedMotion.value ? "waiting" : "typing";
+};
+
+// Schedule only the next animation step so mode changes and pausing cancel its timer.
 watch(
-  [practice, paused, visible, status, isProcessing, errorMsg],
-  (_, _previous, onCleanup) => {
+  [stage, sqlInput, practice, paused, visible, status, errorMsg],
+  (_, _old, cleanup) => {
+    const after = (ms, action) => {
+      const timer = setTimeout(action, ms);
+      cleanup(() => clearTimeout(timer));
+    };
+    if (stage.value === "pressed")
+      return after(
+        reducedMotion.value ? 0 : 150,
+        () => (stage.value = "sending"),
+      );
     if (
       practice.value ||
       paused.value ||
       !visible.value ||
-      status.value !== "ready" ||
-      isProcessing.value ||
-      errorMsg.value
+      errorMsg.value ||
+      status.value !== "ready"
     )
       return;
-    const timer = setTimeout(() => {
-      step.value = (step.value + 1) % PLAYBACK.length;
-      const { preset, sql } = operation.value;
-      consoleRef.value.setPreset(preset, false);
-      sqlInput.value = sql;
-      void execute(active, sql);
-    }, 2600);
-    onCleanup(() => clearTimeout(timer));
+    if (stage.value === "typing") {
+      const text = operation.value.sql;
+      if (sqlInput.value === text) stage.value = "waiting";
+      else
+        after(
+          25,
+          () => (sqlInput.value = text.slice(0, sqlInput.value.length + 1)),
+        );
+    } else if (stage.value === "waiting") after(500, run);
+    else if (stage.value === "saved" && step.value === 1) after(2300, reopen);
+    else if (stage.value === "saved" || stage.value === "restored")
+      after(2300, nextStatement);
   },
 );
-
 const switchMode = (usePractice) => {
   if (active && practice.value === usePractice && status.value !== "failed")
     return;
   disconnect();
   practice.value = usePractice;
   step.value = 0;
+  stage.value = "opening";
   paused.value = reducedMotion.value;
   const session = { name: dbName.value };
   active = session;
@@ -191,12 +263,7 @@ const switchMode = (usePractice) => {
   schema.value = {};
   isProcessing.value = false;
   sqlInput.value = SELECT_USERS;
-  try {
-    sessionStorage.setItem(MODE_KEY, usePractice ? "practice" : "auto");
-  } catch {
-    // Browsers may block session storage independently of OPFS.
-  }
-  databaseWork = databaseWork.then(async () => {
+  void runDatabaseWork(async () => {
     try {
       if (session !== active) return;
       if (!navigator.storage?.getDirectory)
@@ -205,7 +272,7 @@ const switchMode = (usePractice) => {
       if (session !== active) return;
       session.db = await openDB(session.name);
       if (session !== active) return;
-      await setupUsers(session.db, !usePractice);
+      await setupUsers(session.db);
       const rows = await session.db.query(SELECT_USERS);
       await refreshSchema(session);
       if (session !== active) return;
@@ -215,6 +282,16 @@ const switchMode = (usePractice) => {
       await opfsRef.value.refresh(session.db);
       if (session !== active) return;
       status.value = "ready";
+      stage.value = "ready";
+      if (!usePractice) {
+        // Continue from the row on disk so a reload never repeats the INSERT.
+        const saved = rows.find((row) => row.id === 3);
+        if (saved) {
+          step.value = saved.username === "Andy" ? 1 : 2;
+          sqlInput.value = SELECT_USERS;
+          stage.value = "restored";
+        } else nextStatement();
+      }
     } catch (error) {
       if (session !== active) return;
       status.value = "failed";
@@ -224,27 +301,36 @@ const switchMode = (usePractice) => {
 };
 
 const tryLive = () => {
+  if (practice.value) return;
+  history.replaceState(history.state, "", "#practice");
   switchMode(true);
-  practiceButton.value.focus({ preventScroll: true });
-  playground.value.scrollIntoView({ block: "start" });
+  sqlInput.value =
+    "INSERT INTO users (username, email)\nVALUES ('Sam', 'sam@example.com');";
+  nextTick(() => consoleRef.value?.focus());
 };
 
-const runManual = () => {
-  if (practice.value) void execute(active, sqlInput.value.trim());
+const replay = () => {
+  if (location.hash === "#practice")
+    history.replaceState(history.state, "", "#playground");
+  switchMode(false);
+  paused.value = false;
 };
 
-const reload = () => window.location.reload();
-
-const resetUsers = () => {
+const resetUsers = async () => {
+  if (busy.value || status.value !== "ready") return;
+  const target = practice.value ? "practice" : "demo";
   if (
-    !practice.value ||
     !window.confirm(
-      "Replace all rows in the practice users table (local-demo) with the two sample rows?",
+      `Replace all rows in the ${target} users table (${dbName.value}) with the two sample rows?`,
     )
   )
     return;
+  const session = active;
+  stage.value = "resetting";
+  step.value = 0;
   sqlInput.value = SELECT_USERS;
-  void execute(active, SELECT_USERS, true);
+  await execute(session, SELECT_USERS, true);
+  if (session === active) stage.value = errorMsg.value ? "failed" : "saved";
 };
 
 const updateMotion = () => {
@@ -260,14 +346,10 @@ onMounted(() => {
   motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   motion.addEventListener("change", updateMotion);
   updateMotion();
-  let resume = false;
-  try {
-    resume = sessionStorage.getItem(MODE_KEY) === "practice";
-  } catch {
-    // The demo still works without remembering the selected mode.
+  switchMode(location.hash === "#practice" || reducedMotion.value);
+  if (["#practice", "#playground"].includes(location.hash)) {
+    playground.value.scrollIntoView({ block: "start" });
   }
-  if (location.hash === "#playground") tryLive();
-  else switchMode(resume || reducedMotion.value);
 });
 
 onUnmounted(() => {
@@ -278,106 +360,57 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="demo-container">
-    <HeroHeader @try-live="tryLive" />
+  <main class="demo-container">
+    <HeroHeader />
 
     <section id="playground" ref="playground" aria-label="SQLite playground">
-      <div class="mode-picker" role="group" aria-label="Playground mode">
-        <button
-          type="button"
-          :aria-pressed="!practice"
-          @click="switchMode(false)"
-        >
-          Auto Demo
-        </button>
-        <button
-          type="button"
-          ref="practiceButton"
-          :aria-pressed="practice"
-          @click="switchMode(true)"
-        >
-          Playground
-        </button>
-      </div>
-      <p class="instructions" v-if="practice">
-        Use test data only. Choose <b>Insert</b>, run the SQL and check the new
-        row. Reload to see it again.
-      </p>
-      <p class="instructions" v-else>
-        Watch a row change in a separate demo database. Choose a SQL tab to try
-        it yourself.
-      </p>
-
       <div class="main-flow">
         <SqlConsole
           ref="consoleRef"
           v-model="sqlInput"
-          :is-processing="isProcessing"
-          :can-run="practice && status === 'ready' && !isProcessing"
+          :can-run="canRun"
           :demo="!practice"
           :paused="paused"
-          :progress="
-            status === 'ready' ? step + 1 + ' / ' + PLAYBACK.length : ''
-          "
+          :stage="stage"
           :feedback="feedback"
           :error-msg="errorMsg"
           @toggle-pause="paused = !paused"
           :schema="schema"
-          @execute="runManual"
-          @user-input="switchMode(true)"
+          @execute="run"
+          @replay="replay"
+          @user-input="tryLive"
         />
-        <WorkerConnector
-          :key="step"
-          :animate="!practice && status === 'ready'"
-        />
-        <div class="persistence-layer">
+        <WorkerConnector :animate="stage === 'sending'" @arrived="arrive" />
+        <OpfsExplorer
+          :key="dbName"
+          ref="opfsRef"
+          :db-name="dbName"
+          :status="status"
+          :stage="stage"
+          :busy="busy"
+          @reset="resetUsers"
+        >
           <ResultTable
             :data="resultTable"
             :demo="!practice"
             :operation="operation.preset"
-            :status="status"
+            :status="stage === 'reopening' ? 'opening' : status"
             :error="!!errorMsg"
           />
-          <OpfsExplorer
-            :key="dbName"
-            ref="opfsRef"
-            :db-name="dbName"
-            :status="status"
-          />
-        </div>
+        </OpfsExplorer>
       </div>
-      <div v-if="practice || status === 'failed'" class="demo-status">
-        <span role="status">
-          <template v-if="status === 'opening'">Opening database…</template>
-          <template v-else-if="status === 'failed'">
-            Database unavailable.
-            <a
-              v-if="errorMsg.includes('OPFS')"
-              href="/troubleshooting.html#storage"
-              >Check browser storage</a
-            >
-            <a v-else href="/troubleshooting.html#sharedarraybuffer"
-              >Check your setup</a
-            >
-          </template>
-          <template v-else>Practice database ready</template>
-        </span>
-        <template v-if="practice">
-          <button type="button" :disabled="isProcessing" @click="reload">
-            Reload
-          </button>
-          <button
-            type="button"
-            :disabled="status !== 'ready' || isProcessing"
-            @click="resetUsers"
-          >
-            Reset
-          </button>
-        </template>
+      <div v-if="status === 'failed'" class="demo-status" role="status">
+        Database unavailable.
+        <a v-if="errorMsg.includes('OPFS')" href="/troubleshooting.html#storage"
+          >Check browser storage</a
+        >
+        <a v-else href="/troubleshooting.html#sharedarraybuffer"
+          >Check your setup</a
+        >
       </div>
     </section>
     <TechStackFooter />
-  </div>
+  </main>
 </template>
 
 <style scoped>
@@ -389,7 +422,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 32px;
+  gap: 46px;
   color: var(--vp-c-text-1);
   font-family:
     "Kalam", "Patrick Hand", "Comic Neue", "Comic Sans MS", cursive, sans-serif;
@@ -402,95 +435,27 @@ onUnmounted(() => {
   font-family: var(--vp-font-family-base);
 }
 
-.mode-picker {
-  display: flex;
-  margin: auto;
-  width: fit-content;
-  border: 1px solid var(--vp-c-divider);
-  background: var(--vp-c-bg-alt);
-  border-radius: 12px;
-  padding: 4px;
-}
-.mode-picker button {
-  font-weight: 600;
-  font-size: 14px;
-  min-height: 40px;
-  padding: 0 20px;
-  color: var(--vp-c-text-2);
-  border-radius: 8px;
-}
-.mode-picker button[aria-pressed="true"] {
-  background: var(--vp-c-bg-elv);
-  color: var(--vp-c-brand-1);
-  box-shadow:
-    0 1px 4px #252b272b,
-    inset 0 0 0 1px var(--vp-c-divider);
-}
-.demo-status {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 12px;
-}
-.demo-status button {
-  border-radius: 9px 7px 11px 8px;
-  border: 2px solid currentColor;
-  min-height: 44px;
-}
-button:hover:not(:disabled) {
-  text-decoration: underline;
-}
-button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-button:focus-visible {
-  outline: 3px solid var(--vp-c-brand-1);
-  outline-offset: 3px;
-}
-
-.instructions,
-.demo-status {
-  font-size: 15px;
-  text-align: center;
-  line-height: 1.6;
-}
-.instructions {
-  color: var(--vp-c-text-2);
-  text-wrap: balance;
-  margin: 12px auto 18px;
-}
 .demo-status {
   margin-top: 18px;
+  font-size: 15px;
+  text-align: center;
 }
 .demo-status a {
   color: var(--vp-c-brand-1);
   text-decoration: underline;
 }
-.demo-status button {
-  font: 600 14px var(--vp-font-family-base);
-  padding: 6px 12px;
-}
 
-.main-flow,
-.persistence-layer {
+.main-flow {
   display: grid;
   align-items: center;
   position: relative;
   min-width: 0;
-}
-.main-flow {
-  grid-template-columns: minmax(0, 1.12fr) 184px minmax(0, 1fr);
-}
-.persistence-layer {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) 178px minmax(0, 1fr);
 }
 @media (max-width: 990px) {
   .main-flow {
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+    gap: 0;
     margin: auto;
     max-width: 620px;
   }
@@ -499,10 +464,6 @@ button:focus-visible {
   .demo-container {
     padding: 14px;
     gap: 24px;
-  }
-  .instructions {
-    font-size: 14px;
-    margin-bottom: 14px;
   }
 }
 </style>

@@ -1,3 +1,7 @@
+---
+description: Create, read, update and delete SQLite rows in JavaScript. Bind SQL parameters and inspect results with db.exec and db.query.
+---
+
 # Working with SQLite
 
 Learn the four common operations on a row, often called **CRUD**. You'll create Alice's contact, read it, update her email and delete the contact.

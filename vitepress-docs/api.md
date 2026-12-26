@@ -1,3 +1,7 @@
+---
+description: Look up web-sqlite-js methods for opening a browser database, binding SQL parameters, reading rows, running transactions and closing a connection.
+---
+
 # API Reference
 
 Use [Quick Start](/getting-started) to configure your app. Then pick a task below. The [first example](#opendb-filename-options) opens a database, creates a table and closes the connection.
@@ -11,6 +15,7 @@ Use [Quick Start](/getting-started) to configure your app. Then pick a task belo
 | Get rows                            | [`db.query`](#db-query-t-sql-params)                  |
 | Commit multiple operations together | [`db.transaction`](#db-transaction-fn)                |
 | Release the connection              | [`db.close`](#db-close)                               |
+| Discover open databases             | [`window.sqlite`](#window-sqlite)                     |
 | Listen to log events                | [`db.onLog`](#db-onlog-callback)                      |
 | Try a schema change                 | [`db.devTool.release`](#db-devtool-release-config)    |
 | Remove development versions         | [`db.devTool.rollback`](#db-devtool-rollback-version) |
@@ -50,6 +55,51 @@ try {
 ```
 
 The first run and a reload both print `[{ id: 1, username: "Alice" }]`. If your app already has this database open, reuse that connection until the last consumer finishes.
+
+## window.sqlite {#window-sqlite}
+
+From version 2.3.1, read the current window's connections in the console or through [DevTools](/devtools). Both `openDB("users")` and `openDB("users.sqlite3")` use the key `users`. Only one of them can be open at a time in the same window. Each iframe has its own collection.
+
+```js
+const db = window.sqlite?.["users"];
+if (db) console.table(await db.query("SELECT 1 AS ok"));
+```
+
+The registry reserves each name as soon as opening starts. Only a successful open adds an entry. The name remains reserved until the worker confirms close.
+
+Each snapshot is read-only. Its values are the actual application connections, so SQL writes and calls to `close()` affect the application. To see later changes, read `window.sqlite` again. Listeners can subscribe before the first import.
+
+| Event on `window`   | When it fires                                             | What to read                                     |
+| ------------------- | --------------------------------------------------------- | ------------------------------------------------ |
+| `web-sqlite:ready`  | Once when the collection becomes available, even if empty | `Object.keys(window.sqlite)`                     |
+| `web-sqlite:opened` | After a successful open                                   | `window.sqlite[event.detail.dbName]`             |
+| `web-sqlite:closed` | After a successful close                                  | `event.detail.dbName` identifies the removed key |
+
+Install the listeners first and take one initial snapshot. Past events are never replayed. A failed open or close produces no lifecycle event. Unloading the page does not guarantee a final close notification.
+
+```js
+function watchDatabases(onNames) {
+  function sync() {
+    if (window.sqlite) onNames(Object.keys(window.sqlite));
+  }
+
+  window.addEventListener("web-sqlite:ready", sync);
+  window.addEventListener("web-sqlite:opened", sync);
+  window.addEventListener("web-sqlite:closed", sync);
+  sync();
+
+  return () => {
+    window.removeEventListener("web-sqlite:ready", sync);
+    window.removeEventListener("web-sqlite:opened", sync);
+    window.removeEventListener("web-sqlite:closed", sync);
+  };
+}
+
+const stop = watchDatabases(console.log);
+// Call stop() when your view unmounts.
+```
+
+If another script already owns `window.sqlite`, the library leaves it untouched and skips these events. The legacy `window.__web_sqlite.databases["users.sqlite3"].db` and `onDatabaseChange` interface remain available.
 
 ## db.exec {#db-exec-sql-params}
 

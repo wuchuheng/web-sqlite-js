@@ -1,0 +1,23 @@
+# Web SQLite (web-sqlite-js)
+
+> A JavaScript and TypeScript library for running SQLite in a browser. SQLite WebAssembly runs in a Web Worker. The database file lives in the browser's Origin Private File System (OPFS).
+
+Install with `npm install web-sqlite-js@2.3.1`. Serve the app over HTTPS or localhost with cross-origin isolation enabled. No database server is required.
+
+Rows in persistent tables survive reloads on the same origin in the same browser profile. Clearing site data or browser eviction can remove the files. The library does not sync them across devices.
+
+## Documentation
+
+- [Quick start](https://web-sqlite-js.wuchuheng.com/getting-started): Install, open a database and verify a saved row.
+- [Deployment](https://web-sqlite-js.wuchuheng.com/deployment): Set COOP and COEP headers for SharedArrayBuffer.
+- [API reference](https://web-sqlite-js.wuchuheng.com/api): openDB, db.exec, db.query, db.transaction and db.close.
+- [Inspect a live connection](https://web-sqlite-js.wuchuheng.com/devtools) with the SQLite panel or `window.sqlite` in 2.3.1.
+- [Storage](https://web-sqlite-js.wuchuheng.com/storage): OPFS layout, origin boundaries and retention limits.
+- [Transactions](https://web-sqlite-js.wuchuheng.com/transactions): Commit and rollback examples.
+- [Migrations](https://web-sqlite-js.wuchuheng.com/releases): Update a schema while preserving user rows.
+- [Troubleshooting](https://web-sqlite-js.wuchuheng.com/troubleshooting): Browser requirements, duplicate connections and missing data.
+
+## Project
+
+- [npm package](https://www.npmjs.com/package/web-sqlite-js)
+- [Source code](https://github.com/wuchuheng/web-sqlite-js)

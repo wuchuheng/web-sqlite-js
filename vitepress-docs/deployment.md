@@ -1,3 +1,7 @@
+---
+description: Configure COOP and COEP response headers for browser SQLite and verify that your page can use SharedArrayBuffer.
+---
+
 # Deployment and HTTP headers
 
 Choose the server that returns your app's **HTML**. It sends two response headers so the browser can isolate the page and enable shared memory. Putting these headers on a database API or in a client-side `fetch` request leaves the page unchanged.
@@ -26,21 +30,7 @@ Restart the dev server. These settings apply to local development and preview. C
 
 For the Next.js server, add [headers](https://nextjs.org/docs/app/api-reference/config/next-config-js/headers) to `next.config.mjs`. For a static export, set them on the host serving the exported files.
 
-```js
-export default {
-  async headers() {
-    return [
-      {
-        source: "/:path*",
-        headers: [
-          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-          { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
-        ],
-      },
-    ];
-  },
-};
-```
+<!--@include: ./.vitepress/quick-start/NextHeaders.md-->
 
 Open the database in the browser, for example in a client-side event handler. The server rendering your page has no access to the visitor's OPFS files.
 

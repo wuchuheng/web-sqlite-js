@@ -5,13 +5,23 @@ import { buildCdnExample, cdnExample } from "./cdn-example";
 import { withPwa } from "@vite-pwa/vitepress";
 import { pwaOptions } from "./pwa";
 import { isolationHeaders } from "./preview";
+import { appDescription, appName, pageMetadata, siteUrl } from "./seo";
 
 // https://vitepress.dev/reference/site-config
 export default withPwa(
   defineConfig({
-    title: "web-sqlite-js",
-    description:
-      "Run SQLite in your browser. Store data locally across page reloads, query it with JavaScript and manage schema changes without a database server.",
+    title: appName,
+    description: appDescription,
+    transformPageData: pageMetadata,
+    sitemap: {
+      hostname: siteUrl,
+      // Cloudflare redirects .html to the extensionless URL.
+      transformItems: (items) =>
+        items.map((item) => ({
+          ...item,
+          url: item.url.replace(/\.html$/, ""),
+        })),
+    },
     buildEnd: ({ outDir }) => buildCdnExample(outDir),
     srcExclude: ["api-examples.md", "markdown-examples.md"],
     markdown: {
@@ -70,13 +80,8 @@ export default withPwa(
     vite: {
       resolve: {
         alias: {
-          "web-sqlite-js": resolve(__dirname, "../../"),
           "@": resolve(__dirname, "../../src"),
         },
-      },
-      // Ensure worker is handled correctly if imported from src
-      worker: {
-        format: "es",
       },
       plugins: [
         {

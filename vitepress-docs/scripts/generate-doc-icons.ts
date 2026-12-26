@@ -124,7 +124,10 @@ async function main(): Promise<void> {
 
   let browser: Browser | null = null;
   try {
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({
+      headless: true,
+      executablePath: process.env.DIANZHI_SYSTEM_CHROMIUM,
+    });
   } catch (error) {
     console.error(
       "Failed to launch Chromium. Install Playwright browsers with `npx playwright install chromium` and retry.",

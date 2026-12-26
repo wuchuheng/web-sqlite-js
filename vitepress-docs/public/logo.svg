@@ -1,30 +1,41 @@
-<svg id="shiro-svg" width="300" height="300" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg" class="z-10 relative transition-all duration-500">
-                <!-- Group for the whole character -->
-                <g id="shiro-lines" stroke="black" stroke-width="10" fill="none" class="sketch-stroke">
-                    
-                    <!-- Left Ear -->
-                    <path d="M 70 90 Q 40 70 30 100 Q 25 120 70 125" fill="white" class="fill-area"></path>
-                    <!-- Right Ear -->
-                    <path d="M 330 110 Q 370 90 390 120 Q 400 150 370 150 Q 350 150 330 130" fill="white" class="fill-area"></path>
-                    <!-- Tail -->
-                    <path d="M 280 340 Q 310 320 330 330 Q 350 340 340 360 Q 320 380 300 370 Q 290 360 270 360" fill="white" class="fill-area"></path>
-                    <!-- Body -->
-                    <path d="M 140 260 Q 130 300 120 350 Q 110 380 150 380 L 170 380 Q 175 340 200 340 Q 225 340 230 380 L 250 380 Q 290 380 280 340 Q 270 300 260 260" fill="white" stroke-linejoin="round" class="fill-area"></path>
-                    <!-- Head -->
-                    <path d="M 80 120 Q 70 80 100 60 Q 130 40 160 50 Q 190 30 220 50 Q 260 40 290 70 Q 330 90 320 140 Q 340 180 310 210 Q 330 250 280 260 Q 240 280 200 270 Q 150 280 110 250 Q 70 230 80 180 Q 60 140 80 120" fill="white" class="fill-area"></path>
-                    <!-- Eyebrows -->
-                    <path d="M 100 100 Q 120 70 150 100" fill="none"></path>
-                    <path d="M 250 110 Q 280 90 310 120" fill="none"></path>
-                    <!-- Eyes -->
-                    <circle cx="130" cy="140" r="7" fill="black" stroke="none" class="eye-fill"></circle>
-                    <circle cx="270" cy="150" r="7" fill="black" stroke="none" class="eye-fill"></circle>
-                    <!-- Mouth -->
-                    <path d="M 170 180 Q 190 170 210 180 Q 230 190 220 185 Q 200 195 170 180" fill="black" class="mouth-fill"></path>
-                    <!-- Blush -->
-                    <g id="blush-lines" stroke="#ff8888" stroke-width="3">
-                        <line x1="280" y1="190" x2="270" y2="210"></line>
-                        <line x1="295" y1="195" x2="285" y2="215"></line>
-                        <line x1="310" y1="200" x2="300" y2="220"></line>
-                    </g>
-                </g>
-            </svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-19 -3 176 176" width="300" height="300" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .rays { stroke: #f7f4ec }
+    }
+    @media (max-width: 48px) {
+      .rays { stroke-width: 6 }
+      .face { stroke-width: 21 }
+      .eyes { stroke-width: 13 }
+      .database { stroke-width: 5.5 }
+      .blush, .brows { display: none }
+    }
+    @media (max-width: 20px) {
+      .rays { stroke-width: 8 }
+      .database { stroke-width: 9 }
+      .face { stroke-width: 32 }
+      .eyes { stroke-width: 23 }
+      .lights { display: none }
+    }
+  </style>
+  <g transform="rotate(-9 65 84)">
+    <path class="rays" d="M6 39-7 32M18 26 12 12M110 31 119 18M118 41 131 37" stroke="#282a2e" stroke-width="3"/>
+    <g class="face" transform="translate(28 0) scale(.205)" fill="white" stroke="black" stroke-width="10">
+      <path d="M70 90Q40 70 30 100Q25 120 70 125M330 110Q370 90 390 120Q400 150 370 150Q350 150 330 130"/>
+      <path d="M80 120Q70 80 100 60Q130 40 160 50Q190 30 220 50Q260 40 290 70Q330 90 320 140Q340 180 310 210Q330 250 280 260Q240 280 200 270Q150 280 110 250Q70 230 80 180Q60 140 80 120Z"/>
+      <path class="brows" d="M100 100Q120 70 150 100M250 110Q280 90 310 120" fill="none"/>
+      <g class="eyes" fill="black" stroke-width="0">
+        <circle cx="130" cy="140" r="7"/>
+        <circle cx="270" cy="150" r="7"/>
+      </g>
+      <path d="M170 180Q190 170 210 180Q230 190 220 185Q200 195 170 180" fill="black"/>
+      <path class="blush" d="M280 190l-10 20m25-15-10 20m25-15-10 20" stroke="#ff8888" stroke-width="3"/>
+    </g>
+    <g class="database" stroke="#282a2e" stroke-width="3">
+      <path d="M10 72q-1 38 1 74c4 24 115 23 116 0l1-74" fill="#a9decb"/>
+      <path d="M11 122c4 23 111 23 116-1M10 97c4 23 114 22 118 0"/>
+      <path d="M10 72c-1-24 114-24 118 0 2 23-114 23-118 0Z" fill="#dcf6ea"/>
+      <path class="lights" d="M29 94v4m0 20v5m0 20v4" stroke-width="5"/>
+    </g>
+  </g>
+</svg>

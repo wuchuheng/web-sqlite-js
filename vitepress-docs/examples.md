@@ -1,12 +1,22 @@
+---
+description: Try web-sqlite-js in the browser playground, load it from a CDN or build a small notes example with a local SQLite database.
+---
+
 # Examples
 
 Choose where to run your first example.
 
 | Where                                                                                 | What to try                                                                          |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [Live demo](/#playground)                                                             | Select **Insert** and press **Run SQL**. Reload to see the new row again.            |
+| [Live demo](/#playground)                                                             | Choose **Try it live** and run the insert below. Reload to see Sam again.            |
 | <a href="/examples/cdn.html" target="_blank" rel="noopener">Plain HTML with a CDN</a> | See a note saved in this browser. Open the page source to see the JavaScript module. |
 | [Your own Vite project](/getting-started)                                             | Set up the response headers, then run JavaScript in the entry module.                |
+
+In the practice editor, use this statement if it is not already filled in. Choose **Run SQL** once, then reload the page. You can also [inspect this row in DevTools](/devtools).
+
+```sql
+INSERT INTO users (username, email) VALUES ('Sam', 'sam@example.com');
+```
 
 The playground accepts SQL. The examples below use JavaScript to call SQLite from your app.
 

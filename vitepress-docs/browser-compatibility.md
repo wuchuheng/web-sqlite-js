@@ -1,3 +1,7 @@
+---
+description: Check whether your browser and site support SQLite WebAssembly, Web Workers, OPFS and SharedArrayBuffer before opening a database.
+---
+
 # Browser compatibility
 
 Check the browser **on the page that will run SQLite**. A browser can open the demo here and still fail on your own site if the host sends different headers. Run this in the browser console.
@@ -28,7 +32,7 @@ If every check passes, [write a row](/getting-started#usage), then [read it back
 
 ## Which browser should I use? {#minimum-browser-versions}
 
-**What we tested** — With `web-sqlite-js@2.3.0` on localhost and both headers enabled, Chromium 159 saved a bound insert across a reload and rolled back a failed transaction. In the built Playground, Chromium 143 and Firefox 144 also saved a new row across a reload.
+**What we tested** — Chromium 143 ran the 2.3.1 Playground and verified the active connection through [`window.sqlite`](/api#window-sqlite). With `web-sqlite-js@2.3.0` on localhost and both headers enabled, Chromium 159 saved a bound insert across a reload and rolled back a failed transaction. In the built Playground, Chromium 143 and Firefox 144 also saved a new row across a reload.
 
 Our Playwright WebKit 26.0 environment reported `crossOriginIsolated = true` but did not expose `navigator.storage.getDirectory`. Check [file access](/troubleshooting#storage) on your device before relying on local storage.
 

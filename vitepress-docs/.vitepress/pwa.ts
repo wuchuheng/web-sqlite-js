@@ -1,9 +1,6 @@
 import { resolve } from "path";
 import type { PwaOptions } from "@vite-pwa/vitepress";
-
-const appName = "web-sqlite-js";
-const appDescription =
-  "Client-side SQLite for the browser: a relational database with persistent storage on the user's device via OPFS.";
+import { appDescription, appName } from "./seo";
 
 export const pwaOptions: PwaOptions = {
   outDir: resolve(__dirname, "dist"),
@@ -11,7 +8,7 @@ export const pwaOptions: PwaOptions = {
   manifest: {
     id: "/",
     name: appName,
-    short_name: "WebSqlite",
+    short_name: appName,
     description: appDescription,
     theme_color: "#f7f4ec",
     background_color: "#f7f4ec",

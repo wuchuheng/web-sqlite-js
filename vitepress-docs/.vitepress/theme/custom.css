@@ -35,6 +35,10 @@
   margin: 0 auto 32px;
 }
 
+.VPNavBarTitle {
+  --vp-nav-logo-height: 38px;
+}
+
 .VPNavBarTitle .title {
   letter-spacing: -0.025em;
 }
@@ -80,6 +84,54 @@
 
 .VPDoc .vp-doc td:first-child {
   font-weight: 500;
+}
+
+.quick-start .vp-doc h2 {
+  margin-top: 24px;
+  padding-top: 16px;
+}
+
+.setup-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 20px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.setup-picker select {
+  appearance: auto;
+  cursor: pointer;
+  font: inherit;
+  padding: 8px 12px;
+  border: 1px solid var(--vp-c-brand-1);
+  border-radius: 8px;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  min-height: 42px;
+}
+
+.setup-picker option {
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-1);
+}
+
+@media (max-width: 640px) {
+  .quick-start .vp-doc pre code {
+    width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.quick-start .vp-doc summary {
+  cursor: pointer;
+  color: var(--vp-c-brand-1);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 32px;
 }
 
 :focus-visible {

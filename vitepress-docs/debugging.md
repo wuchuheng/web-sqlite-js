@@ -1,3 +1,7 @@
+---
+description: Trace SQL queries, inspect bound parameters and subscribe to database logs with web-sqlite-js debug mode and db.onLog.
+---
+
 # Debugging and logging
 
 If a query returns unexpected rows, start with [debug mode](#debug-mode) to inspect the SQL and its parameters. If your app needs to react to an event, [subscribe to logs](#logging). To browse the table itself, open [Web SQLite DevTools](/devtools).

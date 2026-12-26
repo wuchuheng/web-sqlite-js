@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from "vue";
+import ExpectedOutput from "./ExpectedOutput.md";
 import FirstQuery from "./FirstQuery.md";
 
 const videoDialog = ref(null);
@@ -11,49 +12,6 @@ function watchVideo() {
   showVideo.value = true;
   videoDialog.value.showModal();
 }
-
-const features = [
-  {
-    icon: "database",
-    title: "SQLite queries",
-    href: "/essentials.html#execute",
-    description: "Create a contact, look it up by name and update its email.",
-  },
-  {
-    icon: "folder-open",
-    title: "Local storage",
-    href: "/storage.html",
-    description:
-      "Reopen your database after a reload. Clearing site data can remove it.",
-  },
-  {
-    icon: "gears",
-    title: "Web Workers",
-    href: "/storage.html#web-worker",
-    description:
-      "Keep the interface responsive by running queries in a background thread.",
-  },
-  {
-    icon: "rotate-left",
-    title: "Transactions",
-    href: "/transactions.html#rollback",
-    description:
-      "Save related changes together or roll them all back if a step fails.",
-  },
-  {
-    icon: "code-branch",
-    title: "Schema migrations",
-    href: "/releases.html",
-    description:
-      "Apply versioned schema changes when someone opens your updated app.",
-  },
-  {
-    icon: "magnifying-glass",
-    title: "DevTools",
-    href: "/devtools.html",
-    description: "Explore saved rows and inspect SQL logs in Chrome DevTools.",
-  },
-];
 </script>
 
 <template>
@@ -71,18 +29,8 @@ const features = [
       </div>
       <div class="vp-doc"><FirstQuery /></div>
       <div>
-        <ol class="steps">
-          <li><code>openDB</code> opens a local database.</li>
-          <li><code>exec</code> creates the table and saves Alice.</li>
-          <li><code>query</code> reads the row with ID 1.</li>
-          <li><code>close</code> releases the connection. The file stays.</li>
-        </ol>
         <h3>Expected output</h3>
-        <pre><code>[{
-  id: 1,
-  username: "Alice",
-  email: "alice@example.com"
-}]</code></pre>
+        <div class="output"><ExpectedOutput /></div>
         <a class="link" href="/essentials.html">Try the CRUD tutorial →</a>
       </div>
     </section>
@@ -90,40 +38,36 @@ const features = [
     <section>
       <h2>How it works</h2>
       <p>
-        SQLite runs as WebAssembly in a Web Worker, so your page stays
-        responsive. The worker reads and writes a file in this site’s origin
-        private file system (OPFS).
+        Web SQLite (<code>web-sqlite-js</code>) is a JavaScript and TypeScript
+        library that runs SQLite WebAssembly in a Web Worker. It stores the
+        database in the browser’s
+        <a href="/storage.html">Origin Private File System (OPFS)</a>. Data
+        survives page reloads on the same origin in the same browser profile.
+        Clearing site data can remove it.
       </p>
       <div class="architecture">
         <ImagePreviewer mobile="/diagrams/architecture-mobile.svg"
           ><img
             src="/diagrams/architecture.svg"
-            width="891"
-            height="132"
+            width="986"
+            height="185"
             loading="lazy"
-            alt="Your app sends SQL to SQLite in a worker and receives results. SQLite reads and writes a local file in OPFS."
+            alt="Your app sends SQL to a Web Worker and receives results. SQLite runs in the worker and reads and writes a local database file in OPFS."
         /></ImagePreviewer>
       </div>
-      <ul class="features">
-        <li v-for="feature in features" :key="feature.href">
-          <a :href="feature.href">
-            <i
-              :class="['fa-solid', 'fa-' + feature.icon]"
-              aria-hidden="true"
-            ></i>
-            <h3>{{ feature.title }} <span aria-hidden="true">→</span></h3>
-            <p>{{ feature.description }}</p>
-          </a>
-        </li>
-      </ul>
+      <nav class="guides" aria-label="Advanced guides">
+        <a class="link" href="/transactions.html">Transactions →</a>
+        <a class="link" href="/releases.html">Schema migrations →</a>
+      </nav>
     </section>
 
     <section class="extension">
       <div>
         <h2>Inspect your database</h2>
         <p>
-          Add the SQLite panel to Chrome DevTools. Browse tables, run queries
-          and follow changes while your app is open.
+          <a href="/devtools.html">Inspect the practice database</a> in Chrome
+          DevTools or read <code>window.sqlite["local-demo"]</code> in the page
+          console.
         </p>
         <a
           class="link"
@@ -229,8 +173,7 @@ p a,
 }
 
 p a,
-a:hover,
-a:hover h3 {
+a:hover {
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
@@ -249,6 +192,10 @@ a:hover h3 {
 }
 
 @media (min-width: 861px) {
+  .details {
+    margin-top: clamp(24px, 5vw, 68px);
+  }
+
   .example {
     grid-template-columns: 1.45fr 1fr;
     row-gap: 0;
@@ -268,7 +215,11 @@ a:hover h3 {
   }
 }
 
-.example pre {
+.output :deep(.copy),
+.output :deep(.lang) {
+  display: none;
+}
+.output :deep(pre) {
   margin: 8px 0 18px;
   border-left: 3px solid #70b393;
   padding-left: 14px;
@@ -302,16 +253,6 @@ a:hover h3 {
   padding: 0 16px;
 }
 
-.steps {
-  margin: 0 0 20px;
-  padding-left: 1.25em;
-  list-style: decimal;
-  font-size: 15px;
-}
-.steps code {
-  font-weight: 600;
-  color: var(--vp-c-brand-1);
-}
 .link svg {
   display: inline;
   vertical-align: middle;
@@ -320,37 +261,11 @@ a:hover h3 {
   max-width: 900px;
   margin: 22px auto;
 }
-.features {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 26px;
-  margin-top: 32px;
-}
-
-.features a {
-  position: relative;
-  display: block;
-  padding: 10px 8px 10px 42px;
-  border-radius: 10px;
-  height: 100%;
-  text-decoration: none;
-}
-
-.features i {
-  position: absolute;
-  left: 10px;
-  top: 15px;
-  color: var(--vp-c-brand-1);
-  font-size: 19px;
-}
-
-.features p {
-  margin: 4px 0 0;
-  font-size: 15px;
-}
-
-.features a:is(:hover, :focus-visible) {
-  background: var(--vp-c-brand-soft);
+.guides {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 24px;
 }
 .preview {
   display: grid;
@@ -431,9 +346,6 @@ video {
 }
 
 @media (max-width: 860px) {
-  .features {
-    grid-template-columns: repeat(2, 1fr);
-  }
   .example,
   .extension {
     grid-template-columns: 1fr;
@@ -445,11 +357,6 @@ video {
 }
 
 @media (max-width: 560px) {
-  .features {
-    grid-template-columns: 1fr;
-    gap: 18px;
-  }
-
   .vp-doc :deep(.language-js pre) {
     padding-top: 48px;
   }

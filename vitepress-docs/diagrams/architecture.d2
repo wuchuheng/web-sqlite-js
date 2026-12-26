@@ -1,6 +1,6 @@
 vars.d2-config: {
   title: SQLite in the browser
-  description: JavaScript passes SQL to SQLite WASM in a Web Worker. SQLite reads and writes a local file in OPFS. Results return to your app.
+  description: JavaScript passes SQL to SQLite WASM in a Web Worker. SQLite reads and writes a local database file in OPFS. Results return to your app.
 }
 grid-rows: 1
 horizontal-gap: 200
@@ -17,12 +17,12 @@ app: "Your app\nJavaScript" {
 }
 worker: "Web Worker\nSQLite WASM" {
   class: step
-  style.fill: "#ACE2CA"
-}
-file: "OPFS\nLocal file" {
-  shape: page
-  class: step
   style.fill: "#FFDC99"
+}
+file: "SQLite database\nLocal OPFS file" {
+  shape: cylinder
+  class: step
+  style.fill: "#B8E5D4"
 }
 app <-> worker: SQL / results {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#19604F"}
 worker <-> file: Read / write {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#19604F"}

@@ -1,3 +1,7 @@
+---
+description: Apply versioned SQLite schema migrations in the browser, preserve existing user data and test releases before deployment.
+---
+
 # Database Migrations {#releases-versioned-migrations}
 
 Your app already stores usernames. A new feature needs a role for every user, including people who ran the old app. A **migration** changes the table while keeping their rows.

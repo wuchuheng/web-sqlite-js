@@ -1,8 +1,8 @@
-<h1 align="center">web-sqlite-js</h1>
+<h1 align="center">Web SQLite</h1>
 
 <p align="center">
   <a href="https://web-sqlite-js.wuchuheng.com" target="_blank">
-    <img src="vitepress-docs/public/web-sqlite-js.gif" width="80%" style="border-radius: 10px;"  />
+    <img src="vitepress-docs/public/web-sqlite-js.gif" alt="Running SQL in the Web SQLite browser playground" width="80%" style="border-radius: 10px;" />
   </a>
 </p>
 
@@ -12,9 +12,6 @@
   </a>
   <a href="https://www.npmjs.com/package/web-sqlite-js" target="_blank">
     <img src="https://img.shields.io/npm/v/web-sqlite-js.svg" alt="NPM Version" />
-  </a>
-  <a href="https://github.com/wuchuheng/web-sqlite-js/discussions" target="_blank">
-    <img src="https://img.shields.io/badge/v2.2.0-two--tier%20validation-brightgreen" alt="v2.2.0" />
   </a>
   <a href="https://github.com/wuchuheng/web-sqlite-js/blob/main/LICENSE" target="_blank">
     <img src="https://img.shields.io/github/license/wuchuheng/web-sqlite-js.svg" alt="License" />
@@ -27,7 +24,7 @@
   </a>
 </p>
 
-Run SQLite in the browser without a database server. A Web Worker executes SQL and the Origin Private File System (OPFS) keeps your database across reloads on the same site and browser. Clearing site data can remove it.
+Web SQLite (`web-sqlite-js`) is a JavaScript and TypeScript library for running SQLite in the browser without a database server. A Web Worker executes SQL using WebAssembly. The Origin Private File System (OPFS) keeps your database across reloads on the same origin in the same browser profile. Clearing site data can remove it.
 
 [Try the playground](https://web-sqlite-js.wuchuheng.com/#playground) · [Quick Start](https://web-sqlite-js.wuchuheng.com/getting-started) · [API reference](https://web-sqlite-js.wuchuheng.com/api) · [Troubleshooting](https://web-sqlite-js.wuchuheng.com/troubleshooting)
 
@@ -39,6 +36,7 @@ Run SQLite in the browser without a database server. A Web Worker executes SQL a
 - [Transactions](#transactions)
 - [Schema Migrations](#schema-migrations)
 - [Debug mode](#debug-mode)
+- [Inspect an open database](#inspect-an-open-database)
 - [Structured Logging](#structured-logging)
 
 ## Features
@@ -55,16 +53,16 @@ Run SQLite in the browser without a database server. A Web Worker executes SQL a
 
 ## Quick start
 
-In a browser app with a bundler, install the package.
+Install the same release as the Playground in a browser app with a bundler.
 
 ```bash
-npm install web-sqlite-js
+npm install web-sqlite-js@2.3.1
 ```
 
 For plain HTML, use the [CDN example](https://web-sqlite-js.wuchuheng.com/examples/cdn.html) or put the [usage example](#usage) in a module script and replace its import with this one.
 
 ```js
-import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.3.0/dist/index.js";
+import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.3.1/dist/index.js";
 ```
 
 Both approaches require a secure context (HTTPS or localhost) and the following response headers.
@@ -233,6 +231,18 @@ See [Database migrations](https://web-sqlite-js.wuchuheng.com/releases) for a wo
 - **Test Migrations**: Always test migrations on a clean database
 - **Incremental Changes**: Keep migrations focused on single schema changes
 
+## Inspect an open database
+
+With version 2.3.1, the console and [Chrome DevTools](https://web-sqlite-js.wuchuheng.com/devtools) can use the same live connection as your app. Open the [practice database](https://web-sqlite-js.wuchuheng.com/#practice), wait for the table to load and run this in the page console.
+
+```js
+console.log(Object.keys(window.sqlite));
+const db = window.sqlite["local-demo"];
+console.table(await db.query("SELECT * FROM users ORDER BY id"));
+```
+
+The key omits the final `.sqlite3`. Opening the same name twice in one window fails. Listen on `window` for `web-sqlite:ready`, `web-sqlite:opened` and `web-sqlite:closed`. Read [the current snapshot](https://web-sqlite-js.wuchuheng.com/api#window-sqlite) after subscribing so you also see connections opened earlier. Calling `close()` on one of these instances closes the app's connection.
+
 ## Structured Logging
 
 Register a callback with `db.onLog` and call the returned function to stop receiving events. Log levels include `debug` for SQL, `info` for lifecycle events and `error` for failures.
@@ -254,24 +264,23 @@ Multiple subscribers can listen at once. Each receives its own unsubscribe funct
 
 ## Deploy the documentation
 
-From a fresh checkout, run `npm ci`, `npm run build` and `npm run docs:build`.
-The docs build checks that this README, Quick Start and the CDN sample pin
-the same published version. Verify the CDN import before updating all three.
+From a fresh checkout, run `npm ci` and `npm run docs:build`.
+The Playground and example checks use the exact npm version in `vitepress-docs/package.json`. The build checks that this README, Quick Start and the CDN sample use the same version. Verify the npm and CDN files before updating the pins together.
 
 The build renders `vitepress-docs/diagrams/*.d2` with D2 v0.11.0 when available.
 Commit edited sources and their generated SVGs in `vitepress-docs/public/diagrams`
 together. Builds without D2 use those checked-in files.
 
 Use `npm run docs:preview` to try the built site with both response headers.
-Run `npm run docs:check` to test demo playback, practice data, navigation, search and the published code examples against the local library build.
+Run `npm run docs:check` to test demo playback, practice data, navigation, search and the published code examples against the pinned npm package.
 Install Chromium with `npx playwright install chromium` or point
 `DIANZHI_SYSTEM_CHROMIUM` at a local Chromium executable.
 
 ### Cloudflare Workers Static Assets
 
 1. Run `npx wrangler@4.155.0 login` and approve access in your browser.
-2. Run `npm run docs:deploy:cloudflare -- --dry-run` to build the library,
-   docs and CDN example and validate the upload locally.
+2. Run `npm run docs:deploy:cloudflare -- --dry-run` to build the docs
+   and CDN example and validate the upload locally.
 3. Run `npm run docs:deploy:cloudflare` to publish. The shorter
    `npm run docs:deploy` runs the same script.
 
@@ -300,7 +309,7 @@ in **Actions** and choose **Run workflow** on `main`.
 
 ### Self-hosted deployment
 
-Build the library with `npm run build`. Copy `vitepress-docs/.env.example`
+Copy `vitepress-docs/.env.example`
 to `vitepress-docs/.env` if needed and configure SSH access. Verify
 `REMOTE_PATH` points to a dedicated docs directory. The legacy script deletes
 existing non-hidden files there before extracting the archive.

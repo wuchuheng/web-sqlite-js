@@ -1,3 +1,7 @@
+---
+description: Group SQLite writes with db.transaction in JavaScript. Try working examples of a successful commit and an automatic rollback on error.
+---
+
 # Transactions
 
 Suppose a new account needs two records, a user and a log entry. A transaction keeps them together. If the second write fails, the first can be undone as well.

@@ -20,13 +20,6 @@ const message = computed(() => {
 
 <template>
   <section class="table-container" aria-label="Live Data View">
-    <header class="table-header">
-      <i class="fa-solid fa-table" aria-hidden="true"></i>
-      Live Data View
-      <span v-if="!message"
-        >{{ data.length }} {{ data.length === 1 ? "row" : "rows" }}</span
-      >
-    </header>
     <div class="table-scroll" :class="{ demo }">
       <p v-if="message" class="message">{{ message }}</p>
       <table v-else :class="demo && operation">
@@ -58,33 +51,17 @@ const message = computed(() => {
 <style scoped>
 .table-container {
   width: 100%;
+  padding: 15px 16px;
   min-width: 0;
-}
-.table-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 4px 6px;
-  font:
-    700 17px/1.3 Kalam,
-    cursive;
-}
-.table-header span {
-  margin-left: auto;
-  font: 500 13px var(--vp-font-family-base);
-  color: var(--vp-c-text-2);
-}
-.table-header i {
-  font-size: 14px;
 }
 .table-scroll {
   background: #fdfbf6;
   color: #242b27;
-  border: 2px solid #2d2d2d;
+  border: 1px solid #bdbbb0;
   border-radius: 8px;
   overflow: auto;
   max-height: 300px;
-  box-shadow: 3px 3px 0 rgb(0 0 0 / 12%);
+  min-height: 166px;
   font: 14px/1.45 var(--vp-font-family-base);
 }
 .message {
@@ -120,8 +97,8 @@ td {
 }
 /* Reserve the header and three rows, even when the third row is absent. */
 .demo {
-  --row-height: 40px;
-  min-height: calc(4 * var(--row-height) + 4px);
+  --row-height: 41px;
+  min-height: calc(4 * var(--row-height) + 2px);
 }
 .demo table {
   table-layout: fixed;
@@ -169,7 +146,7 @@ td span {
     animation-delay: 120ms;
   }
   .insert .row-enter-active {
-    animation: add 900ms ease-out;
+    animation: add 1750ms ease-out;
   }
   .update .cell-enter-active {
     animation: change 950ms ease-out;
@@ -187,9 +164,10 @@ td span {
   0% {
     opacity: 0;
   }
-  25% {
+  15%,
+  55% {
     opacity: 1;
-    background: #afe9cb;
+    background: #c9f1df;
   }
 }
 @keyframes change {
@@ -207,6 +185,20 @@ td span {
   to {
     opacity: 0;
     background: #ffcfc5;
+  }
+}
+@media (max-width: 530px) {
+  .table-container {
+    padding: 12px;
+  }
+  .demo {
+    --row-height: 34px;
+    min-height: 138px;
+  }
+}
+@media (max-width: 360px) {
+  .table-scroll {
+    font-size: 11px;
   }
 }
 </style>

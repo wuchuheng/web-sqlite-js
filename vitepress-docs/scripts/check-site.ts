@@ -1,22 +1,62 @@
 import assert from "node:assert/strict";
 import { chromium, type Page } from "playwright";
+import type {} from "web-sqlite-js";
 import { preview } from "vite";
 
 import { checkExamples } from "./check-examples";
 
+async function checkMetadata(page: Page) {
+  const origin = "https://web-sqlite-js.wuchuheng.com";
+  const sitemap = await (await page.request.get("/sitemap.xml")).text();
+  const descriptions = new Set<string>();
+  for (const [, url] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+    const { pathname } = new URL(url);
+    await page.goto(pathname === "/" ? "/" : pathname + ".html");
+    assert.equal(
+      await page.locator('link[rel="canonical"]').getAttribute("href"),
+      origin + pathname,
+    );
+    assert.equal(
+      await page.locator('meta[property="og:url"]').getAttribute("content"),
+      url,
+    );
+    const description = await page
+      .locator('meta[name="description"]')
+      .getAttribute("content");
+    assert.ok(description && !descriptions.has(description), url);
+    descriptions.add(description);
+    assert.equal(await page.locator("h1").count(), 1, url);
+  }
+  assert.ok(sitemap.includes(`<loc>${origin}/</loc>`));
+  assert.ok(sitemap.includes(`<loc>${origin}/getting-started</loc>`));
+  await page.goto("/");
+  assert.match(
+    await page.locator("main").innerText(),
+    /web-sqlite-js.*JavaScript and TypeScript/,
+  );
+  const info = await page
+    .locator('script[type="application/ld+json"]')
+    .textContent();
+  assert.ok(info);
+  const site = JSON.parse(info);
+  assert.equal(site.name, "Web SQLite");
+  assert.equal(site.mainEntity.name, "web-sqlite-js");
+}
+
 async function checkPlayback(page: Page) {
   const demo = page.locator("#playground");
-  await demo.getByText("2 rows read", { exact: false }).waitFor();
+  await demo.locator("table.insert").waitFor();
   await page.evaluate(() => document.fonts.ready);
   const frames = await demo.evaluate(async (area) => {
     const table = area.querySelector<HTMLElement>(".table-scroll")!;
     const editor = area.querySelector<HTMLElement>(".sql-window")!;
     const top = editor.offsetTop;
     const height = area.clientHeight;
-    const operations = new Set<string>();
+    const filename = area.querySelector(".filename")!.textContent;
+    const stages = new Set<string>();
     const start = performance.now();
     // A single animation frame with both the old and new cell can move the page.
-    while (performance.now() - start < 15000) {
+    while (performance.now() - start < 45000) {
       if (
         table.scrollWidth > table.clientWidth ||
         table.scrollHeight > table.clientHeight
@@ -24,18 +64,35 @@ async function checkPlayback(page: Page) {
         throw new Error("Transient scrollbar during playback");
       if (area.clientHeight !== height || editor.offsetTop !== top)
         throw new Error("Playback moved the editor or following content");
-      const operation = table.querySelector("table")!.className;
-      operations.add(operation);
-      if (
-        operation === "delete" &&
-        table.querySelectorAll("tbody tr").length === 2
-      )
-        break;
+      if (area.querySelector(".filename")!.textContent !== filename)
+        throw new Error("Database file changed during playback");
+      if (area.querySelector(".database .reopening")) {
+        if (table.querySelector("tbody tr"))
+          throw new Error("Rows still visible during reopen");
+        stages.add("reopening");
+      } else if (area.querySelector(".database .restored")) {
+        if (!table.textContent?.includes("Andy"))
+          throw new Error("Reopened database lost the inserted row");
+        stages.add("restored");
+      } else if (area.querySelector(".database .saved")) {
+        const operation = table.querySelector("table")!.className;
+        if (operation === "update" && !table.textContent?.includes("Alex"))
+          throw new Error("Update did not replace Andy with Alex");
+        stages.add(operation);
+        if (operation === "select") break;
+      }
       await new Promise(requestAnimationFrame);
     }
-    return Array.from(operations);
+    return Array.from(stages);
   });
-  assert.deepEqual(frames, ["select", "insert", "update", "delete"]);
+  assert.deepEqual(frames, [
+    "insert",
+    "reopening",
+    "restored",
+    "update",
+    "delete",
+    "select",
+  ]);
   assert.equal(await demo.locator("tbody tr").count(), 2);
 }
 
@@ -49,6 +106,13 @@ try {
     executablePath: process.env.DIANZHI_SYSTEM_CHROMIUM,
   });
   try {
+    const crawler = await browser.newPage({
+      baseURL: server.resolvedUrls!.local[0],
+      javaScriptEnabled: false,
+    });
+    crawler.setDefaultTimeout(5000);
+    await checkMetadata(crawler);
+    await crawler.close();
     const page = await browser.newPage({
       baseURL: server.resolvedUrls!.local[0],
       viewport: { width: 1440, height: 900 },
@@ -68,23 +132,37 @@ try {
       assert.equal(await demo.getByRole("alert").count(), 0, sql);
     };
 
-    await page.goto("/");
+    await page.goto("/#playground");
     const pause = demo.getByRole("button", { name: "Pause" });
+    const reset = demo.getByRole("button", { name: "Reset users table" });
+    const practice = demo.getByRole("button", { name: "Try it live" });
+    const replay = demo.getByRole("button", { name: "Replay demo" });
     await pause.click();
     await demo.getByRole("button", { name: "Resume" }).click();
     await demo.getByText("Andy", { exact: true }).waitFor();
     await page.reload();
-    await demo.getByText("2 rows read", { exact: false }).waitFor();
+    await demo.getByText("Reopened").waitFor();
+    await pause.click();
+    await demo.getByText("Andy", { exact: true }).waitFor();
+    page.once("dialog", (dialog) => dialog.accept());
+    await reset.click();
+    await demo.getByText("2 rows read").waitFor();
+    await demo
+      .getByText("Andy", { exact: true })
+      .waitFor({ state: "detached" });
     assert.equal(await demo.locator("tbody tr").count(), 2);
     assert.ok(await page.evaluate(() => window.crossOriginIsolated));
     await demo.getByText(/default\.sqlite3/).waitFor();
-    await page.getByRole("button", { name: "Try it live" }).click();
-    await demo.getByText("Practice database ready").waitFor();
-    assert.ok(
-      await demo
-        .getByRole("button", { name: "Playground" })
-        .evaluate((el) => document.activeElement === el),
+    await practice.click();
+    await replay.waitFor();
+    assert.equal(new URL(page.url()).hash, "#practice");
+    await page.waitForFunction(() => window.sqlite?.["local-demo"]);
+    assert.deepEqual(
+      await page.evaluate(() => Object.keys(window.sqlite ?? {})),
+      ["local-demo"],
     );
+    assert.ok(await editor.evaluate((el) => document.activeElement === el));
+    assert.match(await editor.innerText(), /INSERT INTO users[\s\S]*Sam/);
     await query("SELECT value FROM json_each('[1,2,3,4,5,6,7,8,9,10,11,12]')");
     assert.ok(
       await demo
@@ -97,7 +175,6 @@ try {
     await demo.getByText("Marker").waitFor();
 
     // The playback loop writes to ID 3. It must never change practice data.
-    await demo.getByRole("button", { name: "Auto Demo" }).click();
     const phone = await browser.newPage({
       baseURL: server.resolvedUrls!.local[0],
       viewport: { width: 390, height: 844 },
@@ -105,10 +182,33 @@ try {
       isMobile: true,
       colorScheme: "dark",
     });
-    await phone.goto("/");
+    phone.on("pageerror", (error) => errors.push(error.stack ?? error.message));
+    await Promise.all([replay.click(), phone.goto("/")]);
+    assert.equal(new URL(page.url()).hash, "#playground");
+    await page.waitForFunction(() => window.sqlite?.["local-playback"]);
+    assert.deepEqual(
+      await page.evaluate(() => Object.keys(window.sqlite ?? {})),
+      ["local-playback"],
+    );
     await Promise.all([checkPlayback(page), checkPlayback(phone)]);
-    await phone.getByRole("button", { name: "Local database file" }).tap();
-    await phone.getByRole("button", { name: "Download database" }).waitFor();
+    const [download] = await Promise.all([
+      phone.waitForEvent("download"),
+      phone.getByRole("button", { name: "Download database" }).tap(),
+    ]);
+    assert.equal(download.suggestedFilename(), "default.sqlite3");
+    assert.equal(await download.failure(), null);
+    await phone.emulateMedia({ reducedMotion: "reduce" });
+    await phone.getByRole("button", { name: "Replay demo" }).waitFor();
+    await phone.getByRole("button", { name: "Run SQL" }).tap();
+    await phone.locator("#playground").getByText("Done").waitFor();
+    await phone.setViewportSize({ width: 320, height: 780 });
+    assert.ok(
+      await phone.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      "The install command must fit a narrow screen",
+    );
+    await phone.setViewportSize({ width: 390, height: 844 });
     await phone.goto("/transactions.html");
     await phone.getByRole("button", { name: /Enlarge image/ }).tap();
     const dialog = phone.getByRole("dialog", { name: "Image preview" });
@@ -117,9 +217,8 @@ try {
     await phone.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     await phone.close();
-    await demo.getByRole("button", { name: "Playground" }).click();
+    await practice.click();
     await demo.getByText("Marker").waitFor();
-    const reset = demo.getByRole("button", { name: "Reset" });
     page.once("dialog", (dialog) => dialog.dismiss());
     await reset.click();
     await query("SELECT username FROM users WHERE id=3");
@@ -132,14 +231,54 @@ try {
 
     await page.getByRole("link", { name: "Get Started", exact: true }).click();
     await page.locator("#setup-http-headers").waitFor();
+    assert.deepEqual(
+      await page
+        .locator(".vp-doc h2")
+        .evaluateAll((headings) => headings.map((h) => h.id)),
+      ["quick-start", "setup-http-headers", "usage"],
+    );
+    assert.equal(await page.locator(".vp-doc details[open]").count(), 0);
+    assert.equal(
+      await page.locator('link[rel="canonical"]').getAttribute("href"),
+      "https://web-sqlite-js.wuchuheng.com/getting-started",
+    );
+    assert.equal(
+      await page.locator('script[type="application/ld+json"]').count(),
+      0,
+    );
     await page.goBack();
-    await demo.getByText("Practice database ready").waitFor();
-    await page.goto("/getting-started.html#setup-http-headers");
+    await replay.waitFor();
+    await demo.getByRole("cell", { name: "foo", exact: true }).waitFor();
+    await page.goto("/getting-started.html?setup=next#setup-http-headers");
     await page.waitForFunction(
       () => navigator.serviceWorker.controller !== null,
     );
     await page.reload();
-    await page.locator("#setup-http-headers").waitFor();
+    const guide = page.locator(".vp-doc");
+    await guide.locator("#setup-http-headers").waitFor();
+    await guide.getByText("next.config.ts", { exact: true }).waitFor();
+    const picker = guide.getByRole("combobox", { name: "Your setup" });
+    assert.equal(await picker.inputValue(), "next");
+    for (const [choice, config, file] of [
+      ["react", "vite.config.js", "src/App.jsx"],
+      ["vue", "vite.config.js", "src/App.vue"],
+      ["nuxt", "nuxt.config.ts", "app/app.vue"],
+      ["angular", "angular.json", "src/app/app.ts"],
+      ["svelte", "vite.config.js", "src/App.svelte"],
+      ["cdn", "_headers", "index.html"],
+      ["vanilla", "vite.config.js", "src/main.js"],
+    ]) {
+      await picker.selectOption(choice);
+      const text = await guide.innerText();
+      assert.ok(text.includes(config) && text.includes(file), choice);
+      assert.equal(
+        text.includes("npm install web-sqlite-js"),
+        choice !== "cdn",
+      );
+      assert.match(text, /Cross-Origin-Opener-Policy.*same-origin/);
+      assert.match(text, /Cross-Origin-Embedder-Policy.*require-corp/);
+      assert.equal(await guide.locator("#usage ~ div pre:visible").count(), 2);
+    }
 
     for (const [term, destination] of [
       ["db.query", "api.html#db-query-t-sql-params"],
@@ -166,7 +305,7 @@ try {
     await checkExamples(browser, server.resolvedUrls!.local[0]);
     assert.deepEqual(errors, []);
     console.log(
-      "Passed isolation, persistence, stable playback, mobile preview, reset, navigation, search and code examples.",
+      "Passed static metadata, isolation, persistence, stable playback, mobile preview, reset, navigation, search and code examples.",
     );
   } finally {
     await browser.close();

@@ -1,3 +1,7 @@
+---
+description: Learn where SQLite stores files in browser OPFS, how to verify data after a reload and when browser storage can be cleared.
+---
+
 # Persistent storage {#local-storage}
 
 After you close a database, you can open it again and read the rows you saved. The browser keeps the files for the site in the current browser profile.
@@ -28,6 +32,8 @@ try {
 ```
 
 You should still see `[{ username: "Alice" }]`. If you see `no such table: users`, [check the origin and database name](/troubleshooting#missing-data).
+
+![Closing the connection keeps the database file. Reopening the same database lets you read Alice again.](/diagrams/lifecycle.svg)
 
 The [CRUD exercise](/essentials#execute) uses `CREATE TEMP TABLE` so each run starts fresh. Temporary tables disappear when their connection closes. Use `CREATE TABLE` for rows you need after a reload.
 

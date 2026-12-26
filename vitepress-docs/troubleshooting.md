@@ -1,3 +1,7 @@
+---
+description: Fix SharedArrayBuffer, OPFS, duplicate database and worker errors. Learn why local SQLite data might be missing after a reload.
+---
+
 # Troubleshooting and FAQ
 
 Start with the symptom you can observe. If opening the database fails, check the page first. If an operation failed after opening, keep the original database and check what changed.
@@ -41,7 +45,7 @@ The expected result is a `FileSystemDirectoryHandle` for the site's private stor
 
 ## Database is already open {#duplicate-open}
 
-`DatabaseAlreadyOpenError` means an existing connection uses this name in the current page. Reuse that connection or await `db.close()` before reopening. A name with or without `.sqlite3` refers to the same database. If a component creates the connection, check that a re-render or hot reload is not starting another open.
+`DatabaseAlreadyOpenError` means this window is opening, using or closing a connection with that name. In 2.3.1, check [`window.sqlite`](/api#window-sqlite) for open connections. If an open is still pending, share its promise. Await `db.close()` before reopening. A name with or without `.sqlite3` refers to the same database. If a component creates the connection, check that a re-render or hot reload is not starting another open.
 
 ## SQLite worker did not respond {#worker-timeout}
 
@@ -56,7 +60,7 @@ If the callback stalls without a worker timeout, check [how it uses the connecti
 ## My data is missing {#missing-data}
 
 1. Run `location.origin` and compare it with the original session. A Vite dev app on port 5173 and a preview on port 4173 use [separate storage](/storage).
-2. Check the browser profile and exact database name. Opening a new name creates a new database. On this site, **Auto Demo** and **Playground** deliberately use different databases.
+2. Check the browser profile and exact database name. Opening a new name creates a new database. On this site, **Try it live** opens the [practice database](/#practice) (`local-demo.sqlite3`). **Replay demo** switches to a separate file (`local-playback.sqlite3`).
 3. If you recently changed the schema, check which [version](/releases#opfs-layout) you opened. [Inspect the table](/devtools) before running more writes. An empty DevTools panel can simply mean the connection closed.
 
 ::: warning Keep the original files
