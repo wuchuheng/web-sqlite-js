@@ -6,7 +6,6 @@ import {
   WorkerOpenDBOptions,
 } from "../types/message";
 import { DatabaseRegistry } from "../registry/database-registry";
-import { globalNamespace } from "../global/namespace";
 import type {
   DBInterface,
   SQLParams,
@@ -63,15 +62,8 @@ export const openReleaseDB = async ({
   runMutex,
   logDispatcher,
 }: ReleaseManagerDeps): Promise<DatabaseRecord> => {
-  // 1. Input Validation
-  console.debug("[openDB] input validation start");
-  if (typeof filename !== "string" || filename.trim() === "") {
-    throw new Error("filename must be a non-empty string");
-  }
-
   const releaseConfigs = await validateAndHashReleases(options?.releases);
   const hasReleaseConfig = releaseConfigs.length > 0;
-  console.debug("[openDB] input validation end");
 
   const normalizedFilename = normalizeFilename(filename);
   console.debug(`[openDB] normalized filename: ${normalizedFilename}`);
@@ -637,21 +629,13 @@ export const openReleaseDB = async ({
 
   const close = async (): Promise<void> => {
     return runMutex(async () => {
-      // Emit application log for database close
+      // A stale handle cannot close a replacement registered under the same name.
+      if (DatabaseRegistry.get(filename)?.db !== db) return;
+      await sendMsg(SqliteEvent.CLOSE);
+      DatabaseRegistry.unregister(filename);
       logDispatcher.dispatch({
         level: "info",
         data: { action: "close", dbName: normalizedFilename },
-      });
-
-      await sendMsg(SqliteEvent.CLOSE);
-      // Unregister from registry after close
-      DatabaseRegistry.unregister(normalizedFilename);
-
-      // Emit database change event AFTER unregister (so databases list is accurate)
-      globalNamespace._emitEvent({
-        action: "closed",
-        dbName: normalizedFilename,
-        databases: DatabaseRegistry.list(),
       });
     });
   };

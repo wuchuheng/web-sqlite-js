@@ -1,4 +1,4 @@
-import type { DatabaseRecord } from "./DB";
+import type { DBInterface, DatabaseRecord } from "./DB.js";
 
 /**
  * Event emitted when a database is opened or closed
@@ -63,22 +63,20 @@ export interface WebSqliteNamespace {
   onDatabaseChange(callback: (event: DatabaseChangeEvent) => void): () => void;
 }
 
-/**
- * Extend the global Window interface with web-sqlite-js namespace
- * This allows TypeScript to recognize `window.__web_sqlite` property
- */
+/** Database keys omit one trailing .sqlite3 suffix. */
+export type DatabaseEventDetail = { readonly dbName: string };
+export type DatabaseSnapshot = Readonly<Partial<Record<string, DBInterface>>>;
+
 declare global {
   interface Window {
-    /**
-     * web-sqlite-js global namespace
-     * Provides direct access to opened database instances and event subscription
-     */
+    /** Read again after each open or close to get the current membership. */
+    readonly sqlite?: DatabaseSnapshot;
     readonly __web_sqlite: WebSqliteNamespace;
   }
-}
 
-/**
- * Export empty object to make this a module
- * Required for `declare global` augmentation to work
- */
-export {};
+  interface WindowEventMap {
+    "web-sqlite:ready": Event;
+    "web-sqlite:opened": CustomEvent<DatabaseEventDetail>;
+    "web-sqlite:closed": CustomEvent<DatabaseEventDetail>;
+  }
+}

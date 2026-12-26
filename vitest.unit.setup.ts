@@ -6,7 +6,7 @@
 // Create a minimal mock window object for unit tests
 // The namespace is a singleton, so we don't reset it between tests
 if (typeof global.window === "undefined") {
-  global.window = {} as unknown as Window & typeof globalThis;
+  global.window = new EventTarget() as unknown as Window & typeof globalThis;
 }
 
 // Suppress expected error logs from error isolation tests

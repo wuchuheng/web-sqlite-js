@@ -1,11 +1,5 @@
 # web-sqlite-js Developer Tools Integration Guide
 
-**Version**: 2.1.0
-**Last Updated**: 2026-01-12
-**Current Status**: Production v1.1.2 Stable - v2.0.0 Complete - v2.1.0 Implementation Complete
-
----
-
 ## Table of Contents
 
 1. [Overview](#overview)
@@ -32,7 +26,7 @@
 - **Non-blocking Architecture**: All operations run in a Web Worker
 - **Type-Safe API**: Full TypeScript support
 - **Release Versioning**: Built-in migration system for schema evolution
-- **Global Namespace**: Direct database access via `window.__web_sqlite`
+- **Global Namespace**: Direct database access via `window.sqlite[dbName]`
 
 ### Architecture
 
@@ -40,15 +34,15 @@
 graph TB
     subgraph "Main Thread"
         App[User Application]
-        GlobalNS[window.__web_sqlite]
+        GlobalNS[window.sqlite]
         Registry[Database Registry]
         LogDisp[Log Dispatcher]
         MainAPI[openDB/close API]
+        Bridge[Worker Bridge]
+        Mutex[Mutex Queue]
     end
 
     subgraph "Worker Thread"
-        Bridge[Worker Bridge]
-        Mutex[Mutex Queue]
         Worker[SQLite WASM]
     end
 
@@ -59,9 +53,10 @@ graph TB
 
     App -->|openDB| MainAPI
     MainAPI -->|register| Registry
-    MainAPI -->|update| GlobalNS
-    Bridge -->|enqueue| Mutex
-    Mutex -->|execute| Worker
+    Registry -->|publish| GlobalNS
+    MainAPI -->|serialize| Mutex
+    Mutex --> Bridge
+    Bridge -->|execute| Worker
     Worker -->|query| OPFS
     Worker -->|version check| MetaDB
 
@@ -72,53 +67,52 @@ graph TB
 
 ## Quick Start
 
-### Accessing Opened Databases
+With web-sqlite-js 2.3.1, read the current window's connections in the console or through DevTools. Both `openDB("users")` and `openDB("users.sqlite3")` use the key `users`. Only one of them can be open at a time in the same window. Each iframe has its own collection.
 
-```javascript
-// Check if web-sqlite-js is loaded
-if (window.__web_sqlite) {
-  console.log("web-sqlite-js is available");
-
-  // List all opened databases
-  console.log("Opened databases:", Object.keys(window.__web_sqlite.databases));
-}
-
-// Access a specific database
-const dbRecord = window.__web_sqlite.databases["myapp.sqlite3"];
-if (dbRecord) {
-  const db = dbRecord.db;
-  // Use database operations
-  const users = await db.query("SELECT * FROM users");
-}
+```js
+const db = window.sqlite?.["users"];
+if (db) console.table(await db.query("SELECT 1 AS ok"));
 ```
 
-### Subscribing to Database Events
+Each snapshot is read-only. Its values are the actual application connections, so SQL writes and calls to `close()` affect the application. To see later changes, read `window.sqlite` again. Listeners can subscribe before the first import.
 
-```javascript
-// Subscribe to database open/close events
-const unsubscribe = window.__web_sqlite.onDatabaseChange((event) => {
-  console.log(`Database ${event.action}: ${event.dbName}`);
-  console.log("Current databases:", event.databases);
+| Event on `window`   | When it fires                                             | What to read                                     |
+| ------------------- | --------------------------------------------------------- | ------------------------------------------------ |
+| `web-sqlite:ready`  | Once when the collection becomes available, even if empty | `Object.keys(window.sqlite)`                     |
+| `web-sqlite:opened` | After a successful open                                   | `window.sqlite[event.detail.dbName]`             |
+| `web-sqlite:closed` | After a successful close                                  | `event.detail.dbName` identifies the removed key |
 
-  // Access the newly opened database
-  if (event.action === "opened") {
-    const dbRecord = window.__web_sqlite.databases[event.dbName];
-    console.log("Migration SQL:", dbRecord.migrationSQL);
-    console.log("Seed SQL:", dbRecord.seedSQL);
+Install the listeners first and take one initial snapshot. Past events are never replayed. A failed open or close produces no lifecycle event. Unloading the page does not guarantee a final close notification.
+
+```js
+function watchDatabases(onNames) {
+  function sync() {
+    if (window.sqlite) onNames(Object.keys(window.sqlite));
   }
-});
 
-// Unsubscribe when done
-// unsubscribe();
+  window.addEventListener("web-sqlite:ready", sync);
+  window.addEventListener("web-sqlite:opened", sync);
+  window.addEventListener("web-sqlite:closed", sync);
+  sync();
+
+  return () => {
+    window.removeEventListener("web-sqlite:ready", sync);
+    window.removeEventListener("web-sqlite:opened", sync);
+    window.removeEventListener("web-sqlite:closed", sync);
+  };
+}
+
+const stop = watchDatabases(console.log);
+// Call stop() when your view unmounts.
 ```
 
----
+If another script already owns `window.sqlite`, the library leaves it untouched and skips these events. The legacy `window.__web_sqlite.databases["users.sqlite3"].db` and `onDatabaseChange` interface remain available.
 
 ## Global Namespace API
 
-### `window.__web_sqlite`
+### Legacy `window.__web_sqlite`
 
-Global namespace providing direct access to opened database instances.
+Older releases use suffixed filenames and return records with release metadata. Subscribe only once when both APIs exist. Keep the original filename for legacy lookups. A legacy-only library loaded after the observer may require reopening the panel.
 
 **Type Definition**:
 
@@ -130,14 +124,7 @@ interface Window {
      * Key: normalized database name (e.g., "myapp.sqlite3")
      * Value: Database record with SQL mappings and DB interface
      */
-    readonly databases: Record<
-      string,
-      {
-        migrationSQL: Map<string, string>; // Version → migration SQL
-        seedSQL: Map<string, string>; // Version → seed SQL
-        db: DBInterface; // Database instance
-      }
-    >;
+    readonly databases: Record<string, DatabaseRecord>;
 
     /**
      * Subscribe to database open/close events
@@ -171,6 +158,9 @@ interface DatabaseRecord {
   /** Map of version → seed SQL */
   seedSQL: Map<string, string>;
 
+  originalMigrationSQL: Map<string, string>;
+  originalSeedSQL: Map<string, string | null>;
+
   /** Database interface instance */
   db: DBInterface;
 }
@@ -180,11 +170,13 @@ interface DatabaseRecord {
 
 ## Database Operations
 
+These snippets use a development database named `myapp` with a `users(id, name, email)` table. Run the write examples only on disposable data. If you are inspecting the Playground, its table uses `username` in place of `name`.
+
 ### Query (SELECT)
 
 ```typescript
-const dbRecord = window.__web_sqlite.databases["myapp.sqlite3"];
-const db = dbRecord.db;
+const db = window.sqlite?.["myapp"];
+if (!db) throw new Error("Open myapp first");
 
 // Basic query
 const users = await db.query("SELECT * FROM users");
@@ -193,7 +185,7 @@ const users = await db.query("SELECT * FROM users");
 const user = await db.query("SELECT * FROM users WHERE id = ?", [1]);
 
 // With parameters (named)
-const users = await db.query("SELECT * FROM users WHERE name LIKE $pattern", {
+const matches = await db.query("SELECT * FROM users WHERE name LIKE $pattern", {
   $pattern: "%Alice%",
 });
 
@@ -239,12 +231,13 @@ await db.exec(`
 ```typescript
 // All-or-nothing transaction
 const result = await db.transaction(async (tx) => {
-  await tx.exec("INSERT INTO users (name, email) VALUES (?, ?)", [
-    "Bob",
-    "bob@example.com",
-  ]);
+  const inserted = await tx.exec(
+    "INSERT INTO users (name, email) VALUES (?, ?)",
+    ["Bob", "bob@example.com"],
+  );
 
-  const userId = /* Get last insert ID */ 1;
+  const userId = inserted.lastInsertRowid;
+  if (userId == null) throw new Error("Missing inserted row ID");
 
   await tx.exec("INSERT INTO posts (title, authorId) VALUES (?, ?)", [
     "Hello World",
@@ -257,11 +250,14 @@ const result = await db.transaction(async (tx) => {
 // Automatic rollback on error
 try {
   await db.transaction(async (tx) => {
-    await tx.exec("INSERT INTO users ...");
+    await tx.exec("INSERT INTO users (name, email) VALUES (?, ?)", [
+      "Casey",
+      "casey@example.com",
+    ]);
     throw new Error("Validation failed"); // Triggers ROLLBACK
   });
 } catch (error) {
-  console.log("Transaction rolled back:", error.message);
+  console.log("Transaction rolled back:", error);
 }
 ```
 
@@ -271,7 +267,7 @@ try {
 // Close database and release resources
 await db.close();
 
-// Database is removed from window.__web_sqlite.databases
+// The next window.sqlite snapshot no longer contains myapp.
 ```
 
 ---
@@ -319,12 +315,12 @@ const foreignKeys = await db.query(`
 ### Get All SQL for Table
 
 ```typescript
-const tableSQL = await db.query(`
+const tableSQL = await db.query<{ sql: string }>(`
   SELECT sql FROM sqlite_master
   WHERE type='table'
   AND name='users'
 `);
-console.log("CREATE TABLE SQL:", tableSQL[0].sql);
+console.log("CREATE TABLE SQL:", tableSQL[0]?.sql);
 ```
 
 ### Access Release SQL
@@ -351,8 +347,8 @@ console.log("Seed SQL:", seed);
 ### Structured Logging API
 
 ```typescript
-const dbRecord = window.__web_sqlite.databases["myapp.sqlite3"];
-const db = dbRecord.db;
+const db = window.sqlite?.["myapp"];
+if (!db) throw new Error("Open myapp first");
 
 // Subscribe to log events
 const unsubscribe = db.onLog((log) => {
@@ -380,11 +376,9 @@ unsubscribe();
 ```typescript
 db.onLog((log) => {
   if (log.level === "error") {
-    // Send to error tracking
-    errorTracker.capture(log.data);
+    console.error(log.data);
   } else if (log.level === "debug") {
-    // Log SQL execution details
-    console.log("SQL:", log.data.sql, "Duration:", log.data.duration);
+    console.debug(log.data);
   }
 });
 ```
@@ -409,8 +403,8 @@ console.log("Versions:", versions);
 ### Dev Tooling
 
 ```typescript
-const dbRecord = window.__web_sqlite.databases["myapp.sqlite3"];
-const db = dbRecord.db;
+const db = window.sqlite?.["myapp"];
+if (!db) throw new Error("Open myapp first");
 
 // Create a new dev version
 await db.devTool.release({
@@ -429,11 +423,7 @@ await db.devTool.rollback("1.0.0");
 
 ## Browser Requirements
 
-### Supported Browsers
-
-- **Chrome/Edge**: 86+ (Full OPFS + SharedArrayBuffer support)
-- **Opera**: 72+
-- **Firefox/Safari**: Partial support (OPFS available, SharedArrayBuffer requires COOP/COEP headers)
+Use a secure context with cross-origin isolation, WebAssembly, a dedicated worker and OPFS synchronous file handles. Check the [browser requirements](https://web-sqlite-js.wuchuheng.com/browser-compatibility) in the target environment.
 
 ### HTTP Headers Requirement
 
@@ -511,15 +501,7 @@ type DevTool = {
 };
 ```
 
-### DatabaseRecord
-
-```typescript
-interface DatabaseRecord {
-  migrationSQL: Map<string, string>; // Version → migration SQL
-  seedSQL: Map<string, string>; // Version → seed SQL
-  db: DBInterface; // Database instance
-}
-```
+See [DatabaseRecord Structure](#databaserecord-structure) for the metadata on the legacy interface.
 
 ---
 
@@ -541,6 +523,7 @@ interface DatabaseRecord {
 try {
   const users = await db.query("SELECT * FROM users");
 } catch (error) {
+  if (!(error instanceof Error)) throw error;
   if (error.message.includes("no such table")) {
     console.error("Table doesn't exist - run migrations");
   } else if (error.message.includes("SQLITE_CONSTRAINT")) {
@@ -559,7 +542,7 @@ try {
 
 ```
 OPFS Root
-└── {dbname}/
+└── myapp.sqlite3/
     ├── release.sqlite3          # Metadata DB
     ├── default.sqlite3          # Initial empty database (version "default")
     ├── 0.0.0.sqlite3           # Version 0.0.0 database
@@ -583,21 +566,6 @@ If the library detects a v2.0.0 nested structure, it automatically migrates to v
 
 ---
 
-## Performance Characteristics
-
-| Operation           | Typical Latency | Notes                          |
-| ------------------- | --------------- | ------------------------------ |
-| openDB (first time) | 50-100ms        | Includes WASM initialization   |
-| openDB (subsequent) | 10-50ms         | Depends on pending migrations  |
-| exec                | 0.2-0.5ms       | Simple INSERT/UPDATE           |
-| query               | 0.2-0.5ms       | Simple SELECT                  |
-| transaction         | 0.5-2ms         | Depends on operations count    |
-| devTool.release     | 50-100ms        | Includes DB copy and migration |
-| devTool.rollback    | 10-50ms         | Directory removal and cleanup  |
-| Global DB access    | 0ms             | Direct reference, no overhead  |
-
----
-
 ## Additional Resources
 
 - **NPM Package**: [web-sqlite-js](https://www.npmjs.com/package/web-sqlite-js)
@@ -610,49 +578,19 @@ If the library detects a v2.0.0 nested structure, it automatically migrates to v
 
 ## Quick Reference Card
 
+Choose **Try it live** on the [Playground](https://web-sqlite-js.wuchuheng.com/#playground) and run this read-only example in the page console.
+
 ```javascript
-// === Check availability ===
-if (window.__web_sqlite) console.log("Available");
+const db = window.sqlite?.["local-demo"];
+if (!db) throw new Error("Open the practice database first");
 
-// === List databases ===
-Object.keys(window.__web_sqlite.databases);
-
-// === Access database ===
-const record = window.__web_sqlite.databases["myapp.sqlite3"];
-const db = record.db;
-
-// === Query ===
-await db.query("SELECT * FROM users WHERE id = ?", [1]);
-(await db.query) < User > "SELECT * FROM users";
-
-// === Execute ===
-await db.exec("INSERT INTO users (name) VALUES (?)", ["Alice"]);
-
-// === Transaction ===
-await db.transaction(async (tx) => {
-  await tx.exec("INSERT ...");
-  await tx.query("SELECT ...");
-});
-
-// === Logs ===
-db.onLog((log) => console.log(`[${log.level}]`, log.data));
-
-// === Events ===
-window.__web_sqlite.onDatabaseChange((e) => {
-  console.log(e.action, e.dbName);
-});
-
-// === Schema ===
-await db.query("SELECT name FROM sqlite_master WHERE type='table'");
-await db.query("PRAGMA table_info(users)");
-
-// === Release SQL ===
-record.migrationSQL.get("1.0.0");
-record.seedSQL.get("1.0.0");
-
-// === Dev tools ===
-await db.devTool.release({ version: "1.0.1", migrationSQL: "..." });
-await db.devTool.rollback("1.0.0");
+const stopLogging = db.onLog(({ level, data }) => console.log(level, data));
+try {
+  console.table(await db.query("SELECT * FROM users ORDER BY id"));
+  console.table(await db.query("PRAGMA table_info(users)"));
+} finally {
+  stopLogging();
+}
 ```
 
 ---

@@ -12,10 +12,17 @@ export default defineConfig({
   },
   plugins: [
     dts({
-      include: ["src/**/*.ts"],
+      // Keep the Window augmentation, which declaration rollup discards.
+      include: [
+        "src/main.ts",
+        "src/global.d.ts",
+        "src/types/DB.ts",
+        "src/types/global.ts",
+      ],
       compilerOptions: { types: ["vite/client", "node"] },
-      insertTypesEntry: true,
-      rollupTypes: true,
+      beforeWriteFile: (filePath) => ({
+        filePath: filePath.replace(/main\.d\.ts$/, "index.d.ts"),
+      }),
       tsconfigPath: "./tsconfig.json",
     }),
   ],

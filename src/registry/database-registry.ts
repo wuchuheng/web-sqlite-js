@@ -1,5 +1,6 @@
 import type { DatabaseRecord } from "../types/DB";
 import { globalNamespace } from "../global/namespace";
+import type { DatabaseSnapshot } from "../types/global";
 
 /**
  * Normalizes a database filename to ensure consistent registry keys.
@@ -39,163 +40,101 @@ export class DatabaseNotFoundError extends Error {
   }
 }
 
-/**
- * Database Registry - Singleton pattern for tracking opened database instances.
- *
- * v2.1.0: Now stores DatabaseRecord (with SQL Maps) instead of just DBInterface.
- *
- * Responsibilities:
- * - Track all opened database records by normalized filename
- * - Prevent opening the same database name twice
- * - Provide lookup and list operations
- *
- * Thread-safety: Main-thread only (JavaScript is single-threaded)
- * Lock state is maintained in-memory and cleared on page unload
- *
- * @example
- * // Register a database record
- * registry.register("myapp.sqlite3", {
- *   migrationSQL: new Map(),
- *   seedSQL: new Map(),
- *   db: dbInstance,
- * });
- *
- * // Check if available
- * registry.checkLock("myapp.sqlite3"); // throws if already open
- *
- * // Get database record
- * const record = registry.get("myapp.sqlite3");
- *
- * // Unregister on close
- * registry.unregister("myapp.sqlite3");
- */
+const shortName = (name: string) => name.slice(0, -".sqlite3".length);
+
 class DatabaseRegistryImpl {
-  // v2.1.0: Store DatabaseRecord instead of DBInterface
-  private databases: Map<string, DatabaseRecord> = new Map();
-  private locks: Set<string> = new Set();
+  private readonly databases = new Map<string, DatabaseRecord>();
+  private readonly opening = new Set<string>();
+  private snapshot: DatabaseSnapshot = Object.freeze(Object.create(null));
+  private readonly publishEvents = !("sqlite" in window);
 
-  /**
-   * Register a database record.
-   *
-   * @param filename - Normalized database filename
-   * @param record - Database record with SQL mappings and DB interface
-   * @throws {Error} If database is already registered
-   */
+  install() {
+    if (!this.publishEvents) return;
+    Object.defineProperty(window, "sqlite", { get: () => this.snapshot });
+    window.dispatchEvent(new Event("web-sqlite:ready"));
+  }
+
+  private refreshViews() {
+    const next: Record<string, DatabaseRecord["db"]> = Object.create(null);
+    for (const [name, record] of this.databases) {
+      next[shortName(name)] = record.db;
+    }
+    this.snapshot = Object.freeze(next);
+    globalNamespace._updateDatabases(Object.fromEntries(this.databases));
+  }
+
+  private publish(action: "opened" | "closed", name: string) {
+    this.refreshViews();
+    if (this.publishEvents) {
+      window.dispatchEvent(
+        new CustomEvent(`web-sqlite:${action}`, {
+          detail: { dbName: shortName(name) },
+        }),
+      );
+    }
+    globalNamespace._emitEvent({
+      action,
+      dbName: name,
+      databases: this.list(),
+    });
+  }
+
   register(filename: string, record: DatabaseRecord): void {
-    const normalized = normalizeDatabaseName(filename);
-    if (this.databases.has(normalized)) {
-      throw new DatabaseAlreadyOpenError(normalized);
-    }
-    this.databases.set(normalized, record);
-    this.locks.add(normalized);
-
-    // Sync namespace databases
-    const databasesRecord: Record<string, DatabaseRecord> = {};
-    for (const [name, dbRecord] of this.databases) {
-      databasesRecord[name] = dbRecord;
-    }
-    globalNamespace._updateDatabases(databasesRecord);
+    const name = normalizeDatabaseName(filename);
+    if (this.databases.has(name)) throw new DatabaseAlreadyOpenError(name);
+    this.opening.delete(name);
+    this.databases.set(name, record);
+    this.publish("opened", name);
   }
 
-  /**
-   * Unregister a database record.
-   *
-   * @param filename - Normalized database filename
-   */
   unregister(filename: string): void {
-    const normalized = normalizeDatabaseName(filename);
-    this.databases.delete(normalized);
-    this.locks.delete(normalized);
-
-    // Sync namespace databases
-    const databasesRecord: Record<string, DatabaseRecord> = {};
-    for (const [name, dbRecord] of this.databases) {
-      databasesRecord[name] = dbRecord;
-    }
-    globalNamespace._updateDatabases(databasesRecord);
+    const name = normalizeDatabaseName(filename);
+    if (this.databases.delete(name)) this.publish("closed", name);
   }
 
-  /**
-   * Get a registered database record.
-   *
-   * @param filename - Normalized database filename
-   * @returns Database record or undefined if not found
-   */
   get(filename: string): DatabaseRecord | undefined {
-    const normalized = normalizeDatabaseName(filename);
-    return this.databases.get(normalized);
+    return this.databases.get(normalizeDatabaseName(filename));
   }
 
-  /**
-   * Check if a database is registered.
-   *
-   * @param filename - Normalized database filename
-   * @returns true if database is registered
-   */
   has(filename: string): boolean {
-    const normalized = normalizeDatabaseName(filename);
-    return this.databases.has(normalized);
+    return this.databases.has(normalizeDatabaseName(filename));
   }
 
-  /**
-   * List all registered database names.
-   *
-   * @returns Array of normalized database filenames
-   */
   list(): string[] {
     return Array.from(this.databases.keys());
   }
 
-  /**
-   * Check if a database lock is available (not already open).
-   *
-   * @param filename - Normalized database filename
-   * @throws {DatabaseAlreadyOpenError} If database is already open
-   */
-  checkLock(filename: string): void {
-    const normalized = normalizeDatabaseName(filename);
-    if (this.locks.has(normalized)) {
-      throw new DatabaseAlreadyOpenError(normalized);
+  checkLock(filename: string): string {
+    const name = normalizeDatabaseName(filename);
+    if (this.opening.has(name) || this.databases.has(name)) {
+      throw new DatabaseAlreadyOpenError(name);
     }
+    return name;
   }
 
-  /**
-   * Acquire a database lock.
-   *
-   * @param filename - Normalized database filename
-   * @throws {DatabaseAlreadyOpenError} If lock is already held
-   */
   acquireLock(filename: string): void {
-    const normalized = normalizeDatabaseName(filename);
-    if (this.locks.has(normalized)) {
-      throw new DatabaseAlreadyOpenError(normalized);
-    }
-    this.locks.add(normalized);
+    this.opening.add(this.checkLock(filename));
   }
 
-  /**
-   * Release a database lock.
-   *
-   * @param filename - Normalized database filename
-   */
   releaseLock(filename: string): void {
-    const normalized = normalizeDatabaseName(filename);
-    this.locks.delete(normalized);
+    this.opening.delete(normalizeDatabaseName(filename));
   }
 
-  /**
-   * Clear all databases and locks.
-   * Used for testing or cleanup.
-   *
-   * @internal
-   */
+  /** @internal Test reset. */
   _clear(): void {
     this.databases.clear();
-    this.locks.clear();
+    this.opening.clear();
+    this.refreshViews();
   }
 }
 
-/**
- * Singleton database registry instance.
- */
-export const DatabaseRegistry = new DatabaseRegistryImpl();
+// Independent bundles share the same window-scoped namespace.
+const registryKey = Symbol.for("web-sqlite-js.registry.v1");
+const host = globalNamespace as typeof globalNamespace & {
+  [registryKey]?: DatabaseRegistryImpl;
+};
+export const DatabaseRegistry = host[registryKey] ?? new DatabaseRegistryImpl();
+if (!host[registryKey]) {
+  Object.defineProperty(host, registryKey, { value: DatabaseRegistry });
+  DatabaseRegistry.install();
+}

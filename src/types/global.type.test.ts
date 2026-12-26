@@ -2,10 +2,10 @@
  * Type test file for global namespace types
  * This file is NOT executed - it's only compiled to verify type correctness
  *
- * Run with: npx tsc --noEmit src/types/global.type.test.ts
+ * Run with: npx tsc --strict --target es2022 --module nodenext --skipLibCheck --noEmit src/types/global.type.test.ts
  */
 
-import type { WebSqliteNamespace, DatabaseChangeEvent } from "./global";
+import type { WebSqliteNamespace, DatabaseChangeEvent } from "./global.js";
 
 // Type: Window.__web_sqlite should be WebSqliteNamespace
 const ns: WebSqliteNamespace = window.__web_sqlite;
@@ -55,3 +55,21 @@ const eventType: DatabaseChangeEvent = {
   databases: [],
 };
 void eventType; // Use variable to suppress unused warning
+
+window.addEventListener("web-sqlite:ready", (event) => {
+  // @ts-expect-error The initialization event carries no database details.
+  void event.detail;
+});
+for (const type of ["web-sqlite:opened", "web-sqlite:closed"] as const) {
+  window.addEventListener(type, (event) => {
+    const dbName: string = event.detail.dbName;
+    const db = window.sqlite?.[dbName];
+    void db?.query("SELECT 1");
+    // @ts-expect-error Only the legacy callback includes an action.
+    void event.detail.action;
+  });
+}
+if (window.sqlite) {
+  // @ts-expect-error Membership is read-only.
+  delete window.sqlite.users;
+}
