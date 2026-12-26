@@ -382,6 +382,28 @@ export interface Sqlite3Wasm {
  * `unknown` index signature for the rest.
  */
 export interface Sqlite3Capi {
+  sqlite3_backup_init(
+    dest: Sqlite3DB,
+    destName: string,
+    source: Sqlite3DB,
+    sourceName: string,
+  ): number;
+  sqlite3_backup_step(backup: number, pages: number): number;
+  sqlite3_backup_finish(backup: number): number;
+  sqlite3_set_authorizer(
+    db: Sqlite3DB,
+    authorize: (context: number, action: number) => number,
+    context: number,
+  ): number;
+  readonly SQLITE_ATTACH: number;
+  readonly SQLITE_DENY: number;
+  readonly SQLITE_PRAGMA: number;
+  sqlite3_commit_hook(
+    db: Sqlite3DB,
+    callback: () => number,
+    context: number,
+  ): unknown;
+  sqlite3_get_autocommit(db: Sqlite3DB): number;
   /** SQLITE_OK etc. (exact numeric values are per SQLite). */
   readonly SQLITE_OK?: number;
 

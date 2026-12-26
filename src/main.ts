@@ -7,6 +7,11 @@ import { openReleaseDB } from "./release/release-manager";
 import { DatabaseRegistry } from "./registry/database-registry";
 
 export type { DatabaseEventDetail, DatabaseSnapshot } from "./types/global.js";
+export type {
+  DatabaseInfo,
+  ReleaseInfo,
+  InspectionResult,
+} from "./types/DB.js";
 
 /**
  * Open a release-managed connection and expose it in this window's sqlite snapshot.
@@ -27,13 +32,31 @@ export const openDB = async (
   let bridge: WorkerBridge | undefined;
   try {
     const logDispatcher = createLogDispatcher();
-    bridge = createWorkerBridge(logDispatcher);
+    const listeners = new Set<() => void>();
+    const onChange = (callback: () => void) => {
+      listeners.add(callback);
+      return () => {
+        listeners.delete(callback);
+      };
+    };
+    const notifyChange = () => {
+      for (const callback of [...listeners]) {
+        try {
+          callback();
+        } catch (error) {
+          console.error("[web-sqlite-js] onChange listener failed", error);
+        }
+      }
+    };
+    bridge = createWorkerBridge(logDispatcher, { notifyChange });
     const record = await openReleaseDB({
       filename,
       options,
       sendMsg: bridge.sendMsg,
       runMutex: createMutex(),
       logDispatcher,
+      onChange,
+      notifyChange,
     });
     DatabaseRegistry.register(filename, record);
     logDispatcher.dispatch({

@@ -13,6 +13,8 @@ export enum SqliteEvent {
   RUN = "run",
   /** Execute query and return rows */
   QUERY = "query",
+  INSPECT = "inspect",
+  PREVIEW_SEED = "preview-seed",
   /** Normalize SQL using SQLite prepare (F-003) */
   PREPARE = "prepare",
 }
@@ -56,6 +58,7 @@ export type SqliteResMsg<T> = {
   error?: Error;
   payload?: T;
   logs?: WorkerLogEntry[];
+  changed?: boolean;
 };
 
 /**

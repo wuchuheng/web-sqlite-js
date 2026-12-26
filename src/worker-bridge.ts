@@ -19,6 +19,7 @@ import type { LogDispatcher } from "./logs/log-dispatcher";
 export const DEFAULT_BRIDGE_TIMEOUT_MS = 5_000;
 
 export type WorkerBridgeOptions = {
+  notifyChange?: () => void;
   /**
    * Per-message timeout in milliseconds. Defaults to DEFAULT_BRIDGE_TIMEOUT_MS.
    */
@@ -85,6 +86,7 @@ export const createWorkerBridge = (
   worker.onmessage = (event: MessageEvent<SqliteResMsg<unknown>>) => {
     const { id, success, error, payload, logs } = event.data;
     const task = idMapPromise.get(id);
+    if (event.data.changed) options.notifyChange?.();
 
     if (!task) {
       // A response for a request we no longer track (already timed out or

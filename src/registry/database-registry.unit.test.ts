@@ -16,10 +16,27 @@ const createMockDB = (_name: string): DatabaseRecord => {
     query: async () => [],
     transaction: async <T>() => undefined as T,
     close: async () => undefined,
+    onChange: () => () => {},
     onLog: () => () => {
       // Placeholder cancel function
     },
     devTool: {
+      execute: async () => ({
+        columns: [],
+        rows: [],
+        changes: 0,
+        duration: 0,
+        truncated: false,
+      }),
+      getInfo: async () => ({
+        filename: _name,
+        version: "default",
+        mode: "release",
+        sqliteVersion: "",
+        libraryVersion: "",
+      }),
+      getReleases: async () => [],
+      previewSeed: async () => undefined,
       release: async () => undefined,
       rollback: async () => undefined,
     },

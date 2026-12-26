@@ -1,4 +1,4 @@
-import type { ReleaseConfig, OpenDBOptions } from "../types/DB";
+import type { DBInterface, ReleaseConfig, OpenDBOptions } from "../types/DB";
 import type { SqliteEvent } from "../types/message";
 import type { LogDispatcher } from "../logs/log-dispatcher";
 
@@ -40,4 +40,6 @@ export type ReleaseManagerDeps = {
   sendMsg: SendMsg;
   runMutex: <T>(fn: () => Promise<T>) => Promise<T>;
   logDispatcher: LogDispatcher;
+  onChange: DBInterface["onChange"];
+  notifyChange: () => void;
 };

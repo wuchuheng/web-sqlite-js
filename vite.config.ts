@@ -12,6 +12,8 @@ export default defineConfig({
   },
   plugins: [
     dts({
+      // Reading the package version must not move the public declarations under dist/src.
+      entryRoot: "src",
       // Keep the Window augmentation, which declaration rollup discards.
       include: [
         "src/main.ts",

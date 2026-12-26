@@ -243,6 +243,17 @@ console.table(await db.query("SELECT * FROM users ORDER BY id"));
 
 The key omits the final `.sqlite3`. Opening the same name twice in one window fails. Listen on `window` for `web-sqlite:ready`, `web-sqlite:opened` and `web-sqlite:closed`. Read [the current snapshot](https://web-sqlite-js.wuchuheng.com/api#window-sqlite) after subscribing so you also see connections opened earlier. Calling `close()` on one of these instances closes the app's connection.
 
+### DevTools beta
+
+Install the inspection API in a test app with `npm install web-sqlite-js@beta`. The stable Playground stays on 2.3.1. The [beta API guide](https://github.com/wuchuheng/web-sqlite-v2/blob/main/specs/DEVTOOLS_BETA.md) covers commit notifications, ordered SQL results, version history and seed previews.
+
+```ts
+const result = await db.devTool.execute("SELECT 1 AS ok");
+console.log(result.columns, result.rows); // ["ok"], [[1]]
+```
+
+Console writes change the active database. Use `db.devTool.previewSeed(sql)` to test seed SQL on a disposable in-memory copy.
+
 ## Structured Logging
 
 Register a callback with `db.onLog` and call the returned function to stop receiving events. Log levels include `debug` for SQL, `info` for lifecycle events and `error` for failures.

@@ -1,6 +1,7 @@
 // sqlite3.worker.ts
 import sqlite3InitModule, { Sqlite3, Sqlite3DB } from "./jswasm/sqlite3";
-import { ExecParams } from "./types/DB";
+import type { ExecParams, InspectionResult, SqlValue } from "./types/DB";
+import { previewSeed } from "./release/preview-seed";
 import {
   OpenDBArgs,
   PrepareRequest,
@@ -11,12 +12,15 @@ import {
   type WorkerLogEntry,
 } from "./types/message";
 
-import { configureLogger, SqlLogInfo } from "./utils/logger";
+import { configureLogger } from "./utils/logger";
 
 let activeDb: Sqlite3DB | null = null;
+let activeFilename: string | undefined;
 let metaDb: Sqlite3DB | null = null;
 let sqlite3: Sqlite3 | null = null;
 let isDebug = false;
+// Commit hooks cannot re-enter SQLite. Coalesce them into the worker reply.
+let committed = false;
 
 // Log collection for structured logging
 let workerLogs: WorkerLogEntry[] = [];
@@ -96,94 +100,131 @@ const handleOpen = async (payload: OpenDBArgs) => {
     return;
   }
 
-  const hadActiveDb = Boolean(activeDb);
-  if (activeDb && replace) {
-    activeDb.close();
-    activeDb = null;
-  }
-  if (!activeDb) {
-    activeDb = new sqlite3!.oo1!.OpfsDb!(filename, "c");
-    if (replace && hadActiveDb) {
-      console.debug(`Switched active database to: ${filename}`);
-    } else {
-      console.debug(`Opened active database: ${filename}`);
-    }
-  }
-};
-
-const handleExecute = (payload: unknown) => {
-  const start = performance.now();
-  const { sql, bind, target } = payload as ExecParams;
-  if (typeof sql !== "string") {
-    throw new Error(
-      "Invalid payload for EXECUTE event: expected SQL string or { sql, bind }",
-    );
+  if (activeDb && (!replace || filename === activeFilename)) return;
+  if (activeDb && !sqlite3.capi.sqlite3_get_autocommit(activeDb)) {
+    throw new Error("Finish the active transaction before switching versions.");
   }
 
-  const db = target === "meta" ? metaDb : activeDb;
-  if (!db) {
-    throw new Error("Database is not open");
-  }
-
+  // Keep the original connection usable if opening the destination fails.
+  const next = new sqlite3.oo1!.OpfsDb!(filename, "c");
   try {
-    db.exec({ sql, bind });
-    const end = performance.now();
-    const duration = end - start;
-
-    // Generate debug log for SQL execution
-    addLog("debug", { sql, duration, bind });
-
-    if (isDebug) {
-      console.debug({ sql, duration, bind } as SqlLogInfo);
-    }
-
-    return {
-      changes: db.changes(),
-      lastInsertRowid: db.selectValue("SELECT last_insert_rowid()"),
-    };
+    sqlite3.capi.sqlite3_commit_hook(
+      next,
+      () => {
+        committed = true;
+        return 0;
+      },
+      0,
+    );
+    activeDb?.close();
   } catch (error) {
-    // Generate error log
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    addLog("error", { sql, error: errorMessage });
+    next.close();
     throw error;
   }
+  activeDb = next;
+  activeFilename = filename;
+  console.debug(`Opened active database: ${filename}`);
 };
 
-const handleQuery = (payload: ExecParams) => {
-  // 1. Input validation.
-  const { sql, bind, target } = payload;
-
-  // 2. Handle query.
-  // 2.1 Convert the sql and bind into a proper format. then execute the query.
-  if (typeof sql !== "string") {
+/** SQLite parses the script and runs it once, even for WITH and RETURNING. */
+function inspect(db: Sqlite3DB, { sql, bind }: ExecParams): InspectionResult {
+  const capi = sqlite3!.capi;
+  if (!capi.sqlite3_get_autocommit(db)) {
     throw new Error(
-      "Invalid payload for QUERY event: expected { sql: string, bind?: any[] }",
+      "Finish the application's transaction before using the SQL console.",
     );
   }
-
-  const db = target === "meta" ? metaDb : activeDb;
-  if (!db) {
-    throw new Error("Database is not open");
+  const start = performance.now();
+  const columns: string[] = [];
+  const rows: SqlValue[][] = [];
+  let truncated = false;
+  const before = Number(db.changes(true, true));
+  const previousId = db.selectValue("SELECT last_insert_rowid()");
+  try {
+    db.exec({
+      sql,
+      bind,
+      columnNames: columns,
+      rowMode: "array",
+      callback(row) {
+        if (rows.length === 10000) {
+          truncated = true;
+          return false;
+        }
+        rows.push(row as SqlValue[]);
+      },
+    });
+    if (!capi.sqlite3_get_autocommit(db)) {
+      throw new Error(
+        "The SQL console rolled back an unfinished transaction. Run BEGIN and COMMIT together.",
+      );
+    }
+  } finally {
+    // A failed or incomplete console script must never capture subsequent app writes.
+    if (!capi.sqlite3_get_autocommit(db)) db.exec("ROLLBACK");
   }
+  const changes = Number(db.changes(true, true)) - before;
+  const lastId = db.selectValue("SELECT last_insert_rowid()");
+  return {
+    columns,
+    rows,
+    changes,
+    truncated,
+    ...(lastId !== previousId &&
+    (typeof lastId === "number" || typeof lastId === "bigint")
+      ? { lastInsertRowid: lastId }
+      : {}),
+    duration: performance.now() - start,
+  };
+}
+
+function handleSQL(event: SqliteEvent, payload: ExecParams) {
+  const { sql, bind, target, transactionId } = payload;
+  if (typeof sql !== "string") throw new Error("Expected a SQL string");
+  const db = target === "meta" ? metaDb : activeDb;
+  if (!db) throw new Error("Database is not open");
 
   const start = performance.now();
-  const rows = db.selectObjects(sql, bind);
-  const end = performance.now();
-  const duration = end - start;
-
-  // Generate debug log for query
-  addLog("debug", { sql, duration, bind });
-
-  if (isDebug) {
-    console.debug({
-      sql,
-      duration,
-      bind,
-    } as SqlLogInfo);
+  const source =
+    event === SqliteEvent.INSPECT || event === SqliteEvent.PREVIEW_SEED
+      ? "devtools"
+      : target === "meta" || payload.silentChange
+        ? "internal"
+        : "app";
+  const context = { sql, bind, source, transactionId };
+  try {
+    let result: unknown;
+    if (event === SqliteEvent.INSPECT) {
+      result = inspect(db, payload);
+    } else if (event === SqliteEvent.PREVIEW_SEED) {
+      if (!sqlite3!.capi.sqlite3_get_autocommit(db)) {
+        throw new Error(
+          "Finish the active transaction before previewing seed SQL.",
+        );
+      }
+      previewSeed(sqlite3!, db, sql);
+    } else if (event === SqliteEvent.QUERY) {
+      result = db.selectObjects(sql, bind);
+    } else {
+      db.exec({ sql, bind });
+      result = {
+        changes: db.changes(),
+        lastInsertRowid: db.selectValue("SELECT last_insert_rowid()"),
+      };
+    }
+    const data = { ...context, duration: performance.now() - start };
+    addLog("debug", data);
+    if (isDebug) console.debug(data);
+    return result;
+  } catch (error) {
+    addLog("error", {
+      ...context,
+      duration: performance.now() - start,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
   }
-
-  return rows;
-};
+}
 
 /**
  * Handles PREPARE event (F-003).
@@ -220,6 +261,7 @@ const handleClose = () => {
   if (activeDb) {
     activeDb.close();
     activeDb = null;
+    activeFilename = undefined;
   }
   if (metaDb) {
     metaDb.close();
@@ -241,6 +283,7 @@ const handleMessage = async (
 
   // Clear logs for this request
   workerLogs = [];
+  committed = false;
 
   try {
     if (sqlite3 === null && event !== SqliteEvent.OPEN) {
@@ -255,11 +298,10 @@ const handleMessage = async (
         break;
 
       case SqliteEvent.EXECUTE:
-        result = handleExecute(payload);
-        break;
-
       case SqliteEvent.QUERY:
-        result = handleQuery(payload as ExecParams);
+      case SqliteEvent.INSPECT:
+      case SqliteEvent.PREVIEW_SEED:
+        result = handleSQL(event, payload as ExecParams);
         break;
 
       case SqliteEvent.CLOSE:
@@ -279,6 +321,7 @@ const handleMessage = async (
       id,
       success: true,
       payload: result,
+      changed: committed && !(payload as ExecParams)?.silentChange,
       logs: workerLogs.length > 0 ? [...workerLogs] : undefined,
     };
     self.postMessage(res);
@@ -289,7 +332,7 @@ const handleMessage = async (
     // so a failed operation leaves evidence in the worker console.
     const errorLog = workerLogs.find((entry) => entry.level === "error");
     if (!isDebug && errorLog) {
-      console.error("[web-sqlite-js] worker error:", errorLog.data);
+      console.error("[web-sqlite-js] worker error:", errorObj.message);
     }
 
     // Include logs in error response
@@ -301,6 +344,7 @@ const handleMessage = async (
         message: errorObj.message,
         stack: errorObj.stack,
       } as Error,
+      changed: committed && !(payload as ExecParams)?.silentChange,
       logs: workerLogs.length > 0 ? [...workerLogs] : undefined,
     };
     self.postMessage(res);

@@ -1,3 +1,4 @@
+import { version as libraryVersion } from "../../package.json";
 import {
   OpenDBArgs,
   PrepareRequest,
@@ -11,6 +12,7 @@ import type {
   SQLParams,
   ExecResult,
   ExecParams,
+  InspectionResult,
   transactionCallback,
   DbTarget,
   DevTool,
@@ -32,6 +34,7 @@ import {
   ensureDir,
   ensureFile,
   getDbPathForVersion,
+  getDbHandleForVersion,
 } from "./opfs-utils";
 import type {
   ReleaseConfigWithHash,
@@ -61,6 +64,8 @@ export const openReleaseDB = async ({
   sendMsg,
   runMutex,
   logDispatcher,
+  onChange,
+  notifyChange,
 }: ReleaseManagerDeps): Promise<DatabaseRecord> => {
   const releaseConfigs = await validateAndHashReleases(options?.releases);
   const hasReleaseConfig = releaseConfigs.length > 0;
@@ -107,11 +112,13 @@ export const openReleaseDB = async ({
     sql: string,
     params?: SQLParams,
     target: DbTarget = "active",
+    flags?: Pick<ExecParams, "transactionId" | "silentChange">,
   ): Promise<ExecResult> => {
     return await sendMsg<ExecResult, ExecParams>(SqliteEvent.EXECUTE, {
       sql,
       bind: params,
       target,
+      ...flags,
     });
   };
 
@@ -119,6 +126,7 @@ export const openReleaseDB = async ({
     sql: string,
     params?: SQLParams,
     target: DbTarget = "active",
+    transactionId?: number,
   ): Promise<T[]> => {
     if (typeof sql !== "string" || sql.trim() === "") {
       throw new Error("SQL query must be a non-empty string");
@@ -127,11 +135,14 @@ export const openReleaseDB = async ({
       sql,
       bind: params,
       target,
+      transactionId,
     });
   };
 
   const metaExec = (sql: string, params?: SQLParams) =>
-    _exec(sql, params, "meta");
+    _exec(sql, params, "meta", { silentChange: true });
+  const migrationExec = (sql: string) =>
+    _exec(sql, undefined, "active", { silentChange: true });
   const metaQuery = <T = unknown>(sql: string, params?: SQLParams) =>
     _query<T>(sql, params, "meta");
 
@@ -194,19 +205,15 @@ export const openReleaseDB = async ({
   await ensureMetadata();
   console.debug("[openDB] ensured metadata tables and default row");
 
-  // F-003: Query metadata including original SQL columns
-  const latestRows = await metaQuery<ReleaseRow>(
-    "SELECT id, version, migrationSQLHash, seedSQLHash, originalMigrationSQL, originalSeedSQL, mode, createdAt FROM release ORDER BY id DESC LIMIT 1",
-  );
-  if (latestRows.length === 0) {
-    throw new Error("release metadata not initialized");
-  }
-  let latestRow = latestRows[0];
-
-  // F-003: Query metadata including original SQL columns
-  const releaseRows = await metaQuery<ReleaseRow>(
-    "SELECT id, version, migrationSQLHash, seedSQLHash, originalMigrationSQL, originalSeedSQL, mode, createdAt FROM release WHERE mode = 'release' ORDER BY id",
-  );
+  const readHistory = () =>
+    metaQuery<ReleaseRow>(
+      "SELECT id, version, migrationSQLHash, seedSQLHash, originalMigrationSQL, originalSeedSQL, mode, createdAt FROM release ORDER BY id",
+    );
+  const history = await readHistory();
+  if (!history.length) throw new Error("release metadata not initialized");
+  let latestRow: Pick<ReleaseRow, "version" | "mode"> =
+    history[history.length - 1];
+  const releaseRows = history.filter((row) => row.mode === "release");
 
   console.debug(
     `[openDB] latest version: ${latestRow.version}, release rows: ${releaseRows.length}`,
@@ -219,25 +226,15 @@ export const openReleaseDB = async ({
     configByVersion.set(config.version, config);
   }
 
-  // TASK-410: Populate original SQL Maps from metadata database
-  // F-003: Load original SQL from releaseRows for existing releases FIRST
-  // This must happen BEFORE config processing so metadata takes precedence
-  for (const row of releaseRows) {
+  // Supplied release configs exclude development copies. Restore those from disk.
+  for (const row of history) {
     if (row.version === DEFAULT_VERSION) continue;
-
-    // Populate originalMigrationSQLMap from metadata
     if (row.originalMigrationSQL !== null) {
-      // Only set if not already set (metadata takes precedence over config)
-      if (!originalMigrationSQLMap.has(row.version)) {
-        originalMigrationSQLMap.set(row.version, row.originalMigrationSQL);
-      }
-    }
-
-    // Populate originalSeedSQLMap from metadata
-    if (row.originalSeedSQL !== null) {
-      // Only set if not already set (metadata takes precedence over config)
-      if (!originalSeedSQLMap.has(row.version)) {
-        originalSeedSQLMap.set(row.version, row.originalSeedSQL);
+      originalMigrationSQLMap.set(row.version, row.originalMigrationSQL);
+      originalSeedSQLMap.set(row.version, row.originalSeedSQL);
+      if (!configByVersion.has(row.version)) {
+        migrationSQLMap.set(row.version, row.originalMigrationSQL);
+        seedSQLMap.set(row.version, row.originalSeedSQL ?? "");
       }
     }
   }
@@ -267,17 +264,22 @@ export const openReleaseDB = async ({
     }
   }
 
-  // v2.1.0: Map version to mode for proper file naming (dev vs release)
-  const versionToModeMap = new Map<string, "release" | "dev">();
-  for (const row of releaseRows) {
-    if (row.version !== DEFAULT_VERSION) {
-      versionToModeMap.set(row.version, row.mode as "release" | "dev");
-    }
-  }
-
   const latestReleaseVersion = getLatestReleaseVersion(
     releaseRows.filter((row) => row.version !== DEFAULT_VERSION),
   );
+
+  // A development copy may contain experimental schema and data. Never use
+  // that file as the source for an automatic application release.
+  if (
+    latestRow.mode === "dev" &&
+    releaseConfigs.some(
+      (config) => compareVersions(config.version, latestReleaseVersion) > 0,
+    )
+  ) {
+    throw new Error(
+      `Development version ${latestRow.version} is active. Reopen with the previous releases and call db.devTool.rollback("${latestReleaseVersion}") before applying new releases.`,
+    );
+  }
 
   // F-003: Two-tier validation (TASK-409)
   if (hasReleaseConfig) {
@@ -402,18 +404,8 @@ export const openReleaseDB = async ({
           );
         }
       }
-      if (
-        compareVersions(config.version, latestRow.version) <= 0 &&
-        !releaseRows.find((row) => row.version === config.version)
-      ) {
-        throw new Error(
-          `Release config ${config.version} is not greater than the latest version`,
-        );
-      }
     }
   }
-
-  let latestVersion = latestRow.version;
 
   // Serialize release operations using a metadata lock transaction.
   const withReleaseLock = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -425,12 +417,12 @@ export const openReleaseDB = async ({
       }
       throw error;
     }
-    await metaExec(
-      "INSERT OR REPLACE INTO release_lock (id, lockedAt) VALUES (1, ?)",
-      [new Date().toISOString()],
-    );
-    console.debug("[release] lock acquired");
     try {
+      await metaExec(
+        "INSERT OR REPLACE INTO release_lock (id, lockedAt) VALUES (1, ?)",
+        [new Date().toISOString()],
+      );
+      console.debug("[release] lock acquired");
       const result = await fn();
       await metaExec("COMMIT");
       console.debug("[release] lock released");
@@ -446,123 +438,76 @@ export const openReleaseDB = async ({
     }
   };
 
-  // Switch the worker's active DB.
-  const openActiveDb = async (dbPath: string, replace: boolean) => {
-    await sendMsg<void, OpenDBArgs>(SqliteEvent.OPEN, {
-      filename: dbPath,
+  const activate = (row: Pick<ReleaseRow, "version" | "mode">) =>
+    sendMsg<void, OpenDBArgs>(SqliteEvent.OPEN, {
+      filename: getDbPathForVersion(normalizedFilename, row.version, row.mode),
       target: "active",
-      replace,
+      replace: true,
     });
-  };
 
-  // Apply a version by copying the latest DB, running SQL, and inserting metadata.
+  // Keep the previous file and metadata authoritative until the new copy succeeds.
   const applyVersion = async (
     config: ReleaseConfigWithHash,
     mode: "release" | "dev",
   ): Promise<void> => {
-    console.debug(`[release] apply start ${config.version} (${mode})`);
-
-    // v2.1.0: Use flat file naming {version}.sqlite3 instead of nested directories
-    // For dev versions, use {version}.dev.sqlite3 suffix
-    const versionFilename =
-      mode === "dev"
-        ? getDevVersionFilename(config.version)
-        : `${config.version}.sqlite3`;
-    const destDbHandle = await baseDir.getFileHandle(versionFilename, {
-      create: true,
-    });
-
-    // F-003: Get a fresh handle for the source file
-    const sourceMode = versionToModeMap.get(latestVersion) || "release";
-    const sourceVersionFilename =
-      sourceMode === "dev"
-        ? getDevVersionFilename(latestVersion)
-        : `${latestVersion}.sqlite3`;
-    const sourceDbHandle = await baseDir.getFileHandle(sourceVersionFilename);
-
-    await copyFileHandle(sourceDbHandle, destDbHandle);
-
-    // v2.1.0: SQL stored in memory Maps (Task T-002), no file writing
-    // Migration/seed SQL will be stored in Map<string, string> structures
-
-    await openActiveDb(
-      getDbPathForVersion(normalizedFilename, config.version, mode),
-      true,
+    const source = await getDbHandleForVersion(
+      baseDir,
+      latestRow.version,
+      false,
+      latestRow.mode,
     );
-
+    const dest = await getDbHandleForVersion(
+      baseDir,
+      config.version,
+      true,
+      mode,
+    );
+    const next = { version: config.version, mode };
+    let activated = false;
     try {
-      await _exec("BEGIN", undefined, "active");
-      await _exec(config.migrationSQL, undefined, "active");
-      if (config.normalizedSeedSQL) {
-        await _exec(config.normalizedSeedSQL, undefined, "active");
-      }
-      await _exec("COMMIT", undefined, "active");
-    } catch (error) {
-      try {
-        await _exec("ROLLBACK", undefined, "active");
-      } catch {
-        // ignore rollback errors
-      }
-      await openActiveDb(
-        getDbPathForVersion(normalizedFilename, latestVersion),
-        true,
+      await copyFileHandle(source, dest);
+      await activate(next);
+      activated = true;
+      await migrationExec("BEGIN");
+      await migrationExec(config.migrationSQL);
+      if (config.normalizedSeedSQL)
+        await migrationExec(config.normalizedSeedSQL);
+      await migrationExec("COMMIT");
+      await metaExec(
+        "INSERT INTO release (version, migrationSQLHash, seedSQLHash, originalMigrationSQL, originalSeedSQL, mode, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+          next.version,
+          config.migrationSQLHash,
+          config.seedSQLHash,
+          config.originalMigrationSQL,
+          config.originalSeedSQL,
+          mode,
+          new Date().toISOString(),
+        ],
       );
-      try {
-        // v2.1.0: Remove flat file instead of directory
-        await baseDir.removeEntry(versionFilename);
-      } catch (removeError) {
-        const name = (removeError as Error).name;
-        if (name !== "NotFoundError") {
-          throw removeError;
+    } catch (error) {
+      if (activated) {
+        // Never roll back a transaction that belongs to the application.
+        try {
+          await migrationExec("ROLLBACK");
+        } catch {
+          // The script may already have ended the transaction.
         }
+        await activate(latestRow);
+      }
+      try {
+        await baseDir.removeEntry(dest.name);
+      } catch (removeError) {
+        if ((removeError as Error).name !== "NotFoundError") throw removeError;
       }
       throw error;
     }
-
-    // F-003: Insert metadata with original SQL columns
-    await metaExec(
-      "INSERT INTO release (version, migrationSQLHash, seedSQLHash, originalMigrationSQL, originalSeedSQL, mode, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      [
-        config.version,
-        config.migrationSQLHash,
-        config.seedSQLHash,
-        config.originalMigrationSQL, // F-003: Insert original SQL
-        config.originalSeedSQL, // F-003: Insert original SQL
-        mode,
-        new Date().toISOString(),
-      ],
-    );
-
-    // v2.1.0: Track the actual filename for OPFS operations
-    latestVersion = config.version;
-    latestRow = {
-      id: 0,
-      version: config.version,
-      migrationSQLHash: config.migrationSQLHash,
-      seedSQLHash: config.seedSQLHash,
-      originalMigrationSQL: config.originalMigrationSQL, // F-003
-      originalSeedSQL: config.originalSeedSQL, // F-003
-      mode,
-      createdAt: new Date().toISOString(),
-    };
-    // v2.1.0: Update versionToModeMap for new version
-    versionToModeMap.set(config.version, mode);
-    // v2.1.0: Store SQL in memory Maps
-    migrationSQLMap.set(config.version, config.migrationSQL);
-    if (config.normalizedSeedSQL) {
-      seedSQLMap.set(config.version, config.normalizedSeedSQL);
-    } else {
-      seedSQLMap.set(config.version, "");
-    }
-    // F-003: Store original SQL in Maps
-    originalMigrationSQLMap.set(config.version, config.originalMigrationSQL);
-    originalSeedSQLMap.set(config.version, config.originalSeedSQL);
-    console.debug(`[release] apply end ${config.version} (${mode})`);
+    latestRow = next;
   };
 
   if (hasReleaseConfig) {
     const newReleaseConfigs = releaseConfigs.filter(
-      (config) => compareVersions(config.version, latestVersion) > 0,
+      (config) => compareVersions(config.version, latestRow.version) > 0,
     );
 
     if (newReleaseConfigs.length > 0) {
@@ -574,13 +519,13 @@ export const openReleaseDB = async ({
     }
   }
 
-  const latestDbPath = getDbPathForVersion(
-    normalizedFilename,
-    latestVersion,
-    // Get mode from map, or default to "release" for versions not yet in map
-    versionToModeMap.get(latestVersion) || "release",
+  await getDbHandleForVersion(
+    baseDir,
+    latestRow.version,
+    false,
+    latestRow.mode,
   );
-  await openActiveDb(latestDbPath, true);
+  await activate(latestRow);
 
   // Public DB interface for the active DB.
   const exec = async (sql: string, params?: SQLParams): Promise<ExecResult> => {
@@ -594,32 +539,35 @@ export const openReleaseDB = async ({
     return runMutex(() => _query<T>(sql, params, "active"));
   };
 
+  let transactionSequence = 0;
   const transaction = async <T>(fn: transactionCallback<T>): Promise<T> => {
     return runMutex(async () => {
-      await _exec("BEGIN", undefined, "active");
+      const transactionId = ++transactionSequence;
+      const execInTransaction = (sql: string, params?: SQLParams) =>
+        _exec(sql, params, "active", { transactionId });
+      await execInTransaction("BEGIN");
       try {
         const result = await fn({
-          exec: (sql: string, params?: SQLParams) =>
-            _exec(sql, params, "active"),
+          exec: execInTransaction,
           query: <U = unknown>(sql: string, params?: SQLParams) =>
-            _query<U>(sql, params, "active"),
+            _query<U>(sql, params, "active", transactionId),
         });
-        await _exec("COMMIT", undefined, "active");
+        await execInTransaction("COMMIT");
 
         // Emit application log for transaction commit
         logDispatcher.dispatch({
           level: "info",
-          data: { action: "commit", sql: "COMMIT" },
+          data: { action: "commit", sql: "COMMIT", transactionId },
         });
 
         return result;
       } catch (error) {
-        await _exec("ROLLBACK", undefined, "active");
+        await execInTransaction("ROLLBACK");
 
         // Emit application log for transaction rollback
         logDispatcher.dispatch({
           level: "info",
-          data: { action: "rollback", sql: "ROLLBACK" },
+          data: { action: "rollback", sql: "ROLLBACK", transactionId },
         });
 
         throw error;
@@ -641,88 +589,149 @@ export const openReleaseDB = async ({
   };
 
   // Dev tooling for creating and rolling back dev versions.
-  const devToolRelease: DevTool["release"] = async (input) => {
+  const assertExpectedVersion = (expectedVersion?: string) => {
+    if (
+      expectedVersion !== undefined &&
+      expectedVersion !== latestRow.version
+    ) {
+      throw new Error(
+        `The active version changed from ${expectedVersion} to ${latestRow.version}. Review the updated history before continuing.`,
+      );
+    }
+  };
+  const devToolRelease: DevTool["release"] = async (input, expectedVersion) => {
     return runMutex(async () => {
+      assertExpectedVersion(expectedVersion);
       console.debug(`[devTool.release] start ${input.version}`);
       const [config] = await validateAndHashReleases([input]);
       if (!config) {
         throw new Error("devTool.release requires a valid release config");
       }
-      if (compareVersions(config.version, latestVersion) <= 0) {
+      if (compareVersions(config.version, latestRow.version) <= 0) {
         throw new Error("devTool.release version must be greater than latest");
       }
-      await withReleaseLock(async () => {
-        await applyVersion(config, "dev");
-      });
-      console.debug(`[devTool.release] end ${input.version}`);
+      const previous = latestRow;
+      try {
+        await withReleaseLock(() => applyVersion(config, "dev"));
+      } catch (error) {
+        if (latestRow !== previous) {
+          latestRow = previous;
+          await activate(previous);
+        }
+        throw error;
+      }
+      migrationSQLMap.set(config.version, config.migrationSQL);
+      seedSQLMap.set(config.version, config.normalizedSeedSQL ?? "");
+      originalMigrationSQLMap.set(config.version, config.originalMigrationSQL);
+      originalSeedSQLMap.set(config.version, config.originalSeedSQL);
+      notifyChange();
     });
   };
 
-  const devToolRollback: DevTool["rollback"] = async (version) => {
+  const devToolRollback: DevTool["rollback"] = async (
+    version,
+    expectedVersion,
+  ) => {
     return runMutex(async () => {
-      console.debug(`[devTool.rollback] start ${version}`);
+      assertExpectedVersion(expectedVersion);
       if (version !== DEFAULT_VERSION && !VERSION_RE.test(version)) {
         throw new Error(`Invalid version format: ${version}`);
       }
+      if (version === latestRow.version) return;
 
-      await withReleaseLock(async () => {
-        // F-003: Query metadata including original SQL columns
-        const rows = await metaQuery<ReleaseRow>(
-          "SELECT id, version, migrationSQLHash, seedSQLHash, originalMigrationSQL, originalSeedSQL, mode, createdAt FROM release ORDER BY id",
-        );
+      const rows = await readHistory();
+      const target = rows.find((row) => row.version === version);
+      if (!target) throw new Error(`Version not found: ${version}`);
+      const toRemove = rows.filter((row) => row.id > target.id);
+      if (toRemove.some((row) => row.mode !== "dev")) {
+        throw new Error("Cannot rollback below the latest release version");
+      }
 
-        const targetRow = rows.find((row) => row.version === version);
-        if (!targetRow) {
-          throw new Error(`Version not found: ${version}`);
-        }
+      // Never create an empty replacement for a missing historical database.
+      await getDbHandleForVersion(baseDir, version, false, target.mode);
+      let activated = false;
+      try {
+        await withReleaseLock(async () => {
+          await metaExec("DELETE FROM release WHERE mode = 'dev' AND id > ?", [
+            target.id,
+          ]);
+          await activate(target);
+          activated = true;
+        });
+      } catch (error) {
+        if (activated) await activate(latestRow);
+        throw error;
+      }
 
-        const latestReleaseRows = rows.filter((row) => row.mode === "release");
-        const latestRelease = getLatestReleaseVersion(
-          latestReleaseRows.filter((row) => row.version !== DEFAULT_VERSION),
-        );
+      latestRow = target;
+      for (const row of toRemove) {
+        migrationSQLMap.delete(row.version);
+        seedSQLMap.delete(row.version);
+        originalMigrationSQLMap.delete(row.version);
+        originalSeedSQLMap.delete(row.version);
+      }
+      notifyChange();
 
-        if (compareVersions(version, latestRelease) < 0) {
-          throw new Error("Cannot rollback below the latest release version");
-        }
-
-        const devRowsToRemove = rows.filter(
-          (row) =>
-            row.mode === "dev" && compareVersions(row.version, version) > 0,
-        );
-
-        for (const row of devRowsToRemove) {
-          // v2.1.0: Dev versions use .dev.sqlite3 suffix (flat file structure)
-          const devVersionFilename = getDevVersionFilename(row.version);
-          try {
-            await baseDir.removeEntry(devVersionFilename);
-          } catch (removeError) {
-            const name = (removeError as Error).name;
-            if (name !== "NotFoundError") {
-              throw removeError;
-            }
+      // Only remove files after the metadata commits and the old handle is closed.
+      for (const row of toRemove) {
+        const file = getDevVersionFilename(row.version);
+        try {
+          await baseDir.removeEntry(file);
+        } catch (error) {
+          if ((error as Error).name !== "NotFoundError") {
+            throw new Error(
+              `Rolled back to ${version}, but could not remove ${file}`,
+              { cause: error },
+            );
           }
-          await metaExec("DELETE FROM release WHERE id = ?", [row.id]);
-          // F-003: Remove from original SQL Maps on rollback
-          originalMigrationSQLMap.delete(row.version);
-          originalSeedSQLMap.delete(row.version);
         }
-
-        latestVersion = version;
-        // Get mode from map, or default to "release" for versions not yet in map
-        const rollbackMode = versionToModeMap.get(version) || "release";
-        await openActiveDb(
-          getDbPathForVersion(normalizedFilename, version, rollbackMode),
-          true,
-        );
-      });
-
-      console.debug(`[devTool.rollback] end ${version}`);
+      }
     });
   };
 
   const devTool: DevTool = {
     release: devToolRelease,
     rollback: devToolRollback,
+    execute: (sql, params) =>
+      runMutex(() =>
+        sendMsg<InspectionResult, ExecParams>(SqliteEvent.INSPECT, {
+          sql,
+          bind: params,
+          target: "active",
+        }),
+      ),
+    previewSeed: (sql) =>
+      runMutex(() =>
+        sendMsg<void, ExecParams>(SqliteEvent.PREVIEW_SEED, {
+          sql,
+          target: "active",
+          silentChange: true,
+        }),
+      ),
+    getInfo: () =>
+      runMutex(async () => {
+        const [runtime] = await metaQuery<{ sqliteVersion: string }>(
+          "SELECT sqlite_version() AS sqliteVersion",
+        );
+        return {
+          filename: normalizedFilename,
+          version: latestRow.version,
+          mode: latestRow.mode,
+          sqliteVersion: runtime.sqliteVersion,
+          libraryVersion,
+        };
+      }),
+    getReleases: () =>
+      runMutex(async () => {
+        const rows = await readHistory();
+        return rows.map((row) => ({
+          version: row.version,
+          mode: row.mode,
+          migrationSQL:
+            row.originalMigrationSQL ?? migrationSQLMap.get(row.version) ?? "",
+          seedSQL: row.originalSeedSQL ?? (seedSQLMap.get(row.version) || null),
+        }));
+      }),
   };
 
   // Implement onLog method using the log dispatcher from main
@@ -736,6 +745,7 @@ export const openReleaseDB = async ({
     transaction,
     close,
     onLog,
+    onChange,
     devTool,
   };
 

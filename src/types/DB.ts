@@ -30,7 +30,13 @@ export type LogEntry = {
 
 export type DbTarget = "active" | "meta";
 
-export type ExecParams = { sql: string; bind?: SQLParams; target?: DbTarget };
+export type ExecParams = {
+  sql: string;
+  bind?: SQLParams;
+  target?: DbTarget;
+  transactionId?: number;
+  silentChange?: boolean;
+};
 
 /**
  * Release configuration entry for versioned migrations.
@@ -171,6 +177,9 @@ export interface DBInterface {
    */
   onLog(callback: (log: LogEntry) => void): () => void;
 
+  /** Invalidate cached data after a local write commit or version switch. */
+  onChange(callback: () => void): () => void;
+
   /**
    * Dev tooling for creating and managing dev versions.
    */
@@ -199,14 +208,44 @@ export interface Transaction {
   query<T = unknown>(sql: string, params?: SQLParams): Promise<T[]>;
 }
 
-/**
- * Dev tooling interface for creating and rolling back dev versions.
- */
+/** Active release and runtime reported by the open connection. */
+export type DatabaseInfo = {
+  filename: string;
+  version: string;
+  mode: "release" | "dev";
+  sqliteVersion: string;
+  libraryVersion: string;
+};
+
+export type ReleaseInfo = Pick<DatabaseInfo, "version" | "mode"> & {
+  migrationSQL: string;
+  seedSQL: string | null;
+};
+
+/** First result set, in column order, including duplicate aliases and empty headers. */
+export type InspectionResult = {
+  columns: string[];
+  rows: SqlValue[][];
+  changes: number;
+  lastInsertRowid?: number | bigint;
+  duration: number;
+  truncated: boolean;
+};
+
 export type DevTool = {
+  /** Run a script once and inspect up to 10,000 rows. Writes affect this connection. */
+  execute(sql: string, params?: SQLParams): Promise<InspectionResult>;
+  /** Report the actual active version and SQLite runtime. */
+  getInfo(): Promise<DatabaseInfo>;
+  /** Read the ordered release history, including development versions. */
+  getReleases(): Promise<ReleaseInfo[]>;
+  /** Test seed SQL against a disposable copy. */
+  previewSeed(seedSQL: string): Promise<void>;
   /**
    * Create a new dev version with migration and seed SQL.
    *
    * @param input - Release config with version, migration SQL, and optional seed SQL.
+   * @param expectedVersion - Reject stale confirmations if the active version changed.
    *
    * @example
    * ```ts
@@ -217,12 +256,13 @@ export type DevTool = {
    * });
    * ```
    */
-  release(input: ReleaseConfig): Promise<void>;
+  release(input: ReleaseConfig, expectedVersion?: string): Promise<void>;
 
   /**
    * Roll back to a target version and remove dev versions above it.
+   * Supply expectedVersion to guard against an intervening release.
    */
-  rollback(version: string): Promise<void>;
+  rollback(version: string, expectedVersion?: string): Promise<void>;
 };
 
 /**
