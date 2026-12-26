@@ -1,83 +1,108 @@
----
-outline: deep
----
+# Database Migrations {#releases-versioned-migrations}
 
-# Releases (Versioned Migrations)
+Your app already stores usernames. A new feature needs a role for every user, including people who ran the old app. A **migration** changes the table while keeping their rows.
 
-Releases let you evolve your schema and seed data on the client in a predictable,
-versioned way. Each release is immutable and identified by a semantic version
-string (`x.x.x` with no leading zeros). The library stores release metadata in a
-separate SQLite file and keeps a historical database copy for every version.
+Pass the complete history in `openDB`'s `releases` option. Each browser applies the versions it needs the next time your app opens that database. These version numbers describe your schema and are independent of the version of the npm package.
 
-## Usage
+## Upgrade a table {#usage}
 
-### 1) Declare immutable releases at startup
+<span id="_1-declare-immutable-releases-at-startup"></span>
 
-```ts
+After [Quick Start](/getting-started), replace the entry module with the example below. It opens a separate database called `migration-example`, so your Quick Start table stays untouched.
+
+![The base database is copied to version 1.0.0 with Alice, then to version 1.1.0 with her new role. A separate release.sqlite3 file tracks the versions.](/diagrams/migrations.svg)
+
+Follow Alice across the copies. The first migration creates the table, its seed inserts Alice and the second migration gives her the default role `reader`.
+
+```js
 import openDB from "web-sqlite-js";
 
-const db = await openDB("demo.sqlite3", {
+const db = await openDB("migration-example", {
   releases: [
     {
-      version: "0.0.0",
-      migrationSQL: "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);",
-      seedSQL: "INSERT INTO users (name) VALUES ('Ada');",
+      version: "1.0.0",
+      migrationSQL:
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT)",
+      seedSQL: "INSERT INTO users VALUES (1, 'Alice')",
     },
     {
-      version: "0.0.1",
-      migrationSQL: "ALTER TABLE users ADD COLUMN created_at TEXT;",
+      version: "1.1.0",
+      migrationSQL: "ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'reader'",
     },
   ],
 });
+try {
+  console.log(await db.query("SELECT username, role FROM users ORDER BY id"));
+} finally {
+  await db.close();
+}
 ```
+
+Expected result on the first open and after a reload.
+
+```json
+[{ "username": "Alice", "role": "reader" }]
+```
+
+### Simulate an existing user upgrading
+
+1. Change the name to a fresh one such as `upgrade-test`. Keep only the `1.0.0` entry. Query `SELECT username FROM users` and run the module. Expect `[{ username: "Alice" }]`.
+2. Keep `upgrade-test` as the name. Restore the `1.1.0` entry and the two-column query. Run the module again. Alice now has a role.
+3. Reload with both entries still present. You should see one Alice. The library skips migrations that are already recorded.
 
 ## Validation rules
 
-- Versions must follow `x.x.x` with no leading zeros (for example: `0.0.1`).
-- Versions in `releases` must be strictly increasing and unique.
-- The version name `default` is reserved and cannot be used in `releases`.
-- Archived release rows must be declared in `releases` and their hashes must
-  match the stored metadata.
-- New versions must be greater than the latest version in metadata.
-- `devTool.rollback()` cannot roll back below the latest **release** version.
+- Use three numbers separated by dots, with no leading zeros. The library reserves `default` for the base database.
+- Keep versions unique and in strictly increasing order. Add new migrations at the end.
+- Keep earlier entries and their SQL unchanged. If the default role changes in a future app version, append a new migration. Changing an old seed would leave people who already ran it with different data.
 
-## Behavior notes
+See [`ReleaseConfig`](/api#releaseconfig) for the fields of each entry.
 
-- The latest version (release or dev) is always opened as the active database.
-- Migration + seed SQL run inside a single transaction.
-- Failed releases clean up their version file and do not update metadata.
-- SHA-256 is used to hash `migrationSQL` and `seedSQL` for immutability checks.
+## What happens during an upgrade {#behavior-notes}
 
-## OPFS layout
+For each new version, the library copies the previous database and runs the migration and optional seed in one transaction on the copy. It records all versions added by this `openDB` call in a separate metadata transaction.
 
-When you open a database named `demo.sqlite3`, OPFS will look like this:
+If a migration statement fails, the library attempts to roll back the failed copy and remove its file. The batch's metadata changes roll back together. Versions recorded before this attempt remain in the history.
 
+::: tip If an upgrade fails
+A file from an earlier step in the same batch can remain on disk even though its version was never recorded. Preserve the files. [Check the error and the release list](/troubleshooting#migrations) before retrying.
+:::
+
+### OPFS layout {#opfs-layout}
+
+After the example finishes, the browser's [private storage](/storage) contains the following files.
+
+```text
+migration-example.sqlite3/
+  release.sqlite3   # Version metadata
+  default.sqlite3   # Base database
+  1.0.0.sqlite3     # Original schema
+  1.1.0.sqlite3     # Schema with the role column
 ```
-demo.sqlite3/
-  release.sqlite3      # Metadata database
-  default.sqlite3      # Initial empty database (version "default")
-  0.0.0.sqlite3        # Release version 0.0.0
-  0.0.1.sqlite3        # Release version 0.0.1
-  1.0.0.sqlite3        # Release version 1.0.0
-  1.0.1.dev.sqlite3    # Dev version 1.0.1 (marked with .dev suffix)
-```
 
-**Note**: `default.sqlite3` is the system-generated base version and is always present. User-provided versions must follow semver format (`x.y.z`).
+The app now reads and writes `1.1.0.sqlite3`. `release.sqlite3` holds the version history. Allow for the space required by each full copy when migrating a large database.
 
-## Dev Versions
+## Development versions {#dev-versions}
 
-Dev versions created via `db.devTool.release()` are distinguished from release versions:
+Want to try a `color` column before shipping it? Use a disposable database with exactly the two releases from [Upgrade a table](#usage). Put the following snippet after the query inside that example's `try` block.
 
-- **Naming**: Dev versions use the `.dev` suffix (e.g., `1.0.1.dev.sqlite3`)
-- **Storage mode**: Marked as "dev" in the metadata database
-- **Rollback**: Can be freely rolled back (release versions are protected)
+::: warning Rollback deletes development data
+Run the entire snippet on the same open connection without reloading midway. Rolling back to `1.1.0` removes every newer development copy **including any rows you added to those copies**. You cannot roll back below the latest published database release.
+:::
 
-```ts
-// Create a dev version
+```js
 await db.devTool.release({
-  version: "1.0.1",
-  migrationSQL: "ALTER TABLE users ADD COLUMN age INTEGER;",
+  version: "1.2.0",
+  migrationSQL: "ALTER TABLE users ADD COLUMN color TEXT DEFAULT 'blue'",
 });
-
-// The dev version is created as: demo.sqlite3/1.0.1.dev.sqlite3
+try {
+  console.log(await db.query("SELECT color FROM users")); // [{ color: "blue" }]
+} finally {
+  await db.devTool.rollback("1.1.0");
+}
+console.log(await db.query("SELECT role FROM users")); // [{ role: "reader" }]
 ```
+
+![A development copy of 1.1.0 adds a color column. Rollback deletes 1.2.0.dev.sqlite3 and reopens 1.1.0.sqlite3.](/diagrams/development.svg)
+
+The first query sees `blue` because [`release`](/api#db-devtool-release-config) switched to the development copy. The second sees `reader` because [`rollback`](/api#db-devtool-rollback-version) reopened the published copy. To ship the new column, add a new entry to the app's `releases` array and test the upgrade on a fresh database.

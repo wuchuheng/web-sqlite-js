@@ -1,130 +1,98 @@
-:root {
-  --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: -webkit-linear-gradient(
-    120deg,
-    #bd34fe 30%,
-    #41d1ff
-  );
-}
-
-/* Light theme overrides */
+/* Keep the paper palette across navigation, prose, code and search. */
 :root:not(.dark) {
   --vp-c-bg: #f7f4ec;
-  background-color: #f7f4ec;
-  background-image:
-    radial-gradient(circle at 10% 20%, rgba(0, 0, 0, 0.04) 1px, transparent 0),
-    radial-gradient(
-      circle at 80% 70%,
-      rgba(0, 0, 0, 0.035) 1.2px,
-      transparent 0
-    );
-  background-size:
-    160px 160px,
-    200px 200px;
+  --vp-c-bg-alt: #f0eee5;
+  --vp-c-bg-elv: #fffef9;
+  --vp-c-bg-soft: #edece2;
+  --vp-c-divider: #dad9cb;
+  --vp-c-text-1: #252b27;
+  --vp-c-text-2: #555c56;
+  --vp-c-brand-1: #186044;
+  --vp-c-brand-2: #24754f;
+  --vp-c-brand-3: #267455;
+  --vp-c-brand-soft: #22764f14;
+  --vp-code-block-bg: #fffef9;
+  background-image: radial-gradient(#493e2610 0.8px, transparent 1px);
+  background-size: 20px 20px;
 }
 
-/* Ensure the home page container can be wider than default */
-.VPHome {
+:root.dark {
+  --vp-c-bg: #1c211f;
+  --vp-c-bg-alt: #171b19;
+  --vp-c-bg-elv: #222a26;
+  --vp-c-bg-soft: #262e2a;
+  --vp-c-divider: #38433c;
+  --vp-c-text-1: #f3f1e7;
+  --vp-c-text-2: #bcc7be;
+  --vp-c-brand-1: #9eddb2;
+  --vp-c-brand-2: #83c69b;
+  --vp-c-brand-3: #579674;
+  --vp-c-brand-soft: #76c99722;
+}
+
+.Layout .VPHome {
   max-width: 1400px !important;
-  margin: 0 auto;
+  margin: 0 auto 32px;
 }
 
-/* Ensure navbar and other components in light mode use the same background or are transparent */
-:root:not(.dark) .VPNavBar,
-:root:not(.dark) .VPLocalNav,
-:root:not(.dark) .VPCNav,
-:root:not(.dark) .VPHomeHero {
-  background-color: transparent !important;
+.VPNavBarTitle .title {
+  letter-spacing: -0.025em;
 }
 
-.image-preview-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(9, 11, 26, 0.7);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  z-index: 9999;
-  backdrop-filter: blur(2px);
+.VPDoc .vp-doc {
+  overflow-wrap: anywhere;
 }
 
-.image-preview-img {
-  max-width: min(1100px, 95vw);
-  max-height: 90vh;
-  border-radius: 12px;
-  box-shadow: 0 12px 50px rgba(0, 0, 0, 0.35);
-  background: #0c0c0f;
-  object-fit: contain;
+.VPDoc .vp-doc h1 {
+  font-weight: 720;
+  letter-spacing: -0.035em;
 }
 
-.image-preview-close {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(0, 0, 0, 0.6);
-  color: #ffffff;
-  font-size: 22px;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition:
-    transform 0.1s ease,
-    background 0.15s ease;
+.VPDoc .vp-doc h1 + p {
+  font-size: 1.08rem;
+  color: var(--vp-c-text-2);
 }
 
-.image-preview-close:hover {
-  transform: scale(1.08);
-  background: rgba(0, 0, 0, 0.72);
+.VPDoc .vp-doc :is(div[class*="language-"], .vp-code-group) {
+  box-shadow: 0 0 0 1px var(--vp-c-divider);
 }
 
-.image-preview-fade-enter-active,
-.image-preview-fade-leave-active {
-  transition: opacity 0.16s ease;
+.VPDoc .vp-doc .vp-code-group {
+  border-radius: 8px;
 }
 
-.image-preview-fade-enter-from,
-.image-preview-fade-leave-to {
-  opacity: 0;
+.VPDoc .vp-doc .vp-code-group div[class*="language-"] {
+  box-shadow: none;
 }
 
-.image-preview-lock {
-  overflow: hidden;
+.VPDoc .vp-doc pre {
+  overflow-x: auto;
 }
 
-.image-preview-wrapper {
-  position: relative;
-  display: inline-block;
+.VPDoc .vp-doc table {
   max-width: 100%;
+  overflow-wrap: normal;
 }
 
-.image-preview-wrapper img {
-  display: block;
-  max-width: 100%;
-  height: auto;
+.VPDoc .vp-doc td {
+  vertical-align: top;
 }
 
-.image-preview-badge {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  background: transparent;
-  color: #1e63b5;
-  border-radius: 50%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
-  pointer-events: none;
-  user-select: none;
-  opacity: 0.9;
-  transform: translate3d(0, 0, 0);
+.VPDoc .vp-doc td:first-child {
+  font-weight: 500;
+}
+
+:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .VPHome *,
+  .VPHome *::before,
+  .VPHome *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }

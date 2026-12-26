@@ -1,216 +1,212 @@
 <script setup>
-import { ref } from "vue";
-const tableRef = ref(null);
+import { computed } from "vue";
 
-defineProps({
+const props = defineProps({
   data: Array,
+  status: String,
+  error: Boolean,
+  demo: Boolean,
+  operation: String,
 });
-
-defineExpose({
-  tableRef,
+const columns = computed(() => Object.keys(props.data[0] ?? {}));
+const message = computed(() => {
+  if (props.status === "opening") return "Opening database…";
+  if (props.status === "failed") return "Database unavailable";
+  if (props.error) return "SQL could not run. Check the editor.";
+  if (!props.data.length) return "No results";
+  return "";
 });
-
-// JS Hooks for Row Transitions
-const onBeforeEnter = (el) => {
-  el.style.height = "0";
-  el.style.opacity = "0";
-  el.style.filter = "blur(8px)";
-  el.style.transform = "translateY(-120px)";
-  el.style.overflow = "hidden";
-  el.style.border = "none";
-};
-
-const onEnter = (el, done) => {
-  // Phase 1: Open Gap
-  el.offsetHeight; // force reflow
-  el.style.transition = "height 0.4s ease";
-  el.style.height = "40px";
-
-  // Phase 2: Slide and Focus after gap is partially open
-  setTimeout(() => {
-    el.style.transition = "all 0.5s cubic-bezier(0.4, 0, 0.2, 1)";
-    el.style.opacity = "1";
-    el.style.transform = "translateY(0)";
-    el.style.filter = "blur(0)";
-    // Restore borders after landing
-    setTimeout(() => {
-      el.style.border = "";
-      el.style.overflow = "";
-      done();
-    }, 500);
-  }, 200);
-};
-
-const onLeave = (el, done) => {
-  // Phase 1: Tear-off and Blur
-  el.style.transition = "all 0.5s cubic-bezier(0.4, 0, 0.2, 1)";
-  el.style.opacity = "0";
-  el.style.filter = "blur(8px)";
-  el.style.transform = "translate(60px, 60px) rotate(8deg)";
-  el.style.zIndex = "10";
-
-  // Phase 2: Collapse Gap
-  setTimeout(() => {
-    el.style.transition = "height 0.4s ease";
-    el.style.height = "0";
-    el.style.padding = "0";
-    el.style.margin = "0";
-    el.style.border = "none";
-    setTimeout(done, 400);
-  }, 300);
-};
 </script>
 
 <template>
-  <div class="table-container">
-    <div class="table-header">
-      <i class="fa-solid fa-table"></i>
-      <span>Live Data View</span>
-    </div>
-    <table class="data-view" ref="tableRef">
-      <thead>
-        <tr>
-          <th class="col-id">ID</th>
-          <th>username</th>
-          <th>email</th>
-        </tr>
-      </thead>
-      <TransitionGroup
-        tag="tbody"
-        :css="false"
-        @before-enter="onBeforeEnter"
-        @enter="onEnter"
-        @leave="onLeave"
+  <section class="table-container" aria-label="Live Data View">
+    <header class="table-header">
+      <i class="fa-solid fa-table" aria-hidden="true"></i>
+      Live Data View
+      <span v-if="!message"
+        >{{ data.length }} {{ data.length === 1 ? "row" : "rows" }}</span
       >
-        <tr v-if="data.length === 0" key="empty">
-          <td colspan="3" style="text-align: center; color: #999">
-            No results
-          </td>
-        </tr>
-        <tr v-for="row in data" :key="row.id">
-          <td class="col-id">
-            <Transition name="cell-tactile" mode="out-in">
-              <span :key="row.id">{{ row.id }}</span>
-            </Transition>
-          </td>
-          <td>
-            <Transition name="cell-tactile" mode="out-in">
-              <span :key="row.username">{{ row.username }}</span>
-            </Transition>
-          </td>
-          <td>
-            <Transition name="cell-tactile" mode="out-in">
-              <span :key="row.email">{{ row.email }}</span>
-            </Transition>
-          </td>
-        </tr>
-      </TransitionGroup>
-    </table>
-  </div>
+    </header>
+    <div class="table-scroll" :class="{ demo }">
+      <p v-if="message" class="message">{{ message }}</p>
+      <table v-else :class="demo && operation">
+        <thead>
+          <tr>
+            <th v-for="key in columns" :key="key" scope="col">{{ key }}</th>
+          </tr>
+        </thead>
+        <!-- Only the demo has a known schema and stable, unique row IDs. -->
+        <TransitionGroup v-if="demo" tag="tbody" name="row">
+          <tr v-for="row in data" :key="row.id">
+            <td v-for="key in columns" :key="key">
+              <Transition name="cell"
+                ><span :key="row[key]">{{ row[key] }}</span></Transition
+              >
+            </td>
+          </tr>
+        </TransitionGroup>
+        <tbody v-else>
+          <tr v-for="(row, index) in data" :key="index">
+            <td v-for="key in columns" :key="key">{{ row[key] ?? "NULL" }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-@import url("/font-awesome/all.min.css");
-
 .table-container {
-  flex: 2;
   width: 100%;
-  position: relative;
-  background: #f7f4ec;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  min-width: 0;
 }
-
 .table-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #2d2d2d;
-  font-family: "Kalam", cursive;
-  padding-left: 4px;
+  margin: 0 4px 6px;
+  font:
+    700 17px/1.3 Kalam,
+    cursive;
 }
-
-.data-view {
-  width: 100%;
-  border-collapse: collapse;
+.table-header span {
+  margin-left: auto;
+  font: 500 13px var(--vp-font-family-base);
+  color: var(--vp-c-text-2);
+}
+.table-header i {
+  font-size: 14px;
+}
+.table-scroll {
   background: #fdfbf6;
+  color: #242b27;
   border: 2px solid #2d2d2d;
   border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.1);
-  font-family: "Kalam", cursive;
-  display: block; /* Changed from table to block for better predictability */
+  overflow: auto;
+  max-height: 300px;
+  box-shadow: 3px 3px 0 rgb(0 0 0 / 12%);
+  font: 14px/1.45 var(--vp-font-family-base);
 }
-
-.data-view :deep(thead),
-.data-view :deep(tbody) {
-  display: block;
+.message {
+  padding: 18px 12px;
+  text-align: center;
+}
+table {
   width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
 }
-
-.data-view :deep(tr) {
-  display: flex;
-  width: 100%;
-  background: #fdfbf6;
-  border-bottom: 2px solid #2d2d2d;
-  box-sizing: border-box;
-}
-
-.data-view :deep(tr:last-child) {
-  border-bottom: none;
-}
-
-.data-view :deep(th),
-.data-view :deep(td) {
-  padding: 8px 12px;
+th,
+td {
+  padding: 8px;
   text-align: left;
-  border-right: 2px solid #2d2d2d;
-  color: #1f1f1f;
-  font-size: 14px;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center; /* Center content for better visual balance */
+  overflow-wrap: anywhere;
+  min-width: 6em;
+  border-right: 1px solid #cdcac0;
 }
-
-.data-view :deep(th:last-child),
-.data-view :deep(td:last-child) {
-  border-right: none;
+th:last-child,
+td:last-child {
+  border-right: 0;
 }
-
-.data-view :deep(th) {
-  background: #f0ede6;
-  font-weight: 700;
+th {
+  background: #efede4;
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
-
-.col-id {
-  flex: 0 0 60px !important;
-  justify-content: center;
+td {
+  border-top: 1px solid #cdcac0;
 }
-
-/* Cell Tactile Transitions */
-.cell-tactile-enter-active,
-.cell-tactile-leave-active {
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+/* Reserve the header and three rows, even when the third row is absent. */
+.demo {
+  --row-height: 40px;
+  min-height: calc(4 * var(--row-height) + 4px);
 }
-
-.cell-tactile-enter-from {
-  opacity: 0;
-  transform: translateY(-20px);
-  filter: blur(4px);
+.demo table {
+  table-layout: fixed;
 }
-
-.cell-tactile-leave-to {
-  opacity: 0;
-  transform: translate(20px, 20px) rotate(5deg);
-  filter: blur(4px);
+.demo tr {
+  height: var(--row-height);
 }
-
-.data-view td span {
+.demo :is(td, th) {
+  min-width: 0;
+  padding: 4px 8px;
+}
+.demo :is(td, th):first-child {
+  width: 12%;
+  text-align: center;
+}
+.demo th:nth-child(2) {
+  width: 33%;
+}
+td span {
   display: block;
-  width: 100%;
+}
+/* Vue keeps the outgoing value mounted for one frame. Don't stack it above the new one. */
+.cell-leave-active {
+  display: none;
+}
+.demo tbody tr:nth-child(2):last-child td {
+  box-shadow: 0 1px #cdcac0;
+}
+@media (max-width: 420px) {
+  .table-scroll {
+    font-size: 13px;
+  }
+  .demo :is(td, th) {
+    padding-inline: 4px;
+  }
+  .demo th:nth-child(2) {
+    width: 31%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .select tbody tr {
+    animation: read 700ms ease-out both;
+  }
+  .select tbody tr:nth-child(2) {
+    animation-delay: 120ms;
+  }
+  .insert .row-enter-active {
+    animation: add 900ms ease-out;
+  }
+  .update .cell-enter-active {
+    animation: change 950ms ease-out;
+  }
+  .delete .row-leave-active {
+    animation: remove 550ms ease-in forwards;
+  }
+}
+@keyframes read {
+  from {
+    background: #caf1df;
+  }
+}
+@keyframes add {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+    background: #afe9cb;
+  }
+}
+@keyframes change {
+  0%,
+  35% {
+    background: #ffe195;
+    box-shadow: 0 0 0 3px #ffe195;
+    border-radius: 2px;
+  }
+}
+@keyframes remove {
+  45% {
+    background: #ffcfc5;
+  }
+  to {
+    opacity: 0;
+    background: #ffcfc5;
+  }
 }
 </style>

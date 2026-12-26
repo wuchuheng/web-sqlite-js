@@ -1,14 +1,34 @@
 import { defineConfig } from "vitepress";
-import { resolve } from "path";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { buildCdnExample, cdnExample } from "./cdn-example";
 import { withPwa } from "@vite-pwa/vitepress";
 import { pwaOptions } from "./pwa";
+import { isolationHeaders } from "./preview";
 
 // https://vitepress.dev/reference/site-config
 export default withPwa(
   defineConfig({
-    title: "Web Sqlite JS",
+    title: "web-sqlite-js",
     description:
-      "Client-side SQLite for the browser: a relational database with persistent storage on the user's device via OPFS.",
+      "Run SQLite in your browser. Store data locally across page reloads, query it with JavaScript and manage schema changes without a database server.",
+    buildEnd: ({ outDir }) => buildCdnExample(outDir),
+    srcExclude: ["api-examples.md", "markdown-examples.md"],
+    markdown: {
+      config(md) {
+        const render = md.renderer.rules.image!;
+        md.renderer.rules.image = (...args) => {
+          const src = args[0][args[1]].attrGet("src") ?? "";
+          const variant = src.replace(/\.svg$/, "-mobile.svg");
+          const mobile =
+            /^\/diagrams\/[a-z-]+\.svg$/.test(src) &&
+            existsSync(resolve(__dirname, "../public" + variant))
+              ? ` mobile="${variant}"`
+              : "";
+          return `<ImagePreviewer${mobile}>${render(...args)}</ImagePreviewer>`;
+        };
+      },
+    },
     head: [
       ["link", { rel: "icon", type: "image/svg+xml", href: "/logo.svg" }],
       [
@@ -60,41 +80,67 @@ export default withPwa(
       },
       plugins: [
         {
-          name: "configure-response-headers",
+          name: "docs-isolation-and-cdn-example",
           configureServer: (server) => {
-            server.middlewares.use((_req, res, next) => {
-              res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
-              res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+            server.middlewares.use((req, res, next) => {
+              res.setHeaders(new Headers(isolationHeaders));
+              if (req.url?.split("?")[0] === "/examples/cdn.html") {
+                res.setHeader("Content-Type", "text/html; charset=utf-8");
+                res.end(readFileSync(cdnExample));
+                return;
+              }
               next();
             });
           },
         },
       ],
-      server: {
-        headers: {
-          "Cross-Origin-Opener-Policy": "same-origin",
-          "Cross-Origin-Embedder-Policy": "credentialless",
-        },
-      },
     },
     themeConfig: {
       logo: "/logo.svg",
-      // https://vitepress.dev/reference/default-theme-config
+      search: { provider: "local" },
+      outline: { level: [2, 3], label: "On this page" },
       nav: [
-        { text: "Home", link: "/" },
-        { text: "Getting Started", link: "/getting-started" },
-        { text: "Releases", link: "/releases" },
-        { text: "API", link: "/api" },
+        { text: "Guide", link: "/getting-started" },
+        { text: "API Reference", link: "/api" },
+        { text: "Examples", link: "/examples" },
+        { text: "DevTools", link: "/devtools" },
       ],
 
       sidebar: [
         {
-          text: "Guide",
+          text: "Getting started",
           items: [
-            { text: "Getting Started", link: "/getting-started" },
-            { text: "Browser Compatibility", link: "/browser-compatibility" },
-            { text: "Releases(Migration)", link: "/releases" },
-            { text: "API", link: "/api" },
+            { text: "Try it online", link: "/#playground" },
+            { text: "Quick Start", link: "/getting-started" },
+          ],
+        },
+        {
+          text: "Fundamentals",
+          items: [{ text: "CRUD & parameters", link: "/essentials" }],
+        },
+        {
+          text: "Core concepts",
+          items: [
+            { text: "Transactions", link: "/transactions" },
+            { text: "Persistent storage", link: "/storage" },
+            { text: "Database migrations", link: "/releases" },
+          ],
+        },
+        {
+          text: "Integration",
+          items: [
+            { text: "Browser compatibility", link: "/browser-compatibility" },
+            { text: "Deployment & HTTP headers", link: "/deployment" },
+            { text: "Debugging & logging", link: "/debugging" },
+            { text: "DevTools extension", link: "/devtools" },
+          ],
+        },
+        {
+          text: "Resources",
+          items: [
+            { text: "API Reference", link: "/api" },
+            { text: "Examples", link: "/examples" },
+            { text: "Troubleshooting & FAQ", link: "/troubleshooting" },
           ],
         },
       ],

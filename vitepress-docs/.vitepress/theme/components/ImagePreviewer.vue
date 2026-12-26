@@ -1,152 +1,156 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { inBrowser, useRoute } from "vitepress";
+import { ref } from "vue";
 
-const activeSrc = ref<string | null>(null);
-const activeAlt = ref("");
-const route = useRoute();
+defineProps<{ mobile?: string }>();
 
-let teardown = () => {};
+const dialog = ref<HTMLDialogElement>();
+const enlarged = ref(false);
+const source = ref("");
+const description = ref("");
 
-const close = () => {
-  activeSrc.value = null;
-  activeAlt.value = "";
-  if (inBrowser) {
-    document.body.classList.remove("image-preview-lock");
-  }
-};
-
-const attachImagePreview = () => {
-  teardown();
-  if (!inBrowser) return;
-
-  const cleanupFns: Array<() => void> = [];
-  const images = document.querySelectorAll<HTMLImageElement>(".vp-doc img");
-
-  const wrapImageWithBadge = (img: HTMLImageElement) => {
-    if (img.closest(".image-preview-wrapper")) return;
-
-    const wrapper = document.createElement("span");
-    wrapper.className = "image-preview-wrapper";
-
-    const badge = document.createElement("span");
-    badge.className = "image-preview-badge";
-    badge.setAttribute("aria-hidden", "true");
-    badge.innerHTML = `
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2" />
-        <line x1="15.8" y1="15.8" x2="20" y2="20" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-        <line x1="11" y1="8" x2="11" y2="14" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-        <line x1="8" y1="11" x2="14" y2="11" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-      </svg>
-    `;
-
-    const parent = img.parentNode;
-    if (!parent) return;
-
-    parent.insertBefore(wrapper, img);
-    wrapper.appendChild(img);
-    wrapper.appendChild(badge);
-  };
-
-  images.forEach((img) => {
-    wrapImageWithBadge(img);
-    img.style.cursor = "zoom-in";
-
-    const onClick = (event: MouseEvent) => {
-      // Respect modified clicks so users can still open images in a new tab.
-      if (
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      ) {
-        return;
-      }
-
-      const src = img.currentSrc || img.src;
-      if (!src) return;
-
-      event.preventDefault();
-      event.stopPropagation();
-
-      activeSrc.value = src;
-      activeAlt.value = img.alt || "Image preview";
-      document.body.classList.add("image-preview-lock");
-    };
-
-    img.addEventListener("click", onClick);
-    cleanupFns.push(() => img.removeEventListener("click", onClick));
-  });
-
-  teardown = () => {
-    cleanupFns.forEach((fn) => fn());
-  };
-};
-
-const onKeydown = (event: KeyboardEvent) => {
-  if (event.key === "Escape") {
-    close();
-  }
-};
-
-onMounted(() => {
-  if (!inBrowser) return;
-  attachImagePreview();
-  window.addEventListener("keydown", onKeydown);
-});
-
-watch(
-  () => route.path,
-  async () => {
-    if (!inBrowser) return;
-    close();
-    await nextTick();
-    attachImagePreview();
-  },
-);
-
-onBeforeUnmount(() => {
-  teardown();
-  if (inBrowser) {
-    window.removeEventListener("keydown", onKeydown);
-    document.body.classList.remove("image-preview-lock");
-  }
-});
+function preview(event: MouseEvent) {
+  const img = (event.currentTarget as HTMLElement).querySelector("img");
+  if (!img) return;
+  enlarged.value = false;
+  source.value = img.currentSrc || img.src;
+  description.value = img.alt;
+  dialog.value?.showModal();
+}
 </script>
 
 <template>
-  <teleport to="body">
-    <transition name="image-preview-fade">
-      <div
-        v-if="activeSrc"
-        class="image-preview-backdrop"
-        role="dialog"
-        aria-modal="true"
-        @click="close"
-      >
-        <img
-          class="image-preview-img"
-          :src="activeSrc"
-          :alt="activeAlt"
-          @click.stop
-        />
+  <button type="button" class="zoom" @click="preview">
+    <picture>
+      <source v-if="mobile" media="(max-width: 620px)" :srcset="mobile" />
+      <slot />
+    </picture>
+    <i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i>
+    <span class="visually-hidden">Enlarge image</span>
+  </button>
+  <Teleport to="body">
+    <dialog
+      ref="dialog"
+      aria-label="Image preview"
+      @click.self="dialog?.close()"
+      @close="source = ''"
+    >
+      <div class="toolbar">
+        <button type="button" class="magnify" @click="enlarged = !enlarged">
+          {{ enlarged ? "Fit to screen" : "Zoom in" }}
+        </button>
         <button
-          class="image-preview-close"
           type="button"
+          class="close"
           aria-label="Close image preview"
-          @click.stop="close"
+          @click="dialog?.close()"
         >
-          X
+          ×
         </button>
       </div>
-    </transition>
-  </teleport>
+      <div v-if="source" class="canvas" :class="{ enlarged }" tabindex="0">
+        <img :src="source" :alt="description" />
+      </div>
+    </dialog>
+  </Teleport>
 </template>
+
+<style scoped>
+.zoom {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 9px;
+  cursor: zoom-in;
+  background: #f8f5ed;
+}
+.zoom :slotted(img) {
+  width: 100%;
+  height: auto;
+  max-height: 500px;
+  object-fit: contain;
+  margin: auto;
+}
+.zoom:has(source) :slotted(img) {
+  width: calc(100% - 42px);
+}
+@media (max-width: 620px) {
+  .zoom:has(source) :slotted(img) {
+    width: 100%;
+    max-height: 425px;
+  }
+  .zoom:has(source) {
+    padding-bottom: 18px;
+  }
+}
+.zoom i {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  color: #174f40;
+  background: #fffc;
+  border-radius: 50%;
+  width: 28px;
+  line-height: 28px;
+  font-size: 14px;
+}
+.zoom:focus-visible {
+  outline-offset: -3px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+:global(body:has(dialog[open])) {
+  overflow: hidden;
+}
+dialog {
+  margin: auto;
+  border: 0;
+  padding: 0;
+  background: var(--vp-c-bg);
+  max-width: 96vw;
+  border-radius: 10px;
+}
+dialog::backdrop {
+  background: #101815cc;
+}
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 16px;
+  padding-inline: 12px;
+  color: var(--vp-c-text-1);
+}
+.magnify {
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 44px;
+}
+.close {
+  display: block;
+  width: 44px;
+  height: 44px;
+  color: var(--vp-c-text-1);
+  font-size: 26px;
+}
+.canvas {
+  max-height: calc(90dvh - 44px);
+  overflow: auto;
+  background: #f8f5ed;
+}
+.canvas img {
+  width: min(96vw, 1100px);
+  max-width: none;
+  max-height: calc(90dvh - 44px);
+  object-fit: contain;
+}
+.enlarged img {
+  width: clamp(800px, 150vw, 1800px);
+  max-height: none;
+}
+</style>

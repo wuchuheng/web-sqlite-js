@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import type { Browser } from "playwright";
+
+const library = fileURLToPath(new URL("../../dist/index.js", import.meta.url));
+
+export async function checkExamples(browser: Browser, baseURL: string) {
+  const page = await browser.newPage({ baseURL, serviceWorkers: "block" });
+  try {
+    await page.route("/sqlite.js", (route) => route.fulfill({ path: library }));
+
+    async function check(section: string, expected: unknown[]) {
+      const [path, id] = section.split("#");
+      await page.goto(`/${path}.html#${id}`);
+      const code = await page
+        .locator(`#${id} ~ .language-js pre code`)
+        .first()
+        .innerText({ timeout: 5000 });
+      assert.ok(code.includes("web-sqlite-js"), `Missing module in ${section}`);
+
+      // Run the published snippet unchanged, including its import and await db.close().
+      const actual = await page.evaluate(async (source) => {
+        if (!crossOriginIsolated) throw new Error("Missing isolation headers");
+        const map = document.createElement("script");
+        map.type = "importmap";
+        map.textContent = JSON.stringify({
+          imports: { "web-sqlite-js": "/sqlite.js" },
+        });
+        document.head.append(map);
+
+        const lines: unknown[] = [];
+        const log = console.log;
+        console.log = (...args) =>
+          lines.push(args.length === 1 ? args[0] : args);
+        const url = URL.createObjectURL(
+          new Blob([source], { type: "text/javascript" }),
+        );
+        try {
+          await import(url);
+          return lines;
+        } catch (error) {
+          throw new Error(
+            `${location.pathname}${location.hash} failed: ${error}`,
+          );
+        } finally {
+          console.log = log;
+          URL.revokeObjectURL(url);
+        }
+      }, code);
+      assert.deepEqual(
+        actual,
+        expected,
+        `Unexpected console output in ${section}`,
+      );
+    }
+
+    // Rollback must work without tables left behind by the commit example.
+    const alice = { username: "Alice" };
+    await check("transactions#rollback", [[alice], [{ total: 1 }]]);
+    await check("transactions#commit", [
+      "Bob",
+      [alice, { username: "Bob" }],
+      [{ total: 2 }],
+    ]);
+    await check("essentials#execute", [
+      ["Before", [{ email: "alice@example.com" }]],
+      ["After update", [{ email: "alice@work.example" }]],
+      ["After delete", []],
+    ]);
+    await check("getting-started#usage", [
+      [{ ...alice, id: 1, email: "alice@example.com" }],
+    ]);
+    await check("storage#check-persistence", [[alice]]);
+    await check("examples#save-a-note-and-mark-it-complete", [
+      [{ body: "Send the invoice" }],
+    ]);
+  } finally {
+    await page.close();
+  }
+}

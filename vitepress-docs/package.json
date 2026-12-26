@@ -5,8 +5,10 @@
   "private": true,
   "scripts": {
     "dev": "vitepress dev .",
+    "prebuild": "tsx scripts/render-diagrams.ts",
     "build": "vitepress build .",
-    "preview": "vitepress preview .",
+    "preview": "vite preview --config .vitepress/preview.ts",
+    "check": "tsx scripts/check-site.ts",
     "icons": "tsx ./scripts/generate-doc-icons.ts"
   },
   "devDependencies": {

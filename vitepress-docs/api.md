@@ -1,148 +1,246 @@
----
-outline: deep
----
-
 # API Reference
 
-## `openDB(filename, options?)`
+Use [Quick Start](/getting-started) to configure your app. Then pick a task below. The [first example](#opendb-filename-options) opens a database, creates a table and closes the connection.
 
-Opens a database connection (stored in OPFS) and returns a Promise resolving to a `DBInterface`.
+## Method index {#dbinterface}
 
-```ts
+| Task                                | Method                                                |
+| ----------------------------------- | ----------------------------------------------------- |
+| Open a database                     | [`openDB`](#opendb-filename-options)                  |
+| Change a table or its rows          | [`db.exec`](#db-exec-sql-params)                      |
+| Get rows                            | [`db.query`](#db-query-t-sql-params)                  |
+| Commit multiple operations together | [`db.transaction`](#db-transaction-fn)                |
+| Release the connection              | [`db.close`](#db-close)                               |
+| Listen to log events                | [`db.onLog`](#db-onlog-callback)                      |
+| Try a schema change                 | [`db.devTool.release`](#db-devtool-release-config)    |
+| Remove development versions         | [`db.devTool.rollback`](#db-devtool-rollback-version) |
+
+## openDB {#opendb-filename-options}
+
+Open or create a database in the browser's [private file system](/storage).
+
+`openDB(filename: string, options?: OpenDBOptions): Promise<DBInterface>`
+
+| Parameter                                                                          | Meaning                                                                  |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| <span id="filename-string"></span>`filename`                                       | Required nonempty database name. The library adds `.sqlite3` if missing. |
+| <span id="options-releases-releaseconfig-debug-boolean"></span>`options.releases?` | [ReleaseConfig](#releaseconfig) array, in ascending version order.       |
+| `options.debug?`                                                                   | Boolean. Set to `true` for [console SQL logs](/debugging).               |
+
+**Returns** a promise for a connection to the active database. The default and named `openDB` exports refer to the same function.
+
+**Errors** include [missing shared memory](/troubleshooting#sharedarraybuffer), a [duplicate open](/troubleshooting#duplicate-open), unavailable storage and invalid migration history.
+
+**Example** — Run this complete module in a [configured app](/getting-started#setup-http-headers). It uses a separate database named `api-example`. To try `exec`, `query`, `transaction` or `onLog`, add one snippet at a time at the comment. Leave the single `close()` in `finally`.
+
+```js
 import openDB from "web-sqlite-js";
 
-const db = await openDB("my-database", { debug: false });
-```
-
-### `filename: string`
-
-If the filename does not end with `.sqlite3`, the extension is appended automatically.
-
-### `options?: { releases?: ReleaseConfig[]; debug?: boolean }`
-
-- `releases`: Immutable release history used for versioned migrations.
-- `debug`: Enables worker-side SQL timing logs via `console.debug`.
-
-### `ReleaseConfig`
-
-```ts
-type ReleaseConfig = {
-  version: string;
-  migrationSQL: string;
-  seedSQL?: string | null;
-};
-```
-
-- `version` must match `x.x.x` with no leading zeros.
-- `default` is reserved and cannot be used.
-
-## `DBInterface`
-
-The object returned by `openDB()`:
-
-### `db.exec(sql, params?)`
-
-Executes a SQL statement (or script) without returning rows.
-
-```ts
-const result = await db.exec("INSERT INTO users (name) VALUES (?)", ["Alice"]);
-// result: { changes?: number | bigint; lastInsertRowid?: number | bigint }
-```
-
-### `db.query<T>(sql, params?)`
-
-Executes a `SELECT` query and returns all rows as an array of objects.
-
-```ts
-type User = { id: number; name: string };
-const users = await db.query<User>("SELECT id, name FROM users");
-```
-
-### `db.transaction(fn)`
-
-Runs `fn` inside a transaction (`BEGIN` / `COMMIT`), and rolls back on error.
-
-```ts
-await db.transaction(async (tx) => {
-  await tx.exec("INSERT INTO users (name) VALUES (?)", ["Alice"]);
-  const rows = await tx.query<{ count: number }>(
-    "SELECT COUNT(*) as count FROM users",
+const db = await openDB("api-example");
+try {
+  await db.exec(
+    "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT)",
   );
-  return rows[0]?.count ?? 0;
-});
-```
-
-### `db.close()`
-
-Closes the database connection.
-
-```ts
-await db.close();
-```
-
-### `db.onLog(callback)`
-
-Subscribe to structured log events from database operations. Returns an unsubscribe function.
-
-```ts
-const unsubscribe = db.onLog((log) => {
-  console.log(`[${log.level}]`, log.data);
-});
-
-// Later: unsubscribe();
-```
-
-**Log Entry Format:**
-
-```ts
-interface LogEntry {
-  level: "info" | "debug" | "error";
-  data: unknown;
+  await db.exec("INSERT OR IGNORE INTO users VALUES (?, ?)", [1, "Alice"]);
+  console.log(await db.query("SELECT * FROM users WHERE id = 1"));
+  // Try a method here while db is open.
+} finally {
+  await db.close();
 }
 ```
 
-**Examples of log data:**
+The first run and a reload both print `[{ id: 1, username: "Alice" }]`. If your app already has this database open, reuse that connection until the last consumer finishes.
 
-- SQL execution: `{sql: "SELECT * FROM users", duration: 0.28, bind: []}`
-- Transaction: `{action: "commit", sql: "COMMIT"}`
-- Error: `{error: "SQLITE_CONSTRAINT: UNIQUE constraint failed", sql: "..."}`
-- Application: `{action: "open", dbName: "myapp.sqlite3"}`
+## db.exec {#db-exec-sql-params}
 
-### `db.devTool`
+Execute a statement or SQL script. Use [`db.query`](#db-query-t-sql-params) to retrieve rows.
 
-Dev-only helpers for testing releases locally.
+`exec(sql: string, params?: SQLParams): Promise<ExecResult>`
 
-#### `db.devTool.release(config)`
+| Parameter | Meaning                                            |
+| --------- | -------------------------------------------------- |
+| `sql`     | SQL text such as `CREATE TABLE` or `UPDATE`.       |
+| `params?` | [Bound values](#sql-parameters) for the statement. |
 
-Creates a new dev version and switches the active DB to it.
+**Returns** metadata with optional `changes` and `lastInsertRowid` fields, each a `number` or `bigint`. `changes` reports the most recent insert, update or delete. Read `lastInsertRowid` after a successful insert. Other operations may leave it unchanged.
 
-```ts
+**Errors** include invalid SQL, failed constraints and invalid bindings.
+
+```js
+const result = await db.exec("UPDATE users SET username = ? WHERE id = ?", [
+  "Alice",
+  1,
+]);
+console.log(result.changes); // 1
+```
+
+Use [a transaction](#db-transaction-fn) if several writes must all succeed together. One call to `exec` can run multiple statements without grouping them into a transaction.
+
+## db.query {#db-query-t-sql-params}
+
+Read rows as objects keyed by column name or alias.
+
+`query<T = unknown>(sql: string, params?: SQLParams): Promise<T[]>`
+
+| Parameter | Meaning                                                                         |
+| --------- | ------------------------------------------------------------------------------- |
+| `sql`     | A nonempty query that returns rows.                                             |
+| `params?` | [Bound values](#sql-parameters) for the query.                                  |
+| `T`       | Optional TypeScript type for one result row. It does not validate runtime data. |
+
+**Returns** an array of rows, or `[]` if nothing matches.
+
+**Errors** include an empty query, invalid SQL and references to missing columns.
+
+```js
+const rows = await db.query("SELECT username FROM users WHERE id = $id", {
+  $id: 1,
+});
+console.log(rows); // [{ username: "Alice" }]
+```
+
+Change `$id` to `-1` in the example database to get `[]`. Check for an empty array before reading `rows[0]`. See [typed query results](/essentials#queries).
+
+## db.transaction {#db-transaction-fn}
+
+Group operations so they commit or roll back together.
+
+`transaction<T>(fn: transactionCallback<T>): Promise<T>`
+
+| Parameter | Meaning                                                                                                           |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| `fn`      | An async function of type `(tx: Transaction) => Promise<T>`. Use the supplied `tx.exec` and `tx.query` inside it. |
+
+**Returns** the callback result after commit.
+
+**Errors** from the callback trigger a rollback and reject the promise. Catch errors outside the callback so SQLite can roll back. See [transaction and rollback examples](/transactions).
+
+```js
+const name = await db.transaction(async (tx) => {
+  const rows = await tx.query("SELECT username FROM users WHERE id = 1");
+  return rows[0].username;
+});
+console.log(name); // Alice
+```
+
+Awaiting the outer `db.query` or `db.exec` inside this callback can [stall the transaction](/troubleshooting#why-does-my-transaction-hang). The outer connection waits for the callback to finish.
+
+## db.close {#db-close}
+
+Close the connection and release its name for [reopening](#opendb-filename-options).
+
+`close(): Promise<void>`
+
+**Parameters** — None. **Returns** a promise that resolves with no value when the worker has closed the database. Files remain in storage.
+
+**Errors** during worker communication can reject the promise. Await the close before reopening.
+
+This line is already in the `finally` block of the [complete module](#opendb-filename-options). Call it once when you finish using the connection.
+
+```js
+await db.close();
+```
+
+## db.onLog {#db-onlog-callback}
+
+Register a listener for future log events on this connection.
+
+`onLog(callback: (log: LogEntry) => void): () => void`
+
+| Parameter  | Meaning                                                                                         |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| `callback` | Receives an entry with `level` (`"debug"`, `"info"` or `"error"`) and `data` of type `unknown`. |
+
+**Returns** an unsubscribe function immediately. Save the function and call it when the listener is no longer needed. Use a different callback for each independent listener.
+
+**Errors** thrown synchronously by a listener are logged to the console. They do not stop other listeners from receiving the event.
+
+```js
+const unsubscribe = db.onLog((entry) => console.log(entry.level));
+try {
+  await db.query("SELECT 1"); // Logs "debug"
+} finally {
+  unsubscribe();
+}
+```
+
+See [logging and filtering](/debugging#logging).
+
+## db.devTool {#db-devtool}
+
+Use these methods to try a schema change on a **disposable copy**. They work independently of the [DevTools extension](/devtools).
+
+::: warning Use the migration example for these two snippets
+Start with the [migration module](/releases#usage) at `1.1.0` with no development versions. Paste both snippets below in order inside that module's `try` block, then run it once. Keep the same connection open through rollback. Rolling back **deletes all newer development copies and their data**.
+:::
+
+### db.devTool.release {#db-devtool-release-config}
+
+Create a development copy, run the migration and switch to the copy.
+
+`release(input: ReleaseConfig): Promise<void>`
+
+| Parameter | Meaning                                                                              |
+| --------- | ------------------------------------------------------------------------------------ |
+| `input`   | A [release configuration](#releaseconfig) with a version higher than the active one. |
+
+**Returns** a promise that resolves with no value after the new version becomes active.
+
+**Errors** include invalid versions, a version at or below the latest version and failed SQL.
+
+```js
 await db.devTool.release({
-  version: "0.0.2",
-  migrationSQL: "ALTER TABLE users ADD COLUMN role TEXT;",
+  version: "1.2.0",
+  migrationSQL: "ALTER TABLE users ADD COLUMN color TEXT DEFAULT 'blue'",
 });
 ```
 
-#### `db.devTool.rollback(version)`
+The active copy is now `1.2.0.dev.sqlite3`. Continue immediately with the next snippet to inspect it and switch back.
 
-Rolls back to a target version by removing dev versions above it.
+### db.devTool.rollback {#db-devtool-rollback-version}
 
-```ts
-await db.devTool.rollback("0.0.1");
+Reopen a previous version and **delete all newer development copies and their data**. See [development versions](/releases#dev-versions).
+
+`rollback(version: string): Promise<void>`
+
+| Parameter | Meaning                                                                                                               |
+| --------- | --------------------------------------------------------------------------------------------------------------------- |
+| `version` | Existing target version at or above the latest release. Use `"default"` only if no numbered release has been applied. |
+
+**Returns** a promise that resolves with no value after switching to the target.
+
+**Errors** include invalid or missing versions and attempts to roll back below the latest release.
+
+```js
+try {
+  console.log(await db.query("SELECT color FROM users")); // [{ color: "blue" }]
+} finally {
+  await db.devTool.rollback("1.1.0");
+}
+console.log(await db.query("SELECT role FROM users")); // [{ role: "reader" }]
 ```
 
-## SQL parameters
+## ReleaseConfig {#releaseconfig}
 
-Both `exec()` and `query()` accept:
+Each entry in `options.releases` describes one [database migration](/releases).
 
-- Positional parameters: `SqlValue[]`
-- Named parameters: `Record<string, SqlValue>`
+| Field          | Type               | Meaning                                                                               |
+| -------------- | ------------------ | ------------------------------------------------------------------------------------- |
+| `version`      | `string`           | Three numbers with no leading zeros, such as `1.1.0`. The name `default` is reserved. |
+| `migrationSQL` | `string`           | Nonempty SQL to apply to the previous version.                                        |
+| `seedSQL?`     | `string` or `null` | Optional SQL to populate data after the migration.                                    |
 
-Supported `SqlValue` types:
+## SQL parameters {#sql-parameters}
 
-- `null`, `number`, `string`, `boolean`, `bigint`
-- `Uint8Array`, `ArrayBuffer`
+`SQLParams` accepts a positional array (`SqlValue[]`) or a named object (`Record<string, SqlValue>`). A `SqlValue` can be `null`, `number`, `string`, `boolean`, `bigint`, `Uint8Array` or `ArrayBuffer`. See [parameter binding](/essentials#parameter-binding).
 
 ## Errors
 
-All methods reject with an `Error` coming from the worker, including `name`, `message`, and `stack` when available.
+Catch rejected promises around the operation you await. Use the point of failure to decide what to do next.
+
+| Failure                                           | What to check                                                                                                                                 |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Duplicate database name or empty query            | The library checks these before sending the request to the worker. [Reuse an open connection](/troubleshooting#duplicate-open) or supply SQL. |
+| SQLite syntax or constraint error                 | Check the SQL, schema and [bound values](/essentials#parameter-binding).                                                                      |
+| Your transaction callback threw                   | Handle the error outside the callback and [verify the rollback](/transactions#rollback).                                                      |
+| [Worker timeout](/troubleshooting#worker-timeout) | Check the stored result before retrying a write. The worker may still have completed it.                                                      |

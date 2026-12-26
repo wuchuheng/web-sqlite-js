@@ -9,3 +9,4 @@ vitepress-docs/.vitepress/cache/
 .env
 *.tar.gz
 tmp/
+.wrangler/

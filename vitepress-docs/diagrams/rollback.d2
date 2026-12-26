@@ -1,0 +1,34 @@
+vars.d2-config: {
+  title: Commit or roll back both writes
+  description: Alice and her log entry exist before the transaction. A successful callback saves Bob and his log entry together. Throwing an error discards both writes.
+}
+style.fill: "#F8F5ED"
+classes: {
+  step: {
+    style: {
+      fill: "#FFFDF8"
+      font-color: "#28302B"
+      stroke: "#28302B"
+      border-radius: 10
+      font-size: 20
+    }
+  }
+}
+initial: "Before the transaction\nAlice and her log entry" {
+  class: step
+}
+write: "Inside db.transaction\nAdd Bob to users\nAdd Bob’s entry to logs" {
+  class: step
+  style.fill: "#FFDC99"
+}
+commit: "COMMIT\nAlice and Bob\n2 log entries" {
+  class: step
+  style.fill: "#ACE2CA"
+}
+rollback: "ROLLBACK\nOnly Alice\n1 log entry" {
+  class: step
+  style.fill: "#FFE4DE"
+}
+initial -> write: {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#34564D"}
+write -> commit: "Callback resolves" {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#19604F"}
+write -> rollback: "Callback throws" {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#903F2A"}

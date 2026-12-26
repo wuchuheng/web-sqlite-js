@@ -1,0 +1,33 @@
+vars.d2-config: {
+  title: Insert and read Alice
+  description: The app calls db.exec to insert Alice, then db.query to read her row. SQLite runs both requests in a worker and stores the data in OPFS.
+}
+shape: sequence-diagram
+style.fill: "#F8F5ED"
+classes.actor.style: {
+  stroke: "#28302B"
+  font-color: "#28302B"
+  border-radius: 9
+}
+classes.request.style: {
+  stroke: "#33483E"
+  font-color: "#28302B"
+  font-size: 17
+}
+classes.response.style: {
+  stroke: "#146A55"
+  stroke-dash: 4
+  font-color: "#145344"
+  font-size: 17
+}
+page: Your app {class: actor; style.fill: "#FFE4DE"}
+worker: "Web Worker\nSQLite WASM" {class: actor; style.fill: "#ACE2CA"}
+files: "OPFS\nLocal file" {class: actor; style.fill: "#FFDC99"}
+
+page -> worker: "INSERT via db.exec" {class: request}
+worker -> files: Save Alice {class: request}
+worker -> page: 1 row added {class: response}
+page -> worker: "SELECT via db.query" {class: request}
+worker -> files: Read users {class: request}
+files -> worker: Stored data {class: response}
+worker -> page: "Row for Alice" {class: response}

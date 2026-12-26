@@ -1,0 +1,25 @@
+vars.d2-config: {
+  title: Versioned copies of the database
+  description: Version 1.0.0 creates users and adds Alice. Version 1.1.0 copies those rows and adds the reader role. A separate release.sqlite3 holds version metadata.
+}
+style.fill: "#F8F5ED"
+classes.step.style: {
+  stroke: "#28302B"
+  font-color: "#28302B"
+  border-radius: 10
+  font-size: 20
+}
+grid-rows: 2
+vertical-gap: 0
+versions: "Database copies" {
+  style.font-color: "#28302B"
+  grid-rows: 1
+  horizontal-gap: 54
+  style.stroke-width: 0
+  style.fill: transparent
+  base: "default.sqlite3\nEmpty database" {class: step; style.fill: "#FFFDF8"}
+  first: "1.0.0.sqlite3\nCreate users\nAdd Alice" {class: step; style.fill: "#FFDC99"}
+  second: "1.1.0.sqlite3\nAdd role\nAlice • role = reader" {class: step; style.fill: "#ACE2CA"}
+  base -> first -> second: {style.stroke: "#34564D"}
+}
+history: "release.sqlite3   •   Version metadata" {class: step; style.fill: "#FFE4DE"}

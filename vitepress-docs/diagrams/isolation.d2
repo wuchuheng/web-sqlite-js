@@ -1,0 +1,39 @@
+vars.d2-config: {
+  title: Check the browser before opening SQLite
+  description: Verify a secure context, cross-origin isolation, SharedArrayBuffer and Atomics, then OPFS. Follow the first failing check to its fix. Finally write, close and reopen the same database.
+}
+style.fill: "#F8F5ED"
+classes.step.style: {
+  stroke: "#28302B"
+  font-color: "#28302B"
+  border-radius: 10
+  font-size: 20
+}
+classes.fix.style: {
+  stroke: "#903F2A"
+  fill: "#FFE4DE"
+  font-color: "#28302B"
+  border-radius: 10
+  font-size: 18
+}
+grid-rows: 5
+horizontal-gap: 108
+vertical-gap: 50
+secure: "Secure context?" {class: step; style.fill: "#FFFDF8"}
+https: "Use HTTPS or localhost" {class: fix}
+isolated: "Cross-origin isolated?" {class: step; style.fill: "#FFFDF8"}
+headers: "Check COOP and COEP\non the HTML response" {class: fix}
+memory: "SharedArrayBuffer\nand Atomics available?" {class: step; style.fill: "#FFFDF8"}
+browser: "Check browser support\nand permissions" {class: fix}
+opfs: "OPFS accessible?" {class: step; style.fill: "#FFFDF8"}
+access: "Check site storage\nand quota" {class: fix}
+test: "Write a row, close,\nreopen and read it" {class: step; style.fill: "#ACE2CA"}
+result: "The row is still there" {class: step; style.fill: "#ACE2CA"}
+classes.pass.style: {stroke: "#19604F"; font-color: "#19604F"; font-size: 17}
+classes.fail.style: {stroke: "#903F2A"; font-color: "#903F2A"; font-size: 17}
+secure -> isolated -> memory -> opfs -> test: Yes {class: pass}
+secure -> https: No {class: fail}
+isolated -> headers: No {class: fail}
+memory -> browser: No {class: fail}
+opfs -> access: No {class: fail}
+test -> result: Expect {class: pass}

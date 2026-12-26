@@ -1,95 +1,94 @@
 <script setup>
-defineProps({
-  isActive: Boolean,
-  deviceType: { type: String, default: "sm" },
-});
+defineProps({ animate: Boolean });
 </script>
 
 <template>
-  <section
-    class="connector-section"
-    :style="{
-      height: deviceType === 'lg' ? 'auto' : '80px',
-      minHeight: deviceType === 'lg' ? '40px' : 'auto',
-    }"
+  <div
+    class="worker"
+    :class="{ animate }"
+    aria-label="SQLite runs in a Web Worker. It reads and writes local files and returns results to the page."
   >
-    <div class="connector-container">
-      <!-- Worker Label with Lightning Icon -->
-      <div
-        class="worker-label"
-        :class="{ active: isActive }"
-        :style="{
-          padding: deviceType === 'lg' ? '4px 12px' : '6px 14px',
-        }"
-        title="UI stays fluid, even during heavy I/O."
-      >
-        <svg
-          class="lightning-icon"
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
+    <svg viewBox="0 0 184 360" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <marker
+          id="arrow"
+          viewBox="0 0 12 12"
+          refX="10"
+          refY="6"
+          markerUnits="userSpaceOnUse"
+          markerWidth="12"
+          markerHeight="12"
+          orient="auto-start-reverse"
         >
-          <path
-            d="M13 2L4 14H11L9 22L18 10H11L13 2Z"
-            stroke="#2d2d2d"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            :fill="isActive ? '#FFD700' : 'none'"
-          />
-        </svg>
-        <span>Asynchronous Processing Engine</span>
-      </div>
-    </div>
-  </section>
+          <path d="m2 1 8 5-8 5" />
+        </marker>
+      </defs>
+      <path class="link" d="M0 180H32" />
+      <path
+        class="link file"
+        d="M92 209 Q98 288 176 282"
+        marker-start="url(#arrow)"
+      />
+      <path class="link result" d="M92 152 Q98 101 176 108" />
+    </svg>
+    <span><i class="fa-solid fa-bolt" aria-hidden="true"></i> Web Worker</span>
+  </div>
 </template>
 
 <style scoped>
-.connector-section {
+.worker {
   position: relative;
-  width: 100%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
 }
-
-.connector-container {
-  position: relative;
+svg {
+  position: absolute;
   width: 100%;
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
 }
-
-.worker-label {
-  position: relative;
-  /* z-index: 10; */
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: #f7f4ec; /* Match page background color */
-  padding: 6px 14px;
+path {
+  stroke: var(--vp-c-text-2);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.link {
+  stroke-dasharray: 4 6;
+  marker-end: url(#arrow);
+}
+span {
+  font:
+    700 16px Kalam,
+    cursive;
+}
+i {
+  color: var(--vp-c-brand-1);
   font-size: 14px;
-  font-weight: 700;
-  color: #2d2d2d;
-  font-family: "Kalam", cursive;
-  white-space: nowrap;
-  border-radius: 4px;
 }
-
-.lightning-icon {
-  width: 18px;
-  height: 18px;
+@media (prefers-reduced-motion: no-preference) {
+  .animate .link {
+    animation: send 450ms ease-out;
+  }
+  .animate .file {
+    animation-delay: 120ms;
+  }
+  .animate .result {
+    animation-delay: 250ms;
+  }
 }
-
-.worker-label.active .lightning-icon path {
-  fill: #ffd700; /* Yellow fill when active */
-  filter: drop-shadow(0 0 4px rgba(255, 215, 0, 0.6));
-  transition: fill 0.2s ease;
+@keyframes send {
+  from {
+    stroke-dashoffset: 32;
+    stroke: var(--vp-c-brand-1);
+    stroke-width: 3;
+  }
+}
+@media (max-width: 990px) {
+  .worker {
+    display: none;
+  }
 }
 </style>

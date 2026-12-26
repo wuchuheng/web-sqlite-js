@@ -1,89 +1,71 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>web-sqlite-js CDN demo</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SQLite with a CDN · web-sqlite-js</title>
     <style>
       body {
-        font-family: Arial, sans-serif;
-        max-width: 720px;
-        margin: 40px auto;
-        padding: 0 16px;
-        line-height: 1.6;
+        max-width: 42rem;
+        margin: 8vh auto;
+        padding: 0 1.25rem;
+        font:
+          1rem/1.6 system-ui,
+          sans-serif;
+        color: #252b27;
+        background: #f7f4ec;
       }
-
-      code {
-        background: #f5f5f5;
-        padding: 2px 4px;
-        border-radius: 4px;
+      a {
+        color: #186044;
       }
-
       pre {
-        background: #0b1021;
-        color: #e2e8f0;
-        padding: 12px;
-        border-radius: 8px;
         overflow: auto;
+        padding: 1rem;
+        border: 1px solid #dad9cb;
+        border-radius: 8px;
+        background: #fffef9;
       }
     </style>
   </head>
-
   <body>
-    <h1>web-sqlite-js (CDN)</h1>
-    <p>
-      Minimal example showing how to load <code>web-sqlite-js</code> from a CDN
-      in a plain HTML page.
-    </p>
-
-    <h2>Goal</h2>
-    <p>
-      Use the CDN build with no bundler and confirm basic CRUD works in the
-      browser.
-    </p>
-
-    <h2>What this page does</h2>
-    <ol>
-      <li>
-        Loads the prebuilt module from
-        <code
-          >https://cdn.jsdelivr.net/npm/web-sqlite-js@2.1.0/dist/index.js</code
-        >.
-      </li>
-      <li>Opens a local database file named <code>local.sqlite3</code>.</li>
-      <li>
-        Creates a <code>notes</code> table, inserts a sample row, and queries
-        all rows.
-      </li>
-      <li>Shows the query result below.</li>
-    </ol>
-
-    <p>
-      <strong>Note:</strong> Serve this page with COOP/COEP headers so
-      <code>SharedArrayBuffer</code> works.
-    </p>
-
-    <h2>Result</h2>
-    <pre id="output">Loading...</pre>
-
+    <main>
+      <a href="/getting-started.html">← Quick Start</a>
+      <h1>SQLite with a CDN</h1>
+      <p>
+        This HTML page imports SQLite directly from jsDelivr. It writes one note
+        in this browser and reads it back. Reload to see the same row.
+      </p>
+      <h2>Query result</h2>
+      <pre id="output" role="status">Opening the database…</pre>
+      <p>
+        To try it in your project, copy the
+        <code>&lt;pre id="output"&gt;</code> element and module script from this
+        page’s source and serve it on localhost or HTTPS with
+        <a href="/deployment.html">both isolation headers</a>.
+      </p>
+    </main>
     <script type="module">
-      import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.1.0/dist/index.js";
-
       const output = document.getElementById("output");
-
       try {
-        const db = await openDB("local.sqlite3", { debug: true });
-        await db.exec(
-          "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT)",
+        const { default: openDB } = await import(
+          "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.3.0/dist/index.js"
         );
-        await db.exec("INSERT INTO notes (body) VALUES ($body)", {
-          $body: "Hello from CDN",
-        });
-        const rows = await db.query("SELECT * FROM notes");
-        output.textContent = JSON.stringify(rows, null, 2);
-      } catch (err) {
-        output.textContent = `Error: ${err?.message || err}`;
-        console.error(err);
+        const db = await openDB("cdn-example");
+        try {
+          await db.exec(
+            "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT)",
+          );
+          await db.exec("INSERT OR IGNORE INTO notes VALUES (?, ?)", [
+            1,
+            "Hello from CDN",
+          ]);
+          const rows = await db.query("SELECT * FROM notes WHERE id = ?", [1]);
+          output.textContent = JSON.stringify(rows, null, 2);
+        } finally {
+          await db.close();
+        }
+      } catch (error) {
+        output.textContent = error.message;
       }
     </script>
   </body>

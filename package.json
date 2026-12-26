@@ -44,8 +44,11 @@
     "docs:dev": "npm run dev --workspace=@web-sqlite-js/vitepress-docs",
     "docs:build": "npm run build --workspace=@web-sqlite-js/vitepress-docs",
     "docs:preview": "npm run preview --workspace=@web-sqlite-js/vitepress-docs",
+    "docs:check": "npm run check --workspace=@web-sqlite-js/vitepress-docs",
     "docs:icons": "npm run icons --workspace=@web-sqlite-js/vitepress-docs",
-    "docs:deploy": "cd vitepress-docs && ./deploy.sh"
+    "docs:deploy": "npm run docs:deploy:cloudflare --",
+    "docs:deploy:cloudflare": "bash vitepress-docs/deploy-cloudflare.sh",
+    "docs:deploy:self-hosted": "cd vitepress-docs && bash deploy-self-hosted.sh"
   },
   "files": [
     "dist"

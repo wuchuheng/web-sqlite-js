@@ -1,0 +1,26 @@
+vars.d2-config: {
+  title: The port is part of the origin
+  description: After saving Alice at localhost port 5173, reopening the same name on that origin finds Alice. Port 4173 accesses separate storage.
+}
+direction: right
+style.fill: "#F8F5ED"
+classes.step.style: {
+  stroke: "#28302B"
+  font-color: "#28302B"
+  border-radius: 10
+  font-size: 20
+}
+start: "Save Alice\nhttp://localhost:5173" {
+  class: step
+  style.fill: "#FFDC99"
+}
+same: "http://localhost:5173\nSame file, Alice is here" {
+  class: step
+  style.fill: "#ACE2CA"
+}
+other: "http://localhost:4173\nSeparate storage" {
+  class: step
+  style.fill: "#FFE4DE"
+}
+start -> same: Reopen {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#19604F"}
+start -> other: Change port {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#903F2A"}

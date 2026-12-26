@@ -1,34 +1,31 @@
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 
 const props = defineProps({
-  deviceType: { type: String, default: "sm" },
+  status: String,
   dbName: { type: String, default: "local-demo" },
 });
 
-const folderRef = ref(null);
+const expanded = ref(true);
+let compact;
+const updateLayout = () => {
+  expanded.value = !compact.matches;
+};
+onMounted(() => {
+  compact = window.matchMedia("(max-width: 990px)");
+  updateLayout();
+  compact.addEventListener("change", updateLayout);
+});
+onUnmounted(() => compact.removeEventListener("change", updateLayout));
 const isDownloading = ref(false);
 const sqliteHandle = ref(null);
 const fileMeta = ref({
-  name: "No database file",
+  name: "File unavailable",
   size: null,
 });
 const statusText = ref("");
 
-const isOpfsAvailable =
-  typeof navigator !== "undefined" &&
-  !!navigator.storage &&
-  typeof navigator.storage.getDirectory === "function";
-
-const VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-
-const dbDirName = computed(() => {
-  const rawName = typeof props.dbName === "string" ? props.dbName.trim() : "";
-  const baseName = rawName === "" ? "local-demo" : rawName;
-  return baseName.endsWith(".sqlite3") ? baseName : `${baseName}.sqlite3`;
-});
-
-const folderLabel = computed(() => `${dbDirName.value}/`);
+const dbDirName = computed(() => `${props.dbName}.sqlite3`);
 
 const formatBytes = (bytes) => {
   if (typeof bytes !== "number" || Number.isNaN(bytes)) return "n/a";
@@ -43,6 +40,7 @@ const formatBytes = (bytes) => {
 };
 
 const displayFilename = computed(() => {
+  if (props.status === "opening") return "Checking file…";
   const sizeLabel =
     fileMeta.value.size === null
       ? ""
@@ -50,108 +48,39 @@ const displayFilename = computed(() => {
   return `${fileMeta.value.name}${sizeLabel}`;
 });
 
-const parseVersion = (version) =>
-  version.split(".").map((part) => Number(part));
-
-const compareVersions = (a, b) => {
-  const aParts = parseVersion(a);
-  const bParts = parseVersion(b);
-  for (let i = 0; i < aParts.length; i += 1) {
-    if (aParts[i] !== bParts[i]) {
-      return aParts[i] > bParts[i] ? 1 : -1;
-    }
-  }
-  return 0;
-};
-
-let refreshChain = Promise.resolve();
-
-const resolveActiveDbHandle = async (dbDir) => {
-  const versionDirs = [];
-  // eslint-disable-next-line no-restricted-syntax
-  for await (const [name, handle] of dbDir.entries()) {
-    if (handle.kind === "directory" && VERSION_RE.test(name)) {
-      versionDirs.push({ name, handle });
-    }
-  }
-
-  if (versionDirs.length > 0) {
-    versionDirs.sort((a, b) => compareVersions(a.name, b.name));
-    const latest = versionDirs[versionDirs.length - 1];
-    const dbHandle = await latest.handle.getFileHandle("db.sqlite3");
-    return { name: `${latest.name}/db.sqlite3`, handle: dbHandle };
-  }
-
-  const dbHandle = await dbDir.getFileHandle("default.sqlite3");
-  return { name: "default.sqlite3", handle: dbHandle };
-};
-
-const loadMeta = async () => {
-  if (!isOpfsAvailable) {
-    statusText.value = "OPFS not available in this browser.";
-    return;
-  }
-
+// Read the active file from SQLite so an older or unfinished migration
+// cannot make the download point at the wrong database.
+const refresh = async (db) => {
   try {
+    const [main] = await db.query(
+      "SELECT file FROM pragma_database_list WHERE name = 'main'",
+    );
     const root = await navigator.storage.getDirectory();
-    let dbDir;
-    try {
-      dbDir = await root.getDirectoryHandle(dbDirName.value);
-    } catch (error) {
-      const name = error?.name;
-      if (name === "NotFoundError") {
-        sqliteHandle.value = null;
-        fileMeta.value = { name: "No database file", size: null };
-        statusText.value = `No ${dbDirName.value}/ folder in OPFS. Run a query to create one.`;
-        return;
-      }
-      if (name === "TypeMismatchError") {
-        sqliteHandle.value = null;
-        fileMeta.value = { name: "No database file", size: null };
-        statusText.value = `A file named ${dbDirName.value} already exists. Remove it to create the folder.`;
-        return;
-      }
-      throw error;
-    }
-
-    const activeEntry = await resolveActiveDbHandle(dbDir);
-    const file = await activeEntry.handle.getFile();
-
-    sqliteHandle.value = activeEntry.handle;
-    fileMeta.value = { name: activeEntry.name, size: file.size };
+    const dir = await root.getDirectoryHandle(dbDirName.value);
+    const handle = await dir.getFileHandle(main.file.split("/").pop());
+    const file = await handle.getFile();
+    sqliteHandle.value = handle;
+    fileMeta.value = { name: file.name, size: file.size };
     statusText.value = "";
-  } catch (err) {
+  } catch {
     sqliteHandle.value = null;
-    fileMeta.value = { name: "No database file", size: null };
-    statusText.value = "Unable to read OPFS. Try running a query first.";
+    fileMeta.value = { name: "File unavailable", size: null };
+    statusText.value = "Unable to read file details from OPFS.";
   }
 };
 
 const downloadDb = async () => {
-  if (!isOpfsAvailable || isDownloading.value) return;
+  if (!sqliteHandle.value || isDownloading.value) return;
   isDownloading.value = true;
   statusText.value = "";
   try {
-    if (!sqliteHandle.value) {
-      await loadMeta();
-      if (!sqliteHandle.value) {
-        statusText.value = "No SQLite file to download yet.";
-        return;
-      }
-    }
-
     const file = await sqliteHandle.value.getFile();
-    const blob = new Blob([await file.arrayBuffer()], {
-      type: "application/x-sqlite3",
-    });
-
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(file);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = fileMeta.value.name.replace(/\//g, "__");
+    anchor.download = file.name;
     anchor.click();
     URL.revokeObjectURL(url);
-    fileMeta.value = { name: fileMeta.value.name, size: file.size };
   } catch (err) {
     statusText.value = err?.message || "Download failed.";
   } finally {
@@ -159,24 +88,27 @@ const downloadDb = async () => {
   }
 };
 
-const refresh = () => {
-  refreshChain = refreshChain.catch(() => {}).then(() => loadMeta());
-  return refreshChain;
-};
-
-onMounted(() => {
-  refresh();
-});
-
 defineExpose({
-  folderRef,
   refresh,
 });
 </script>
 
 <template>
-  <div class="opfs-view" :style="{ width: deviceType === 'sm' ? '100%' : '' }">
-    <div class="folder-svg-container" ref="folderRef">
+  <div class="opfs-view">
+    <button
+      type="button"
+      class="toggle"
+      :aria-expanded="expanded"
+      @click="expanded = !expanded"
+    >
+      <i class="fa-regular fa-folder-open" aria-hidden="true"></i> Local
+      database file
+      <i
+        :class="['fa-solid', expanded ? 'fa-chevron-up' : 'fa-chevron-down']"
+        aria-hidden="true"
+      ></i>
+    </button>
+    <div v-show="expanded" class="folder-svg-container">
       <!-- Hand-drawn Folder Shape SVG -->
       <svg viewBox="0 0 300 180" preserveAspectRatio="none" class="folder-bg">
         <path
@@ -193,17 +125,18 @@ defineExpose({
       <div class="folder-content">
         <div class="folder-header">
           <i class="fa-regular fa-folder-open"></i>
-          <span>Persistent Local File System (OPFS)</span>
+          <span>Local storage (OPFS)</span>
         </div>
-        <div class="folder-subtitle">{{ folderLabel }}</div>
+        <div class="folder-subtitle">{{ dbDirName }}/</div>
         <div class="file-list">
           <div class="file-item">
             <i class="fa-solid fa-file-code"></i>
             <span class="filename">{{ displayFilename }}</span>
             <button
               class="download-btn"
-              title="Download DB"
-              :disabled="!isOpfsAvailable || !sqliteHandle || isDownloading"
+              title="Download database"
+              aria-label="Download database"
+              :disabled="!sqliteHandle || isDownloading"
               @click="downloadDb"
             >
               <i class="fa-solid fa-download"></i>
@@ -221,10 +154,13 @@ defineExpose({
 @import url("/font-awesome/all.min.css");
 
 .opfs-view {
-  flex: 1.5;
+  width: 100%;
+  padding-right: 6%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   position: relative;
   z-index: 10;
-  background: #f7f4ec; /* Match page background to mask the curve behind */
+  background: var(--vp-c-bg);
 }
 
 .folder-svg-container {
@@ -245,7 +181,7 @@ defineExpose({
 .folder-content {
   position: relative;
   z-index: 1;
-  padding: 20px 15px 15px; /* Top padding to clear the tab area */
+  padding: 24px 15px 15px;
   display: flex;
   flex-direction: column;
 }
@@ -262,9 +198,9 @@ defineExpose({
 
 .folder-subtitle {
   margin-top: 4px;
-  font-size: 12px;
-  color: #6a665e;
-  font-family: "Kalam", cursive;
+  font-size: 13px;
+  color: #504e47;
+  font-family: var(--vp-font-family-mono);
 }
 
 .file-list {
@@ -295,7 +231,9 @@ defineExpose({
   border: 2px solid #2d2d2d;
   color: #19551d;
   cursor: pointer;
-  padding: 4px 6px;
+  width: 40px;
+  min-height: 40px;
+  flex-shrink: 0;
   border-radius: 6px;
   transition: transform 0.08s ease;
 }
@@ -305,13 +243,34 @@ defineExpose({
   cursor: not-allowed;
 }
 
-.download-btn:hover {
-  transform: scale(1.05);
+.download-btn:focus-visible {
+  outline: 2px solid #174eb9;
+  outline-offset: 1px;
+}
+.download-btn:hover:not(:disabled) {
+  background: #c1e7b1;
 }
 
 .status-hint {
   margin-top: 6px;
   font-size: 12px;
   color: #555;
+}
+.toggle {
+  display: none;
+}
+@media (max-width: 990px) {
+  .opfs-view {
+    padding-right: 0;
+  }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--vp-c-brand-1);
+  }
 }
 </style>

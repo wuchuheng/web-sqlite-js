@@ -1,43 +1,81 @@
-# Browser Compatibility
+# Browser compatibility
 
-`web-sqlite-js` leverages modern browser APIs to provide high-performance, persistent SQLite storage. To use this library, the user's browser must support the following capabilities.
+Check the browser **on the page that will run SQLite**. A browser can open the demo here and still fail on your own site if the host sends different headers. Run this in the browser console.
 
-## Minimum Browser Versions
+```js
+console.table({
+  secureContext: window.isSecureContext,
+  isolated: window.crossOriginIsolated,
+  sharedMemory: typeof SharedArrayBuffer === "function",
+  atomics: typeof Atomics === "object",
+  storage: typeof navigator.storage?.getDirectory === "function",
+  gzip: typeof DecompressionStream === "function",
+  worker: typeof Worker === "function",
+  wasm: typeof WebAssembly === "object",
+});
+```
 
-Based on the combined requirements above (primarily restricted by OPFS and DecompressionStream), the following are the minimum recommended browser versions:
+Look for `true` on every line. These checks show which APIs the page can see. The worker still needs to open a real file.
 
-| Browser                                                          | Minimum Version | Note                                         |
-| :--------------------------------------------------------------- | :-------------- | :------------------------------------------- |
-| <i class="fa-brands fa-chrome"></i> **Google Chrome**            | 102+            | Full support for OPFS and SAB.               |
-| <i class="fa-brands fa-firefox-browser"></i> **Mozilla Firefox** | 113+            | Required for `DecompressionStream` and OPFS. |
-| <i class="fa-brands fa-safari"></i> **Apple Safari**             | 17+             | Required for full OPFS support.              |
-| <i class="fa-brands fa-edge"></i> **Microsoft Edge**             | 102+            | Same engine as Chrome.                       |
+| If this check fails           | What to do next                                                                               |
+| ----------------------------- | --------------------------------------------------------------------------------------------- |
+| `secureContext` or `isolated` | Check the URL and the [final HTML response](/deployment#verify).                              |
+| `sharedMemory` or `atomics`   | Follow the [isolation checks](/troubleshooting#sharedarraybuffer).                            |
+| `storage`                     | [Test access to the storage directory](/troubleshooting#storage).                             |
+| `gzip`, `worker` or `wasm`    | Check the [required APIs](#required-web-apis) and try a current browser on the target device. |
 
-## Important: Security Requirements
+If every check passes, [write a row](/getting-started#usage), then [read it back after a reload](/storage#check-persistence). Do this with the deployed build as well.
 
-Even with a compatible browser, two critical security constraints must be met:
+## Which browser should I use? {#minimum-browser-versions}
 
-### 1. HTTPS Environment
+**What we tested** — With `web-sqlite-js@2.3.0` on localhost and both headers enabled, Chromium 159 saved a bound insert across a reload and rolled back a failed transaction. In the built Playground, Chromium 143 and Firefox 144 also saved a new row across a reload.
 
-Secure contexts are required for OPFS and SharedArrayBuffer. The library will not function over plain HTTP (except for `localhost`).
+Our Playwright WebKit 26.0 environment reported `crossOriginIsolated = true` but did not expose `navigator.storage.getDirectory`. Check [file access](/troubleshooting#storage) on your device before relying on local storage.
 
-### 2. COOP/COEP Headers
+**Recommended** — Test the current version of Chrome, Edge, Firefox or Safari on the devices you support. A version number alone cannot confirm availability. The app's build determines the worker format, and browser policies can restrict storage. Include your actual production bundle in the test, especially if it loads [module workers](https://developer.mozilla.org/en-US/docs/Web/API/Worker/Worker).
 
-To enable `SharedArrayBuffer` (which SQLite uses for file locking), your server **must** send the following HTTP headers:
+## SharedArrayBuffer and page requirements {#important-security-requirements}
+
+### 1. HTTPS environment
+
+Use HTTPS in production or `http://localhost` for development. Check `window.isSecureContext` on the page where your code runs. A phone accessing a development server over plain HTTP at a LAN address may fail this check.
+
+### 2. COOP/COEP headers
+
+The library uses shared memory for storage operations. Configure the server to return these headers with the HTML page.
 
 ```http
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-Without these headers, the browser will disable `SharedArrayBuffer`, and the library will throw an error. For setup instructions, see the [Getting Started](/getting-started#setup-http-headers) guide.
+[Configure the headers](/getting-started#setup-http-headers) and check [`window.crossOriginIsolated`](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated). If isolation remains off, [diagnose the response](/troubleshooting#sharedarraybuffer).
+
+### 3. Access to local files
+
+The browser must grant access to the [origin private file system (OPFS)](/storage). The library uses [synchronous file handles](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createSyncAccessHandle) inside a dedicated worker. Testing for `createSyncAccessHandle` in the page's console can give a misleading result because the method is only available inside those workers.
 
 ## Required Web APIs
 
-| Feature                                                         | Purpose                                             | Minimum Requirement                                                                                                                                                                                                               |
-| :-------------------------------------------------------------- | :-------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <i class="fa-solid fa-hard-drive"></i> **OPFS**                 | Persistent file storage on the user's device.       | [Chrome 102](https://caniuse.com/native-filesystem-api), [Firefox 111](https://caniuse.com/native-filesystem-api), [Safari 17](https://caniuse.com/native-filesystem-api)                                                         |
-| <i class="fa-solid fa-microchip"></i> **WASM**                  | Running the SQLite engine at near-native speed.     | All modern browsers                                                                                                                                                                                                               |
-| <i class="fa-solid fa-network-wired"></i> **SharedArrayBuffer** | High-performance locking and concurrency.           | [Chrome 68](https://caniuse.com/sharedarraybuffer), [Firefox 79](https://caniuse.com/sharedarraybuffer), [Safari 15.2](https://caniuse.com/sharedarraybuffer)                                                                     |
-| <i class="fa-solid fa-box-open"></i> **DecompressionStream**    | On-the-fly decompression of the SQLite WASM binary. | [Chrome 80](https://caniuse.com/mdn-api_decompressionstream), [Firefox 113](https://caniuse.com/mdn-api_decompressionstream), [Safari 16.4](https://caniuse.com/mdn-api_decompressionstream)                                      |
-| <i class="fa-solid fa-people-gear"></i> **Module Workers**      | Running logic in background threads via ES Modules. | [Chrome 80](https://caniuse.com/mdn-api_worker_worker_ecmascript_modules), [Firefox 114](https://caniuse.com/mdn-api_worker_worker_ecmascript_modules), [Safari 15](https://caniuse.com/mdn-api_worker_worker_ecmascript_modules) |
+| Capability                                                                                                                        | Use in the library                                     |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| WebAssembly and [DecompressionStream](https://developer.mozilla.org/en-US/docs/Web/API/DecompressionStream)                       | Unpack the bundled gzip data and run SQLite            |
+| Web Workers                                                                                                                       | Run SQLite separately from the page                    |
+| SharedArrayBuffer and Atomics                                                                                                     | Coordinate operations between workers                  |
+| OPFS and [synchronous file handles](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createSyncAccessHandle) | Read and write database files in a dedicated worker    |
+| Web Crypto and writable file streams                                                                                              | Compare migration history and copy versioned databases |
+
+### If your app uses migrations
+
+Run this additional check in the same page. Both entries should be `true`.
+
+```js
+console.table({
+  digest: typeof globalThis.crypto?.subtle?.digest === "function",
+  copyFile:
+    typeof globalThis.FileSystemFileHandle?.prototype.createWritable ===
+    "function",
+});
+```
+
+Then [upgrade a sample table](/releases#usage) on the target device. A successful query on an existing database only exercises part of the upgrade process.

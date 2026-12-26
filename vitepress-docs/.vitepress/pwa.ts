@@ -1,7 +1,7 @@
 import { resolve } from "path";
 import type { PwaOptions } from "@vite-pwa/vitepress";
 
-const appName = "Web Sqlite JS";
+const appName = "web-sqlite-js";
 const appDescription =
   "Client-side SQLite for the browser: a relational database with persistent storage on the user's device via OPFS.";
 
@@ -46,7 +46,7 @@ export const pwaOptions: PwaOptions = {
   },
   workbox: {
     globPatterns: ["**/*.{js,css,html,ico,png,svg,webp,woff2,ttf,otf,json}"],
-    navigateFallback: "index.html",
-    navigateFallbackDenylist: [/^\/examples/],
+    // Each guide has its own HTML. Unknown URLs should reach the host's 404.
+    navigateFallback: null,
   },
 };
