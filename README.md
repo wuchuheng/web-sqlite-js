@@ -245,7 +245,7 @@ The key omits the final `.sqlite3`. Opening the same name twice in one window fa
 
 ### DevTools beta
 
-Install the inspection API in a test app with `npm install web-sqlite-js@beta`. The stable Playground stays on 2.3.1. The [beta API guide](https://github.com/wuchuheng/web-sqlite-v2/blob/main/specs/DEVTOOLS_BETA.md) covers commit notifications, ordered SQL results, version history and seed previews.
+The Playground uses the stable release. To try the inspection API in a test app, follow the [beta setup guide](https://github.com/wuchuheng/web-sqlite-js/blob/main/specs/DEVTOOLS_BETA.md). It covers commit notifications, ordered SQL results, version history and seed previews.
 
 ```ts
 const result = await db.devTool.execute("SELECT 1 AS ok");

@@ -6,7 +6,13 @@ description: Inspect local SQLite tables, run SQL and follow changes in Chrome w
 
 Use the Chrome extension to compare what your app shows with the rows stored in SQLite. This walkthrough uses the homepage **Playground** so you can inspect a real database without setting up a project.
 
-The extension is optional. The library's [`db.devTool`](/api#db-devtool) methods serve a different purpose. They let you try schema changes in development.
+The extension is optional. You can also inspect a connection in the page console or use [`db.devTool`](/api#db-devtool) to try schema changes.
+
+## Try the 2.0 beta
+
+The [unpacked extension](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) works with the stable Playground. In **Query**, enter `SELECT 1 AS ok` and press **Ctrl+Enter** or **⌘+Enter**. The results grid should show one column named `ok` and one row. With text selected, the shortcut runs just that selection. Writes affect the same database as the app.
+
+The [library beta](https://github.com/wuchuheng/web-sqlite-js/blob/main/specs/DEVTOOLS_BETA.md) adds automatic refresh after a write commits, column names for empty results, version history and isolated seed previews. Try it in a test app. On the stable Playground, refresh the table manually after an application write. The store build may have a different layout.
 
 ## Inspect a table
 

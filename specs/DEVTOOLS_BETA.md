@@ -2,6 +2,10 @@
 
 The application and the extension share the connection in `window.sqlite[name]`. Each call runs on that connection's mutex and its existing worker. The [discovery contract](DATABASE_DISCOVERY_CHARTER.md) still has three window events. Data invalidation belongs to a database instance.
 
+## Try the beta
+
+Use a test app with cross-origin isolation enabled. Install the library with `npm install web-sqlite-js@beta`, then [build and load the DevTools extension](https://github.com/wuchuheng/web-sqlite-js-devtools#readme). Open the SQLite panel after the application calls `openDB`. To return to the stable library, install `web-sqlite-js@latest`.
+
 ## Observe writes
 
 ```ts
