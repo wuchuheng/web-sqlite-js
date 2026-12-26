@@ -234,7 +234,9 @@ const handleClose = () => {
  * never concurrently, because the SharedArrayBuffer OPFS protocol between
  * sqlite3.mjs and the async proxy is strictly single-flight.
  */
-const handleMessage = async (msg: MessageEvent<SqliteReqMsg<unknown>>): Promise<void> => {
+const handleMessage = async (
+  msg: MessageEvent<SqliteReqMsg<unknown>>,
+): Promise<void> => {
   const { id, event, payload } = msg.data;
 
   // Clear logs for this request

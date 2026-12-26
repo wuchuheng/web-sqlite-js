@@ -91,10 +91,16 @@ export const createWorkerBridge = (
       // cancelled): drop it, but log it so silent losses stay observable.
       const log = {
         level: "error" as const,
-        data: { message: "SQLite worker responded for an unknown request id.", id },
+        data: {
+          message: "SQLite worker responded for an unknown request id.",
+          id,
+        },
       };
       logDispatcher.dispatch(log);
-      console.warn("[web-sqlite-js] worker response for unknown request id:", id);
+      console.warn(
+        "[web-sqlite-js] worker response for unknown request id:",
+        id,
+      );
       return;
     }
 
