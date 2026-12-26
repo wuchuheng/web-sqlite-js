@@ -8,6 +8,7 @@ export default tseslint.config(
       "**/*.js",
       "**/node_modules/**",
       "**/dist/**",
+      "tmp/**",
       "src/jswasm/sqlite3.mjs",
     ],
   },

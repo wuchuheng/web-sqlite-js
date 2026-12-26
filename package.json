@@ -38,7 +38,7 @@
     "build": "MINIFY=true vite build",
     "build:dev": "SOURCE_MAP=true vite build",
     "build:watch": "vite build --watch",
-    "lint": "eslint . --ext .ts --fix; npm run typecheck && npm run format",
+    "lint": "eslint . --ext .ts --fix && npm run typecheck && npm run format",
     "typecheck": "tsc --noEmit",
     "format": "prettier --ignore-path .gitignore --write .",
     "package:compress": "npm pack",
