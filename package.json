@@ -32,7 +32,7 @@
     "http:docs": "tsx scripts/http-service.ts ./vitepress-docs/.vitepress/dist --port 8399",
     "test:e2e": "HEADERS='true' vitest run --config vitest.e2e.config.ts",
     "test:debug": "vitest run --config vitest.e2e.config.ts --no-file-parallelism",
-    "prebuild": "wasm-opt -Oz --all-features src/jswasm/sqlite3.wasm -o src/jswasm/sqlite3.wasm.tmp && tsx scripts/bundle-sqlite-assets.ts",
+    "prebuild": "tsx scripts/bundle-sqlite-assets.ts",
     "build": "MINIFY=true vite build",
     "build:dev": "SOURCE_MAP=true vite build",
     "build:watch": "vite build --watch",

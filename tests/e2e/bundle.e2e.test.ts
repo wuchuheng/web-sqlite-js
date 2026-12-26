@@ -1,6 +1,26 @@
 import { expect, test } from "vitest";
 import openDB from "../../dist/index.js";
 
+test("the production Worker runs SQLite 3.55.0 and can constrain an existing column", async () => {
+  const db = await openDB(`alter-${crypto.randomUUID()}.sqlite3`);
+  try {
+    expect(await db.query("SELECT sqlite_version() AS version")).toEqual([
+      { version: "3.55.0" },
+    ]);
+    await db.exec(`
+      CREATE TABLE users(name TEXT);
+      INSERT INTO users VALUES ('Ada');
+      ALTER TABLE users ALTER COLUMN name SET NOT NULL;
+    `);
+    await expect(db.exec("INSERT INTO users VALUES (NULL)")).rejects.toThrow(
+      /NOT NULL/,
+    );
+    expect(await db.query("SELECT name FROM users")).toEqual([{ name: "Ada" }]);
+  } finally {
+    await db.close();
+  }
+});
+
 test("the production Worker reopens OPFS virtual tables and preserves SQL types", async () => {
   const filename = `bundle-${crypto.randomUUID()}.sqlite3`;
   const db = await openDB(filename);

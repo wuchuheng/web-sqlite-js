@@ -29,13 +29,45 @@ const unusedHelpers = new Set([
   "opfsUtil.getDirForFilename",
   "opfsUtil.mkdir",
   "opfsUtil.entryExists",
-  "opfsUtil.randomFilename",
   "opfsUtil.treeList",
   "opfsUtil.rmfr",
   "opfsUtil.unlink",
   "opfsUtil.traverse",
   "opfsUtil.importDb",
   "OpfsDb.importDb",
+  "FS.createPreloadedFile",
+  "FS.preloadFile",
+]);
+
+const unusedFsMembers = new Set([
+  "mounts",
+  "syncFSRequests",
+  "isSocket",
+  "major",
+  "minor",
+  "getMounts",
+  "syncfs",
+  "unmount",
+  "statfs",
+  "statfsStream",
+  "statfsNode",
+  "mkdirTree",
+  "rename",
+  "readdir",
+  "lchmod",
+  "chown",
+  "lchown",
+  "readFile",
+  "writeFile",
+  "chdir",
+  "quit",
+  "findObject",
+  "analyzePath",
+  "createPath",
+  "createFile",
+  "forceLoadFile",
+  "createLazyFile",
+  "createDataFile",
 ]);
 
 // Emscripten's local _sqlite3* aliases are write-only. Recreate the Module
@@ -74,12 +106,31 @@ function trimSqlite(code: string) {
   }
 
   function visit(node: ts.Node): void {
+    // Only strip unused methods of Emscripten's FS. File-backed ATTACH and TEMP still use it.
+    if (
+      ts.isVariableDeclaration(node) &&
+      node.name.getText(source) === "FS" &&
+      node.initializer &&
+      ts.isObjectLiteralExpression(node.initializer)
+    ) {
+      const properties = node.initializer.properties;
+      const keep = properties.filter(
+        (prop) => !prop.name || !unusedFsMembers.has(prop.name.getText(source)),
+      );
+      if (properties.length - keep.length === unusedFsMembers.size) {
+        replace(
+          node.initializer,
+          `{${keep.map((p) => p.getText(source)).join(",")}}`,
+        );
+      }
+      return;
+    }
     if (ts.isExpressionStatement(node)) {
       const expr = node.expression;
       if (
         ts.isCallExpression(expr) &&
         expr.expression.getText(source) ===
-          "globalThis.sqlite3ApiBootstrap.initializers.push"
+          "sqlite3ApiBootstrap.initializers.push"
       ) {
         const [init] = expr.arguments;
         if (
@@ -106,15 +157,7 @@ function trimSqlite(code: string) {
       }
     }
 
-    // Let Rollup eliminate UI-only branches while keeping KVVFS unregistration.
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.getText(source) === "util.isUIThread"
-    ) {
-      return replace(node, "false");
-    }
-
-    // Disable only the JS Session bindings, keeping the SQLite engine intact.
+    // Mirror the Session exports removed in bundle-sqlite-assets.ts.
     if (
       ts.isPropertyAccessExpression(node) &&
       node.name.text === "sqlite3session_create"
@@ -128,7 +171,7 @@ function trimSqlite(code: string) {
   }
 
   visit(source);
-  if (initializerCount !== unusedInitializers.size || aliasCount !== 249) {
+  if (initializerCount !== unusedInitializers.size || aliasCount !== 259) {
     return null;
   }
   return output + code.slice(offset);
@@ -140,7 +183,7 @@ export function sqliteWorkerPlugin(): Plugin {
     enforce: "pre",
     transform(code, id) {
       if (!id.endsWith("/src/jswasm/sqlite3.mjs")) return;
-      const trimmed = code.includes('SQLITE_VERSION "3.51.1"')
+      const trimmed = code.includes('SQLITE_VERSION "3.55.0"')
         ? trimSqlite(code)
         : null;
       if (!trimmed) {

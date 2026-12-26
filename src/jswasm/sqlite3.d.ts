@@ -16,17 +16,9 @@ export {};
 declare global {
   /**
    * Global bootstrap state used by the bundle to locate and instantiate the WASM binary.
-   * You may set this before importing the module to override defaults (e.g. `wasmFilename`).
    */
 
   var sqlite3InitModuleState: Sqlite3InitModuleState | undefined;
-
-  /**
-   * Global bootstrap helper installed by the bundle.
-   * It orchestrates synchronous and asynchronous API initializers.
-   */
-
-  var sqlite3ApiBootstrap: Sqlite3ApiBootstrap | undefined;
 }
 
 /**
@@ -62,45 +54,9 @@ export interface Sqlite3InitModuleState {
 }
 
 /**
- * Global bootstrap coordinator installed on `globalThis` by the bundle.
- */
-export interface Sqlite3ApiBootstrap {
-  /** Synchronous initializer functions which receive the `sqlite3` API object. */
-  initializers: Array<(sqlite3: Sqlite3) => void>;
-
-  /** Asynchronous initializer functions which receive the `sqlite3` API object. */
-  initializersAsync: Array<(sqlite3: Sqlite3) => Promise<void>>;
-
-  /**
-   * Starts initialization (the bundle may delete this after completion).
-   * @returns The initialized `sqlite3` API object.
-   */
-  initialize?: (sqlite3: Sqlite3) => Promise<Sqlite3>;
-
-  /** Extra fields used internally by the bundle. */
-  [key: string]: unknown;
-}
-
-/**
  * Minimal Emscripten `Module` configuration object accepted by `sqlite3InitModule(moduleArg)`.
  */
 export interface EmscriptenModule {
-  /**
-   * Called by the loader to resolve runtime file URLs (notably the WASM binary).
-   */
-  locateFile?: (path: string, prefix?: string) => string;
-
-  /**
-   * Custom WASM instantiation hook used by some Emscripten builds.
-   */
-  instantiateWasm?: (
-    imports: WebAssembly.Imports,
-    onSuccess: (
-      instance: WebAssembly.Instance,
-      module: WebAssembly.Module,
-    ) => void,
-  ) => void | Promise<void>;
-
   /** Standard output hook. */
   print?: (...args: readonly unknown[]) => void;
 
@@ -365,10 +321,10 @@ export interface Sqlite3Config {
  * Version/build information populated by the SQLite WASM bundle.
  */
 export interface Sqlite3VersionInfo {
-  /** SQLite version string (e.g. `"3.51.1"`). */
+  /** SQLite version string. */
   libVersion?: string;
 
-  /** SQLite version number (e.g. `3051001`). */
+  /** SQLite version number. */
   libVersionNumber?: number;
 
   /** Source ID string embedded by SQLite. */

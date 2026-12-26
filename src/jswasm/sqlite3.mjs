@@ -1,4 +1,5 @@
-/*
+/* @preserve
+ **
  ** LICENSE for the sqlite3 WebAssembly/JavaScript APIs.
  **
  ** This bundle (typically released as sqlite3.js or sqlite3.mjs)
@@ -23,25 +24,21 @@
  ** *   May you find forgiveness for yourself and forgive others.
  ** *   May you share freely, never taking more than you give.
  */
-/*
+/* @preserve
  ** This code was built from sqlite3 version...
  **
- ** SQLITE_VERSION "3.51.1"
- ** SQLITE_VERSION_NUMBER 3051001
- ** SQLITE_SOURCE_ID "2025-11-28 17:28:25 281fc0e9afc38674b9b0991943b9e9d1e64c6cbdb133d35f6f5c87ff6af38a88"
+ ** SQLITE_VERSION "3.55.0"
+ ** SQLITE_VERSION_NUMBER 3055000
+ ** SQLITE_SOURCE_ID "2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985"
  **
- ** Emscripten SDK: 4.0.20
- **
+ ** Emscripten SDK: 5.0.1
  */
 
-// TAG(refactor):  Load wasm with by base64.
+// web-sqlite-js embeds both assets so the worker never needs a base URL.
 import { wasmBase64 } from "./wasm-asset.js";
 import { opfsProxyContent } from "./opfs-proxy-asset.js";
 
 async function sqlite3InitModule(moduleArg = {}) {
-  const opfsProxyUrl = URL.createObjectURL(
-    new Blob([opfsProxyContent], { type: "application/javascript" }),
-  );
   var moduleRtn;
 
   var Module = moduleArg;
@@ -55,52 +52,7 @@ async function sqlite3InitModule(moduleArg = {}) {
   var ENVIRONMENT_IS_SHELL =
     !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE && !ENVIRONMENT_IS_WORKER;
 
-  (function (Module) {
-    const sIMS =
-      globalThis.sqlite3InitModuleState ||
-      Object.assign(Object.create(null), {
-        debugModule: () => {
-          console.warn("globalThis.sqlite3InitModuleState is missing");
-        },
-      });
-    delete globalThis.sqlite3InitModuleState;
-    sIMS.debugModule("pre-js.js sqlite3InitModuleState =", sIMS);
-
-    Module["locateFile"] = function (path, prefix) {
-      const result = new URL(path, import.meta.url).href;
-      return result;
-    }.bind(sIMS);
-
-    Module["instantiateWasm"] = function callee(imports, onSuccess) {
-      const sims = this;
-      const uri = "inlined:sqlite3.wasm.gz";
-      // const uri = Module.locateFile(
-      //     sims.wasmFilename,
-      //     "undefined" === typeof scriptDirectory ? "" : scriptDirectory
-      // );
-      sims.debugModule("instantiateWasm() uri =", uri, "sIMS =", this);
-
-      // TAG(refactor):  Load wasm with by base64.
-      const loadWasm = async () => {
-        const binaryString = atob(wasmBase64);
-        const len = binaryString.length;
-        const bytes = new Uint8Array(len);
-        for (let i = 0; i < len; i++) {
-          bytes[i] = binaryString.charCodeAt(i);
-        }
-        const stream = new Blob([bytes])
-          .stream()
-          .pipeThrough(new DecompressionStream("gzip"));
-        const decompressed = await new Response(stream).arrayBuffer();
-        return WebAssembly.instantiate(decompressed, imports).then((arg) => {
-          arg.imports = imports;
-          sims.instantiateWasm = arg;
-          onSuccess(arg.instance, arg.module);
-        });
-      };
-      return loadWasm();
-    }.bind(sIMS);
-  })(Module);
+  delete globalThis.sqlite3InitModuleState;
 
   var arguments_ = [];
   var thisProgram = "./this.program";
@@ -108,24 +60,9 @@ async function sqlite3InitModule(moduleArg = {}) {
     throw toThrow;
   };
 
-  var _scriptName = import.meta.url;
-
-  var scriptDirectory = "";
-
-  function locateFile(path) {
-    if (Module["locateFile"]) {
-      return Module["locateFile"](path, scriptDirectory);
-    }
-    return scriptDirectory + path;
-  }
-
   var readAsync, readBinary;
 
   if (ENVIRONMENT_IS_WEB || ENVIRONMENT_IS_WORKER) {
-    try {
-      scriptDirectory = new URL(".", _scriptName).href;
-    } catch {}
-
     {
       if (ENVIRONMENT_IS_WORKER) {
         readBinary = (url) => {
@@ -150,8 +87,6 @@ async function sqlite3InitModule(moduleArg = {}) {
 
   var out = console.log.bind(console);
   var err = console.error.bind(console);
-
-  var wasmBinary;
 
   var ABORT = false;
 
@@ -256,70 +191,6 @@ async function sqlite3InitModule(moduleArg = {}) {
     throw e;
   }
 
-  var wasmBinaryFile;
-
-  function findWasmBinary() {
-    // TAG(refactor): Use bundled WASM URL to avoid duplication
-    return "inlined:sqlite3.wasm.gz";
-    // if (Module["locateFile"]) {
-    //     return locateFile("sqlite3.wasm");
-    // }
-    // return new URL("sqlite3.wasm", import.meta.url).href;
-  }
-
-  function getBinarySync(file) {
-    if (file == wasmBinaryFile && wasmBinary) {
-      return new Uint8Array(wasmBinary);
-    }
-    if (readBinary) {
-      return readBinary(file);
-    }
-
-    throw "both async and sync fetching of the wasm failed";
-  }
-
-  async function getWasmBinary(binaryFile) {
-    if (!wasmBinary) {
-      try {
-        var response = await readAsync(binaryFile);
-        return new Uint8Array(response);
-      } catch {}
-    }
-
-    return getBinarySync(binaryFile);
-  }
-
-  async function instantiateArrayBuffer(binaryFile, imports) {
-    try {
-      var binary = await getWasmBinary(binaryFile);
-      var instance = await WebAssembly.instantiate(binary, imports);
-      return instance;
-    } catch (reason) {
-      err(`failed to asynchronously prepare wasm: ${reason}`);
-
-      abort(reason);
-    }
-  }
-
-  async function instantiateAsync(binary, binaryFile, imports) {
-    if (!binary) {
-      try {
-        var response = fetch(binaryFile, {
-          credentials: "same-origin",
-        });
-        var instantiationResult = await WebAssembly.instantiateStreaming(
-          response,
-          imports,
-        );
-        return instantiationResult;
-      } catch (reason) {
-        err(`wasm streaming compile failed: ${reason}`);
-        err("falling back to ArrayBuffer instantiation");
-      }
-    }
-    return instantiateArrayBuffer(binaryFile, imports);
-  }
-
   function getWasmImports() {
     var imports = {
       env: wasmImports,
@@ -329,37 +200,20 @@ async function sqlite3InitModule(moduleArg = {}) {
   }
 
   async function createWasm() {
-    function receiveInstance(instance, module) {
-      wasmExports = instance.exports;
-
-      assignWasmExports(wasmExports);
-
-      return wasmExports;
-    }
-
-    function receiveInstantiationResult(result) {
-      return receiveInstance(result["instance"]);
-    }
-
-    var info = getWasmImports();
-
-    if (Module["instantiateWasm"]) {
-      return new Promise((resolve, reject) => {
-        Module["instantiateWasm"](info, (inst, mod) => {
-          resolve(receiveInstance(inst, mod));
-        });
-      });
-    }
-
-    wasmBinaryFile ??= findWasmBinary();
-    var result = await instantiateAsync(wasmBinary, wasmBinaryFile, info);
-    var exports = receiveInstantiationResult(result);
-    return exports;
+    const bytes = atob(wasmBase64);
+    const gzip = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) gzip[i] = bytes.charCodeAt(i);
+    const stream = new Blob([gzip])
+      .stream()
+      .pipeThrough(new DecompressionStream("gzip"));
+    const wasm = await new Response(stream).arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(wasm, getWasmImports());
+    assignWasmExports(instance.exports);
+    return instance.exports;
   }
 
   class ExitStatus {
     name = "ExitStatus";
-
     constructor(status) {
       this.message = `Program terminated with exit(${status})`;
       this.status = status;
@@ -535,7 +389,6 @@ async function sqlite3InitModule(moduleArg = {}) {
     relative: (from, to) => {
       from = PATH_FS.resolve(from).slice(1);
       to = PATH_FS.resolve(to).slice(1);
-
       function trim(arr) {
         var start = 0;
         for (; start < arr.length; start++) {
@@ -548,7 +401,6 @@ async function sqlite3InitModule(moduleArg = {}) {
         if (start > end) return [];
         return arr.slice(start, end - start + 1);
       }
-
       var fromParts = trim(from.split("/"));
       var toParts = trim(to.split("/"));
       var length = Math.min(fromParts.length, toParts.length);
@@ -1262,7 +1114,6 @@ async function sqlite3InitModule(moduleArg = {}) {
     ignorePermissions: true,
     filesystems: null,
     syncFSRequests: 0,
-    readFiles: {},
     ErrnoError: class {
       name = "ErrnoError";
 
@@ -1272,39 +1123,30 @@ async function sqlite3InitModule(moduleArg = {}) {
     },
     FSStream: class {
       shared = {};
-
       get object() {
         return this.node;
       }
-
       set object(val) {
         this.node = val;
       }
-
       get isRead() {
         return (this.flags & 2097155) !== 1;
       }
-
       get isWrite() {
         return (this.flags & 2097155) !== 0;
       }
-
       get isAppend() {
         return this.flags & 1024;
       }
-
       get flags() {
         return this.shared.flags;
       }
-
       set flags(val) {
         this.shared.flags = val;
       }
-
       get position() {
         return this.shared.position;
       }
-
       set position(val) {
         this.shared.position = val;
       }
@@ -1315,7 +1157,6 @@ async function sqlite3InitModule(moduleArg = {}) {
       readMode = 292 | 73;
       writeMode = 146;
       mounted = null;
-
       constructor(parent, name, mode, rdev) {
         if (!parent) {
           parent = this;
@@ -1328,27 +1169,21 @@ async function sqlite3InitModule(moduleArg = {}) {
         this.rdev = rdev;
         this.atime = this.mtime = this.ctime = Date.now();
       }
-
       get read() {
         return (this.mode & this.readMode) === this.readMode;
       }
-
       set read(val) {
         val ? (this.mode |= this.readMode) : (this.mode &= ~this.readMode);
       }
-
       get write() {
         return (this.mode & this.writeMode) === this.writeMode;
       }
-
       set write(val) {
         val ? (this.mode |= this.writeMode) : (this.mode &= ~this.writeMode);
       }
-
       get isFolder() {
         return FS.isDir(this.mode);
       }
-
       get isDevice() {
         return FS.isChrdev(this.mode);
       }
@@ -1530,9 +1365,11 @@ async function sqlite3InitModule(moduleArg = {}) {
 
       if (perms.includes("r") && !(node.mode & 292)) {
         return 2;
-      } else if (perms.includes("w") && !(node.mode & 146)) {
+      }
+      if (perms.includes("w") && !(node.mode & 146)) {
         return 2;
-      } else if (perms.includes("x") && !(node.mode & 73)) {
+      }
+      if (perms.includes("x") && !(node.mode & 73)) {
         return 2;
       }
       return 0;
@@ -1572,10 +1409,8 @@ async function sqlite3InitModule(moduleArg = {}) {
         if (FS.isRoot(node) || FS.getPath(node) === FS.cwd()) {
           return 10;
         }
-      } else {
-        if (FS.isDir(node.mode)) {
-          return 31;
-        }
+      } else if (FS.isDir(node.mode)) {
+        return 31;
       }
       return 0;
     },
@@ -1585,12 +1420,14 @@ async function sqlite3InitModule(moduleArg = {}) {
       }
       if (FS.isLink(node.mode)) {
         return 32;
-      } else if (FS.isDir(node.mode)) {
-        if (FS.flagsToPermissionString(flags) !== "r" || flags & (512 | 64)) {
+      }
+      var mode = FS.flagsToPermissionString(flags);
+      if (FS.isDir(node.mode)) {
+        if (mode !== "r" || flags & (512 | 64)) {
           return 31;
         }
       }
-      return FS.nodePermissions(node, FS.flagsToPermissionString(flags));
+      return FS.nodePermissions(node, mode);
     },
     checkOpExists(op, err) {
       if (!op) {
@@ -2214,11 +2051,6 @@ async function sqlite3InitModule(moduleArg = {}) {
       if (created) {
         FS.chmod(node, mode & 0o777);
       }
-      if (Module["logReadFiles"] && !(flags & 1)) {
-        if (!(path in FS.readFiles)) {
-          FS.readFiles[path] = 1;
-        }
-      }
       return stream;
     },
     close(stream) {
@@ -2531,9 +2363,7 @@ async function sqlite3InitModule(moduleArg = {}) {
     },
     analyzePath(path, dontResolveLastLink) {
       try {
-        var lookup = FS.lookupPath(path, {
-          follow: !dontResolveLastLink,
-        });
+        var lookup = FS.lookupPath(path, { follow: !dontResolveLastLink });
         path = lookup.path;
       } catch (e) {}
       var ret = {
@@ -2684,7 +2514,6 @@ async function sqlite3InitModule(moduleArg = {}) {
       class LazyUint8Array {
         lengthKnown = false;
         chunks = [];
-
         get(idx) {
           if (idx > this.length - 1 || idx < 0) {
             return undefined;
@@ -2693,11 +2522,9 @@ async function sqlite3InitModule(moduleArg = {}) {
           var chunkNum = (idx / this.chunkSize) | 0;
           return this.getter(chunkNum)[chunkOffset];
         }
-
         setDataGetter(getter) {
           this.getter = getter;
         }
-
         cacheLength() {
           var xhr = new XMLHttpRequest();
           xhr.open("HEAD", url, false);
@@ -2777,14 +2604,12 @@ async function sqlite3InitModule(moduleArg = {}) {
           this._chunkSize = chunkSize;
           this.lengthKnown = true;
         }
-
         get length() {
           if (!this.lengthKnown) {
             this.cacheLength();
           }
           return this._length;
         }
-
         get chunkSize() {
           if (!this.lengthKnown) {
             this.cacheLength();
@@ -2828,7 +2653,6 @@ async function sqlite3InitModule(moduleArg = {}) {
           return fn(...args);
         };
       }
-
       function writeChunks(stream, buffer, offset, length, position) {
         var contents = stream.node.contents;
         if (position >= contents.length) return 0;
@@ -2870,7 +2694,6 @@ async function sqlite3InitModule(moduleArg = {}) {
     return UTF8Decoder.decode(HEAPU8.subarray(ptr, end));
   };
   var SYSCALLS = {
-    DEFAULT_POLLMASK: 5,
     calculateAt(dirfd, path, allowEmpty) {
       if (PATH.isAbs(path)) {
         return path;
@@ -2945,7 +2768,6 @@ async function sqlite3InitModule(moduleArg = {}) {
       return ret;
     },
   };
-
   function ___syscall_chmod(path, mode) {
     try {
       path = SYSCALLS.getStr(path);
@@ -3069,7 +2891,6 @@ async function sqlite3InitModule(moduleArg = {}) {
   var INT53_MIN = -9007199254740992;
   var bigintToI53Checked = (num) =>
     num < INT53_MIN || num > INT53_MAX ? NaN : Number(num);
-
   function ___syscall_ftruncate64(fd, length) {
     length = bigintToI53Checked(length);
 
@@ -3086,7 +2907,6 @@ async function sqlite3InitModule(moduleArg = {}) {
   var stringToUTF8 = (str, outPtr, maxBytesToWrite) => {
     return stringToUTF8Array(str, HEAPU8, outPtr, maxBytesToWrite);
   };
-
   function ___syscall_getcwd(buf, size) {
     try {
       if (size === 0) return -28;
@@ -3538,10 +3358,7 @@ async function sqlite3InitModule(moduleArg = {}) {
   var getEnvStrings = () => {
     if (!getEnvStrings.strings) {
       var lang =
-        ((typeof navigator == "object" && navigator.language) || "C").replace(
-          "-",
-          "_",
-        ) + ".UTF-8";
+        (globalThis.navigator?.language ?? "C").replace("-", "_") + ".UTF-8";
       var env = {
         USER: "web_user",
         LOGNAME: "web_user",
@@ -3675,10 +3492,8 @@ async function sqlite3InitModule(moduleArg = {}) {
   function _fd_sync(fd) {
     try {
       var stream = SYSCALLS.getStreamFromFD(fd);
-      if (stream.stream_ops?.fsync) {
-        return stream.stream_ops.fsync(stream);
-      }
-      return 0;
+      var rtn = stream.stream_ops?.fsync?.(stream);
+      return rtn;
     } catch (e) {
       if (typeof FS == "undefined" || !(e.name === "ErrnoError")) throw e;
       return e.errno;
@@ -3727,7 +3542,6 @@ async function sqlite3InitModule(moduleArg = {}) {
     if (Module["preloadPlugins"]) preloadPlugins = Module["preloadPlugins"];
     if (Module["print"]) out = Module["print"];
     if (Module["printErr"]) err = Module["printErr"];
-    if (Module["wasmBinary"]) wasmBinary = Module["wasmBinary"];
 
     if (Module["arguments"]) arguments_ = Module["arguments"];
     if (Module["thisProgram"]) thisProgram = Module["thisProgram"];
@@ -3743,18 +3557,19 @@ async function sqlite3InitModule(moduleArg = {}) {
 
   Module["wasmMemory"] = wasmMemory;
 
-  var _sqlite3_status64,
+  var _sqlite3__wasm_disposal_notifier,
+    _sqlite3_status64,
     _sqlite3_status,
     _sqlite3_db_status64,
     _sqlite3_msize,
     _sqlite3_db_status,
     _sqlite3_vfs_find,
     _sqlite3_initialize,
-    _sqlite3_malloc,
-    _sqlite3_free,
     _sqlite3_vfs_register,
     _sqlite3_vfs_unregister,
+    _sqlite3_malloc,
     _sqlite3_malloc64,
+    _sqlite3_free,
     _sqlite3_realloc,
     _sqlite3_realloc64,
     _sqlite3_value_text,
@@ -3777,6 +3592,11 @@ async function sqlite3InitModule(moduleArg = {}) {
     _sqlite3_column_type,
     _sqlite3_errmsg,
     _sqlite3_deserialize,
+    _sqlite3_backup_init,
+    _sqlite3_backup_step,
+    _sqlite3_backup_finish,
+    _sqlite3_backup_remaining,
+    _sqlite3_backup_pagecount,
     _sqlite3_clear_bindings,
     _sqlite3_value_blob,
     _sqlite3_value_bytes,
@@ -3829,6 +3649,7 @@ async function sqlite3InitModule(moduleArg = {}) {
     _sqlite3_bind_null,
     _sqlite3_bind_pointer,
     _sqlite3_bind_text,
+    _sqlite3_bind_zeroblob,
     _sqlite3_bind_parameter_count,
     _sqlite3_bind_parameter_name,
     _sqlite3_bind_parameter_index,
@@ -3837,6 +3658,7 @@ async function sqlite3InitModule(moduleArg = {}) {
     _sqlite3_stmt_isexplain,
     _sqlite3_stmt_explain,
     _sqlite3_stmt_busy,
+    _sqlite3_next_stmt,
     _sqlite3_stmt_status,
     _sqlite3_sql,
     _sqlite3_expanded_sql,
@@ -3971,7 +3793,7 @@ async function sqlite3InitModule(moduleArg = {}) {
     _sqlite3__wasm_db_serialize,
     _sqlite3__wasm_vfs_create_file,
     _sqlite3__wasm_posix_create_file,
-    _sqlite3__wasm_kvvfsMakeKeyOnPstack,
+    _sqlite3__wasm_kvvfsMakeKey,
     _sqlite3__wasm_kvvfs_methods,
     _sqlite3__wasm_vtab_config,
     _sqlite3__wasm_db_config_ip,
@@ -3981,6 +3803,8 @@ async function sqlite3InitModule(moduleArg = {}) {
     _sqlite3__wasm_config_ii,
     _sqlite3__wasm_config_j,
     _sqlite3__wasm_qfmt_token,
+    _sqlite3__wasm_kvvfs_decode,
+    _sqlite3__wasm_kvvfs_encode,
     _sqlite3__wasm_init_wasmfs,
     _sqlite3__wasm_test_intptr,
     _sqlite3__wasm_test_voidptr,
@@ -4002,6 +3826,9 @@ async function sqlite3InitModule(moduleArg = {}) {
     __indirect_function_table;
 
   function assignWasmExports(wasmExports) {
+    _sqlite3__wasm_disposal_notifier = Module[
+      "_sqlite3__wasm_disposal_notifier"
+    ] = wasmExports["sqlite3__wasm_disposal_notifier"];
     _sqlite3_status64 = Module["_sqlite3_status64"] =
       wasmExports["sqlite3_status64"];
     _sqlite3_status = Module["_sqlite3_status"] = wasmExports["sqlite3_status"];
@@ -4014,14 +3841,14 @@ async function sqlite3InitModule(moduleArg = {}) {
       wasmExports["sqlite3_vfs_find"];
     _sqlite3_initialize = Module["_sqlite3_initialize"] =
       wasmExports["sqlite3_initialize"];
-    _sqlite3_malloc = Module["_sqlite3_malloc"] = wasmExports["sqlite3_malloc"];
-    _sqlite3_free = Module["_sqlite3_free"] = wasmExports["sqlite3_free"];
     _sqlite3_vfs_register = Module["_sqlite3_vfs_register"] =
       wasmExports["sqlite3_vfs_register"];
     _sqlite3_vfs_unregister = Module["_sqlite3_vfs_unregister"] =
       wasmExports["sqlite3_vfs_unregister"];
+    _sqlite3_malloc = Module["_sqlite3_malloc"] = wasmExports["sqlite3_malloc"];
     _sqlite3_malloc64 = Module["_sqlite3_malloc64"] =
       wasmExports["sqlite3_malloc64"];
+    _sqlite3_free = Module["_sqlite3_free"] = wasmExports["sqlite3_free"];
     _sqlite3_realloc = Module["_sqlite3_realloc"] =
       wasmExports["sqlite3_realloc"];
     _sqlite3_realloc64 = Module["_sqlite3_realloc64"] =
@@ -4062,6 +3889,16 @@ async function sqlite3InitModule(moduleArg = {}) {
     _sqlite3_errmsg = Module["_sqlite3_errmsg"] = wasmExports["sqlite3_errmsg"];
     _sqlite3_deserialize = Module["_sqlite3_deserialize"] =
       wasmExports["sqlite3_deserialize"];
+    _sqlite3_backup_init = Module["_sqlite3_backup_init"] =
+      wasmExports["sqlite3_backup_init"];
+    _sqlite3_backup_step = Module["_sqlite3_backup_step"] =
+      wasmExports["sqlite3_backup_step"];
+    _sqlite3_backup_finish = Module["_sqlite3_backup_finish"] =
+      wasmExports["sqlite3_backup_finish"];
+    _sqlite3_backup_remaining = Module["_sqlite3_backup_remaining"] =
+      wasmExports["sqlite3_backup_remaining"];
+    _sqlite3_backup_pagecount = Module["_sqlite3_backup_pagecount"] =
+      wasmExports["sqlite3_backup_pagecount"];
     _sqlite3_clear_bindings = Module["_sqlite3_clear_bindings"] =
       wasmExports["sqlite3_clear_bindings"];
     _sqlite3_value_blob = Module["_sqlite3_value_blob"] =
@@ -4166,6 +4003,8 @@ async function sqlite3InitModule(moduleArg = {}) {
       wasmExports["sqlite3_bind_pointer"];
     _sqlite3_bind_text = Module["_sqlite3_bind_text"] =
       wasmExports["sqlite3_bind_text"];
+    _sqlite3_bind_zeroblob = Module["_sqlite3_bind_zeroblob"] =
+      wasmExports["sqlite3_bind_zeroblob"];
     _sqlite3_bind_parameter_count = Module["_sqlite3_bind_parameter_count"] =
       wasmExports["sqlite3_bind_parameter_count"];
     _sqlite3_bind_parameter_name = Module["_sqlite3_bind_parameter_name"] =
@@ -4182,6 +4021,8 @@ async function sqlite3InitModule(moduleArg = {}) {
       wasmExports["sqlite3_stmt_explain"];
     _sqlite3_stmt_busy = Module["_sqlite3_stmt_busy"] =
       wasmExports["sqlite3_stmt_busy"];
+    _sqlite3_next_stmt = Module["_sqlite3_next_stmt"] =
+      wasmExports["sqlite3_next_stmt"];
     _sqlite3_stmt_status = Module["_sqlite3_stmt_status"] =
       wasmExports["sqlite3_stmt_status"];
     _sqlite3_sql = Module["_sqlite3_sql"] = wasmExports["sqlite3_sql"];
@@ -4454,9 +4295,8 @@ async function sqlite3InitModule(moduleArg = {}) {
     _sqlite3__wasm_posix_create_file = Module[
       "_sqlite3__wasm_posix_create_file"
     ] = wasmExports["sqlite3__wasm_posix_create_file"];
-    _sqlite3__wasm_kvvfsMakeKeyOnPstack = Module[
-      "_sqlite3__wasm_kvvfsMakeKeyOnPstack"
-    ] = wasmExports["sqlite3__wasm_kvvfsMakeKeyOnPstack"];
+    _sqlite3__wasm_kvvfsMakeKey = Module["_sqlite3__wasm_kvvfsMakeKey"] =
+      wasmExports["sqlite3__wasm_kvvfsMakeKey"];
     _sqlite3__wasm_kvvfs_methods = Module["_sqlite3__wasm_kvvfs_methods"] =
       wasmExports["sqlite3__wasm_kvvfs_methods"];
     _sqlite3__wasm_vtab_config = Module["_sqlite3__wasm_vtab_config"] =
@@ -4475,6 +4315,10 @@ async function sqlite3InitModule(moduleArg = {}) {
       wasmExports["sqlite3__wasm_config_j"];
     _sqlite3__wasm_qfmt_token = Module["_sqlite3__wasm_qfmt_token"] =
       wasmExports["sqlite3__wasm_qfmt_token"];
+    _sqlite3__wasm_kvvfs_decode = Module["_sqlite3__wasm_kvvfs_decode"] =
+      wasmExports["sqlite3__wasm_kvvfs_decode"];
+    _sqlite3__wasm_kvvfs_encode = Module["_sqlite3__wasm_kvvfs_encode"] =
+      wasmExports["sqlite3__wasm_kvvfs_encode"];
     _sqlite3__wasm_init_wasmfs = Module["_sqlite3__wasm_init_wasmfs"] =
       wasmExports["sqlite3__wasm_init_wasmfs"];
     _sqlite3__wasm_test_intptr = Module["_sqlite3__wasm_test_intptr"] =
@@ -4628,7 +4472,7 @@ async function sqlite3InitModule(moduleArg = {}) {
 
   run();
 
-  Module.runSQLite3PostLoadInit = function (
+  Module.runSQLite3PostLoadInit = async function (
     sqlite3InitScriptInfo,
     EmscriptenModule,
     sqlite3IsUnderTest,
@@ -4637,7 +4481,7 @@ async function sqlite3InitModule(moduleArg = {}) {
     delete EmscriptenModule.runSQLite3PostLoadInit;
 
     ("use strict");
-    globalThis.sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
+    const sqlite3ApiBootstrap = async function sqlite3ApiBootstrap(
       apiConfig = globalThis.sqlite3ApiConfig ||
         sqlite3ApiBootstrap.defaultConfig,
     ) {
@@ -4648,8 +4492,8 @@ async function sqlite3InitModule(moduleArg = {}) {
         );
         return sqlite3ApiBootstrap.sqlite3;
       }
-      const config = Object.assign(
-        Object.create(null),
+      const nu = (...obj) => Object.assign(Object.create(null), ...obj);
+      const config = nu(
         {
           exports: undefined,
           memory: undefined,
@@ -4662,7 +4506,7 @@ async function sqlite3InitModule(moduleArg = {}) {
 
           useStdAlloc: false,
         },
-        apiConfig || {},
+        apiConfig,
       );
 
       Object.assign(config, {
@@ -4677,12 +4521,9 @@ async function sqlite3InitModule(moduleArg = {}) {
         }
       });
 
-      delete globalThis.sqlite3ApiConfig;
-      delete sqlite3ApiBootstrap.defaultConfig;
+      const capi = nu();
 
-      const capi = Object.create(null);
-
-      const wasm = Object.create(null);
+      const wasm = nu();
 
       const __rcStr = (rc) => {
         return (
@@ -4887,6 +4728,12 @@ async function sqlite3InitModule(moduleArg = {}) {
         },
         toss3,
         typedArrayPart: wasm.typedArrayPart,
+        nu,
+        assert: function (arg, msg) {
+          if (!arg) {
+            util.toss("Assertion failed:", msg);
+          }
+        },
 
         affirmDbHeader: function (bytes) {
           if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
@@ -4912,10 +4759,6 @@ async function sqlite3InitModule(moduleArg = {}) {
       };
 
       Object.assign(wasm, {
-        pointerIR: config.wasmPtrIR,
-
-        bigIntEnabled: !!config.bigIntEnabled,
-
         exports:
           config.exports ||
           toss3("Missing API config.exports (WASM module exports)."),
@@ -4928,6 +4771,11 @@ async function sqlite3InitModule(moduleArg = {}) {
             "in either config.exports.memory (exported)",
             "or config.memory (imported).",
           ),
+
+        pointerSize:
+          "number" === typeof config.exports.sqlite3_libversion() ? 4 : 8,
+
+        bigIntEnabled: !!config.bigIntEnabled,
 
         functionTable: config.functionTable,
 
@@ -4991,7 +4839,7 @@ async function sqlite3InitModule(moduleArg = {}) {
               rv[1] = m ? (f._rxInt.test(m[2]) ? +m[2] : m[2]) : true;
             };
           }
-          const rc = Object.create(null),
+          const rc = nu(),
             ov = [0, 0];
           let i = 0,
             k;
@@ -5001,7 +4849,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           }
           return (f._result = rc);
         } else if (Array.isArray(optName)) {
-          const rc = Object.create(null);
+          const rc = nu();
           optName.forEach((v) => {
             rc[v] = capi.sqlite3_compileoption_used(v);
           });
@@ -5017,7 +4865,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           : false;
       };
 
-      wasm.pstack = Object.assign(Object.create(null), {
+      wasm.pstack = nu({
         restore: wasm.exports.sqlite3__wasm_pstack_restore,
 
         alloc: function (n) {
@@ -5136,10 +4984,8 @@ async function sqlite3InitModule(moduleArg = {}) {
         wasm.exports.sqlite3_randomness(...args);
       };
 
-      let __wasmfsOpfsDir = undefined;
-
       capi.sqlite3_wasmfs_opfs_dir = function () {
-        if (undefined !== __wasmfsOpfsDir) return __wasmfsOpfsDir;
+        if (undefined !== this.dir) return this.dir;
 
         const pdir = config.wasmfsOpfsDir;
         if (
@@ -5149,7 +4995,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           !globalThis.FileSystemFileHandle ||
           !wasm.exports.sqlite3__wasm_init_wasmfs
         ) {
-          return (__wasmfsOpfsDir = "");
+          return (this.dir = "");
         }
         try {
           if (
@@ -5162,14 +5008,14 @@ async function sqlite3InitModule(moduleArg = {}) {
                 pdir,
               )
           ) {
-            return (__wasmfsOpfsDir = pdir);
+            return (this.dir = pdir);
           } else {
-            return (__wasmfsOpfsDir = "");
+            return (this.dir = "");
           }
         } catch (e) {
-          return (__wasmfsOpfsDir = "");
+          return (this.dir = "");
         }
-      };
+      }.bind(nu());
 
       capi.sqlite3_wasmfs_filename_is_persistent = function (name) {
         const p = capi.sqlite3_wasmfs_opfs_dir();
@@ -5192,7 +5038,7 @@ async function sqlite3InitModule(moduleArg = {}) {
 
       capi.sqlite3_js_vfs_list = function () {
         const rc = [];
-        let pVfs = capi.sqlite3_vfs_find(wasm.ptr.coerce(0));
+        let pVfs = capi.sqlite3_vfs_find(wasm.ptr.null);
         while (pVfs) {
           const oVfs = new capi.sqlite3_vfs(pVfs);
           rc.push(wasm.cstrToJs(oVfs.$zName));
@@ -5242,7 +5088,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         }
       };
 
-      capi.sqlite3_js_db_vfs = (dbPointer, dbName = 0) =>
+      capi.sqlite3_js_db_vfs = (dbPointer, dbName = wasm.ptr.null) =>
         util.sqlite3__wasm_db_vfs(dbPointer, dbName);
 
       capi.sqlite3_js_aggregate_context = (pCtx, n) => {
@@ -5361,51 +5207,6 @@ async function sqlite3InitModule(moduleArg = {}) {
         return x === v ? undefined : x;
       };
 
-      if (util.isUIThread()) {
-        const __kvvfsInfo = function (which) {
-          const rc = Object.create(null);
-          rc.prefix = "kvvfs-" + which;
-          rc.stores = [];
-          if ("session" === which || "" === which)
-            rc.stores.push(globalThis.sessionStorage);
-          if ("local" === which || "" === which)
-            rc.stores.push(globalThis.localStorage);
-          return rc;
-        };
-
-        capi.sqlite3_js_kvvfs_clear = function (which = "") {
-          let rc = 0;
-          const kvinfo = __kvvfsInfo(which);
-          kvinfo.stores.forEach((s) => {
-            const toRm = [];
-            let i;
-            for (i = 0; i < s.length; ++i) {
-              const k = s.key(i);
-              if (k.startsWith(kvinfo.prefix)) toRm.push(k);
-            }
-            toRm.forEach((kk) => s.removeItem(kk));
-            rc += toRm.length;
-          });
-          return rc;
-        };
-
-        capi.sqlite3_js_kvvfs_size = function (which = "") {
-          let sz = 0;
-          const kvinfo = __kvvfsInfo(which);
-          kvinfo.stores.forEach((s) => {
-            let i;
-            for (i = 0; i < s.length; ++i) {
-              const k = s.key(i);
-              if (k.startsWith(kvinfo.prefix)) {
-                sz += k.length;
-                sz += s.getItem(k).length;
-              }
-            }
-          });
-          return sz * 2;
-        };
-      }
-
       capi.sqlite3_db_config = function (pDb, op, ...args) {
         switch (op) {
           case capi.SQLITE_DBCONFIG_ENABLE_FKEY:
@@ -5429,6 +5230,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           case capi.SQLITE_DBCONFIG_ENABLE_ATTACH_CREATE:
           case capi.SQLITE_DBCONFIG_ENABLE_ATTACH_WRITE:
           case capi.SQLITE_DBCONFIG_ENABLE_COMMENTS:
+          case capi.SQLITE_DBCONFIG_FP_DIGITS:
             if (!this.ip) {
               this.ip = wasm.xWrap("sqlite3__wasm_db_config_ip", "int", [
                 "sqlite3*",
@@ -5461,7 +5263,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           default:
             return capi.SQLITE_MISUSE;
         }
-      }.bind(Object.create(null));
+      }.bind(nu());
 
       capi.sqlite3_value_to_js = function (pVal, throwIfCannotConvert = true) {
         let arg;
@@ -5624,31 +5426,65 @@ async function sqlite3InitModule(moduleArg = {}) {
           : capi.sqlite3_value_to_js(v, throwIfCannotConvert);
       };
 
-      const __newOldValue = function (pObj, iCol, impl) {
-        impl = capi[impl];
-        if (!this.ptr) this.ptr = wasm.allocPtr();
-        else wasm.pokePtr(this.ptr, 0);
-        const rc = impl(pObj, iCol, this.ptr);
-        if (rc)
-          return SQLite3Error.toss(
-            rc,
-            arguments[2] + "() failed with code " + rc,
-          );
-        const pv = wasm.peekPtr(this.ptr);
-        return pv ? capi.sqlite3_value_to_js(pv, true) : undefined;
-      }.bind(Object.create(null));
+      if (true) {
+        const __newOldValue = function (pObj, iCol, impl) {
+          impl = capi[impl];
+          if (!this.ptr) this.ptr = wasm.allocPtr();
+          else wasm.pokePtr(this.ptr, 0);
+          const rc = impl(pObj, iCol, this.ptr);
+          if (rc)
+            return SQLite3Error.toss(
+              rc,
+              arguments[2] + "() failed with code " + rc,
+            );
+          const pv = wasm.peekPtr(this.ptr);
+          return pv ? capi.sqlite3_value_to_js(pv, true) : undefined;
+        }.bind(nu());
 
-      capi.sqlite3_preupdate_new_js = (pDb, iCol) =>
-        __newOldValue(pDb, iCol, "sqlite3_preupdate_new");
+        capi.sqlite3_preupdate_new_js = (pDb, iCol) =>
+          __newOldValue(pDb, iCol, "sqlite3_preupdate_new");
 
-      capi.sqlite3_preupdate_old_js = (pDb, iCol) =>
-        __newOldValue(pDb, iCol, "sqlite3_preupdate_old");
+        capi.sqlite3_preupdate_old_js = (pDb, iCol) =>
+          __newOldValue(pDb, iCol, "sqlite3_preupdate_old");
 
-      capi.sqlite3changeset_new_js = (pChangesetIter, iCol) =>
-        __newOldValue(pChangesetIter, iCol, "sqlite3changeset_new");
+        capi.sqlite3changeset_new_js = (pChangesetIter, iCol) =>
+          __newOldValue(pChangesetIter, iCol, "sqlite3changeset_new");
 
-      capi.sqlite3changeset_old_js = (pChangesetIter, iCol) =>
-        __newOldValue(pChangesetIter, iCol, "sqlite3changeset_old");
+        capi.sqlite3changeset_old_js = (pChangesetIter, iCol) =>
+          __newOldValue(pChangesetIter, iCol, "sqlite3changeset_old");
+      }
+
+      capi.sqlite3_js_retry_busy = function (maxTimes, callback, beforeRetry) {
+        for (let n = 1; n <= maxTimes; ++n) {
+          try {
+            if (beforeRetry && n > 1) beforeRetry(n);
+            const rc = callback();
+            if (capi.SQLITE_BUSY === rc) {
+              if (n === maxTimes) {
+                throw new SQLite3Error(
+                  rc,
+                  [
+                    "sqlite3_js_retry_busy() max retry attempts (",
+                    maxTimes,
+                    ") reached.",
+                  ].join(""),
+                );
+              }
+              continue;
+            }
+            return rc;
+          } catch (e) {
+            if (
+              n < maxTimes &&
+              e instanceof SQLite3Error &&
+              e.resultCode === capi.SQLITE_BUSY
+            ) {
+              continue;
+            }
+            throw e;
+          }
+        }
+      };
 
       const sqlite3 = {
         WasmAllocError: WasmAllocError,
@@ -5658,19 +5494,19 @@ async function sqlite3InitModule(moduleArg = {}) {
         wasm,
         config,
 
-        version: Object.create(null),
+        version: nu(),
 
         client: undefined,
 
         asyncPostInit: async function ff() {
           if (ff.isReady instanceof Promise) return ff.isReady;
-          let lia = sqlite3ApiBootstrap.initializersAsync;
-          delete sqlite3ApiBootstrap.initializersAsync;
+          let lia = this.initializersAsync;
+          delete this.initializersAsync;
           const postInit = async () => {
             if (!sqlite3.__isUnderTest) {
               delete sqlite3.util;
-
               delete sqlite3.StructBinder;
+              delete sqlite3.opfs;
             }
             return sqlite3;
           };
@@ -5688,10 +5524,13 @@ async function sqlite3InitModule(moduleArg = {}) {
           let p = Promise.resolve(sqlite3);
           while (lia.length) p = p.then(lia.shift());
           return (ff.isReady = p.catch(catcher));
-        },
+        }.bind(sqlite3ApiBootstrap),
 
         scriptInfo: undefined,
       };
+      if ("undefined" !== typeof sqlite3IsUnderTest) {
+        sqlite3.__isUnderTest = !!sqlite3IsUnderTest;
+      }
       try {
         sqlite3ApiBootstrap.initializers.forEach((f) => {
           f(sqlite3);
@@ -5702,27 +5541,35 @@ async function sqlite3InitModule(moduleArg = {}) {
       }
       delete sqlite3ApiBootstrap.initializers;
       sqlite3ApiBootstrap.sqlite3 = sqlite3;
-      delete globalThis.sqlite3ApiBootstrap;
-      delete globalThis.sqlite3ApiConfig;
-      sqlite3InitScriptInfo.debugModule(
-        "sqlite3ApiBootstrap() complete",
-        sqlite3,
-      );
-      sqlite3.scriptInfo = sqlite3InitScriptInfo;
-      if ((sqlite3.__isUnderTest = sqlite3IsUnderTest)) {
-        sqlite3.config.emscripten = EmscriptenModule;
-        const iw = sqlite3InitScriptInfo.instantiateWasm;
+      if ("undefined" !== typeof sqlite3InitScriptInfo) {
+        sqlite3InitScriptInfo.debugModule(
+          "sqlite3ApiBootstrap() complete",
+          sqlite3,
+        );
+        sqlite3.scriptInfo = sqlite3InitScriptInfo;
+      }
+      if (sqlite3.__isUnderTest) {
+        if ("undefined" !== typeof EmscriptenModule) {
+          sqlite3.config.emscripten = EmscriptenModule;
+        }
+
+        const iw = sqlite3.scriptInfo?.instantiateWasm;
         if (iw) {
           sqlite3.wasm.module = iw.module;
           sqlite3.wasm.instance = iw.instance;
           sqlite3.wasm.imports = iw.imports;
         }
       }
+
+      delete globalThis.sqlite3ApiConfig;
+      delete sqlite3ApiBootstrap.defaultConfig;
       return sqlite3.asyncPostInit().then((s) => {
-        sqlite3InitScriptInfo.debugModule(
-          "sqlite3.asyncPostInit() complete",
-          sqlite3,
-        );
+        if ("undefined" !== typeof sqlite3InitScriptInfo) {
+          sqlite3InitScriptInfo.debugModule(
+            "sqlite3.asyncPostInit() complete",
+            s,
+          );
+        }
         delete s.asyncPostInit;
         delete s.scriptInfo;
         delete s.emscripten;
@@ -5730,23 +5577,56 @@ async function sqlite3InitModule(moduleArg = {}) {
       });
     };
 
-    globalThis.sqlite3ApiBootstrap.initializers = [];
+    sqlite3ApiBootstrap.initializers = [];
 
-    globalThis.sqlite3ApiBootstrap.initializersAsync = [];
+    sqlite3ApiBootstrap.initializersAsync = [];
 
-    globalThis.sqlite3ApiBootstrap.defaultConfig = Object.create(null);
+    sqlite3ApiBootstrap.defaultConfig = Object.create(null);
 
-    globalThis.sqlite3ApiBootstrap.sqlite3 = undefined;
+    sqlite3ApiBootstrap.sqlite3 = undefined;
+    sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
+      sqlite3.version = {
+        libVersion: "3.55.0",
+        libVersionNumber: 3055000,
+        sourceId:
+          "2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985",
+        downloadVersion: 3550000,
+        scm: {
+          "sha3-256":
+            "c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985",
+          branch: "trunk",
+          tags: "release major-release version-3.55.0",
+          datetime: "2026-12-07T14:18:39.794Z",
+        },
+      };
+    });
 
-    globalThis.WhWasmUtilInstaller = function (target) {
-      "use strict";
+    const WhWasmUtilInstaller = function WhWasmUtilInstaller(target) {
       if (undefined === target.bigIntEnabled) {
         target.bigIntEnabled = !!globalThis["BigInt64Array"];
       }
+      const LOGPREFIX = "common/whwasmutil.c-pp.js:";
 
       const toss = (...args) => {
-        throw new Error(args.join(" "));
+        throw new Error(LOGPREFIX + " " + args.join(" "));
       };
+
+      const warn =
+        target.logger?.warn || ((...args) => console.warn(LOGPREFIX, ...args));
+      const debug =
+        target.logger?.debug ||
+        ((...args) => console.debug(LOGPREFIX, ...args));
+
+      if (
+        !target.pointerSize &&
+        !target.pointerIR &&
+        target.alloc &&
+        target.dealloc
+      ) {
+        const ptr = target.alloc(1);
+        target.pointerSize = "bigint" === typeof ptr ? 8 : 4;
+        target.dealloc(ptr);
+      }
 
       if (target.pointerSize && !target.pointerIR) {
         target.pointerIR = 4 === target.pointerSize ? "i32" : "i64";
@@ -5765,7 +5645,7 @@ async function sqlite3InitModule(moduleArg = {}) {
 
       const __BigInt = target.bigIntEnabled
         ? (v) => BigInt(v || 0)
-        : (v) => toss("BigInt support is disabled in this build.");
+        : toss("BigInt support is disabled in this build.");
 
       const __Number = (v) => Number(v || 0);
 
@@ -5773,11 +5653,26 @@ async function sqlite3InitModule(moduleArg = {}) {
 
       const __NullPtr = __asPtrType(0);
 
-      const __ptrAdd = function (...args) {
-        let rc = __asPtrType(0);
-        for (const v of args) rc += __asPtrType(v);
-        return rc;
-      };
+      const __ptrAdd =
+        4 === __ptrSize
+          ? function (a, b) {
+              if (2 === arguments.length)
+                return (Number(a || 0) + Number(b || 0)) | 0;
+              let rc = 0;
+              for (let i = 0; i < arguments.length; ++i)
+                rc += Number(arguments[i] || 0);
+              return rc | 0;
+            }
+          : function (a, b) {
+              if (2 === arguments.length)
+                return BigInt(a || 0) + BigInt(b || 0);
+              let rc = 0n;
+              for (let i = 0; i < arguments.length; ++i)
+                rc += BigInt(arguments[i] || 0);
+              return rc;
+            };
+
+      const nu = (...args) => Object.assign(Object.create(null), ...args);
 
       {
         const __ptr = Object.create(null);
@@ -5812,8 +5707,6 @@ async function sqlite3InitModule(moduleArg = {}) {
 
       const cache = Object.create(null);
 
-      cache.heapSize = 0;
-
       cache.memory = null;
 
       cache.freeFuncIndexes = [];
@@ -5821,12 +5714,18 @@ async function sqlite3InitModule(moduleArg = {}) {
       cache.scopedAlloc = [];
 
       cache.scopedAlloc.pushPtr = (ptr) => {
-        cache.scopedAlloc[cache.scopedAlloc.length - 1].push(ptr);
+        const top = cache.scopedAlloc[cache.scopedAlloc.length - 1];
+        if (top) top.ptr.push(ptr);
         return ptr;
       };
 
+      cache.scopedAlloc.pushFuncPtr = (indirectFuncPtr) => {
+        const top = cache.scopedAlloc[cache.scopedAlloc.length - 1];
+        if (top) top.func.push(indirectFuncPtr);
+        return indirectFuncPtr;
+      };
       cache.utf8Decoder = new TextDecoder();
-      cache.utf8Encoder = new TextEncoder("utf-8");
+      cache.utf8Encoder = new TextEncoder();
 
       target.sizeofIR = (n) => {
         switch (n) {
@@ -5849,98 +5748,168 @@ async function sqlite3InitModule(moduleArg = {}) {
         }
       };
 
-      const heapWrappers = function () {
+      let __Memory = () => {
         if (!cache.memory) {
           cache.memory =
             target.memory instanceof WebAssembly.Memory
               ? target.memory
               : target.exports.memory;
-        } else if (cache.heapSize === cache.memory.buffer.byteLength) {
-          return cache;
-        }
-
-        const b = cache.memory.buffer;
-        cache.HEAP8 = new Int8Array(b);
-        cache.HEAP8U = new Uint8Array(b);
-        cache.HEAP16 = new Int16Array(b);
-        cache.HEAP16U = new Uint16Array(b);
-        cache.HEAP32 = new Int32Array(b);
-        cache.HEAP32U = new Uint32Array(b);
-        cache.HEAP32F = new Float32Array(b);
-        cache.HEAP64F = new Float64Array(b);
-        if (target.bigIntEnabled) {
-          if ("undefined" !== typeof BigInt64Array) {
-            cache.HEAP64 = new BigInt64Array(b);
-            cache.HEAP64U = new BigUint64Array(b);
-          } else {
+          if (!(cache.memory instanceof WebAssembly.Memory)) {
             toss(
-              "BigInt support is enabled, but the BigInt64Array type is missing.",
+              "Missing target.memory or target.exports.memory",
+              "WebAssembly.Memory object.",
             );
           }
         }
-        cache.heapSize = b.byteLength;
-        return cache;
+
+        __Memory = () => cache.memory;
+        return cache.memory;
       };
 
-      target.heap8 = () => heapWrappers().HEAP8;
+      const memoryViewNeedsUpdate = (view) =>
+        view?.byteLength !== __Memory().buffer.byteLength;
 
-      target.heap8u = () => heapWrappers().HEAP8U;
+      const __HEAP8 = () =>
+        memoryViewNeedsUpdate(cache._view8)
+          ? (cache._view8 = new Int8Array(cache.memory.buffer))
+          : cache._view8;
+      const __HEAP8U = () =>
+        memoryViewNeedsUpdate(cache._view8u)
+          ? (cache._view8u = new Uint8Array(cache.memory.buffer))
+          : cache._view8u;
+      __HEAP8.shift = __HEAP8U.shift = 0;
 
-      target.heap16 = () => heapWrappers().HEAP16;
+      const __HEAP16 = () =>
+        memoryViewNeedsUpdate(cache._view16)
+          ? (cache._view16 = new Int16Array(cache.memory.buffer))
+          : cache._view16;
+      const __HEAP16U = () =>
+        memoryViewNeedsUpdate(cache._view16u)
+          ? (cache._view16u = new Uint16Array(cache.memory.buffer))
+          : cache._view16u;
+      __HEAP16.shift = __HEAP16U.shift = 1;
 
-      target.heap16u = () => heapWrappers().HEAP16U;
+      const __HEAP32 = () =>
+        memoryViewNeedsUpdate(cache._view32)
+          ? (cache._view32 = new Int32Array(cache.memory.buffer))
+          : cache._view32;
+      const __HEAP32U = () =>
+        memoryViewNeedsUpdate(cache._view32u)
+          ? (cache._view32u = new Uint32Array(cache.memory.buffer))
+          : cache._view32u;
+      __HEAP32.shift = __HEAP32U.shift = 2;
 
-      target.heap32 = () => heapWrappers().HEAP32;
+      const __HEAP64 =
+        target.bigIntEnabled && "undefined" !== typeof BigInt64Array
+          ? () =>
+              memoryViewNeedsUpdate(cache._view64)
+                ? (cache._view64 = new BigInt64Array(cache.memory.buffer))
+                : cache._view64
+          : () => toss("BigInt64Array is not available.");
+      const __HEAP64U =
+        target.bigIntEnabled && "undefined" !== typeof BigUint64Array
+          ? () =>
+              memoryViewNeedsUpdate(cache._view64u)
+                ? (cache._view64u = new BigUint64Array(cache.memory.buffer))
+                : cache._view64u
+          : () => toss("BigUint64Array is not available.");
+      __HEAP64.shift = __HEAP64U.shift = 3;
 
-      target.heap32u = () => heapWrappers().HEAP32U;
+      const __HEAP32F = () =>
+        memoryViewNeedsUpdate(cache._view32f)
+          ? (cache._view32f = new Float32Array(cache.memory.buffer))
+          : cache._view32f;
+      __HEAP32F.shift = 2;
+      const __HEAP64F =
+        "undefined" !== typeof Float64Array
+          ? () =>
+              memoryViewNeedsUpdate(cache._view64f)
+                ? (cache._view64f = new Float64Array(cache.memory.buffer))
+                : cache._view64f
+          : () => toss("Float64Array is not available.");
+      __HEAP64F.shift = 3;
+
+      const __typeToHeap = function (type) {
+        return this[type] || toss("Unknown type ID:", type);
+      }.bind(
+        Object.freeze(
+          Object.seal(
+            nu({
+              i1: __HEAP8,
+              i8: __HEAP8,
+
+              i16: __HEAP16,
+              i32: __HEAP32,
+              i64: __HEAP64,
+              f32: __HEAP32F,
+              f64: __HEAP64F,
+              double: __HEAP64F,
+            }),
+          ),
+        ),
+      );
+
+      target.heap8 = __HEAP8;
+
+      target.heap8u = __HEAP8U;
+
+      target.heap16 = __HEAP16;
+
+      target.heap16u = __HEAP16U;
+
+      target.heap32 = __HEAP32;
+
+      target.heap32u = __HEAP32U;
+
+      target.heap64 = __HEAP64;
+
+      target.heap64u = __HEAP64U;
+
+      target.heap32f = __HEAP32F;
+
+      target.heap64f = __HEAP64F;
 
       target.heapForSize = function (n, unsigned = true) {
-        let ctor;
-        const c =
-          cache.memory && cache.heapSize === cache.memory.buffer.byteLength
-            ? cache
-            : heapWrappers();
         switch (n) {
-          case Int8Array:
-            return c.HEAP8;
-          case Uint8Array:
-            return c.HEAP8U;
-          case Int16Array:
-            return c.HEAP16;
-          case Uint16Array:
-            return c.HEAP16U;
-          case Int32Array:
-            return c.HEAP32;
-          case Uint32Array:
-            return c.HEAP32U;
           case 8:
-            return unsigned ? c.HEAP8U : c.HEAP8;
+            return unsigned ? __HEAP8U() : __HEAP8();
           case 16:
-            return unsigned ? c.HEAP16U : c.HEAP16;
+            return unsigned ? __HEAP16U() : __HEAP16();
           case 32:
-            return unsigned ? c.HEAP32U : c.HEAP32;
+            return unsigned ? __HEAP32U() : __HEAP32();
           case 64:
-            if (c.HEAP64) return unsigned ? c.HEAP64U : c.HEAP64;
-            break;
+            return unsigned ? __HEAP64U() : __HEAP64();
+          case Int8Array:
+            return __HEAP8();
+          case Uint8Array:
+            return __HEAP8U();
+          case Int16Array:
+            return __HEAP16();
+          case Uint16Array:
+            return __HEAP16U();
+          case Int32Array:
+            return __HEAP32();
+          case Uint32Array:
+            return __HEAP32U();
           default:
-            if (target.bigIntEnabled) {
-              if (n === globalThis["BigUint64Array"]) return c.HEAP64U;
-              else if (n === globalThis["BigInt64Array"]) return c.HEAP64;
-              break;
-            }
+            if (n === globalThis["BigUint64Array"]) return __HEAP64U();
+            else if (n === globalThis["BigInt64Array"]) return __HEAP64();
+            else if (n === globalThis["Float32Array"]) return __HEAP32F();
+            else if (n === globalThis["Float64Array"]) return __HEAP64F();
+            toss(
+              "Invalid heapForSize() size: expecting 8, 16, 32,",
+              "or (if BigInt is enabled) 64, or a TypedArray constructor.",
+            );
         }
-        toss(
-          "Invalid heapForSize() size: expecting 8, 16, 32,",
-          "or (if BigInt is enabled) 64.",
-        );
       };
 
-      const __funcTable = target.functionTable;
-      delete target.functionTable;
-
-      target.functionTable = __funcTable
-        ? () => __funcTable
-        : () => target.exports.__indirect_function_table;
+      if (!(target.functionTable instanceof Function)) {
+        target.functionTable = target.functionTable
+          ? ((origFuncTable) => {
+              return () => origFuncTable;
+            })(target.functionTable)
+          : () => target.exports.__indirect_function_table;
+      }
 
       target.functionEntry = function (fptr) {
         const ft = target.functionTable();
@@ -6050,8 +6019,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         const ft = target.functionTable();
         const oldLen = __asPtrType(ft.length);
         let ptr;
-        while (cache.freeFuncIndexes.length) {
-          ptr = cache.freeFuncIndexes.pop();
+        while ((ptr = cache.freeFuncIndexes.pop())) {
           if (ft.get(ptr)) {
             ptr = null;
             continue;
@@ -6066,7 +6034,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         try {
           ft.set(ptr, func);
           if (scoped) {
-            cache.scopedAlloc.pushPtr(ptr);
+            cache.scopedAlloc.pushFuncPtr(ptr);
           }
           return ptr;
         } catch (e) {
@@ -6080,7 +6048,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           const fptr = target.jsFuncToWasm(func, sig);
           ft.set(ptr, fptr);
           if (scoped) {
-            cache.scopedAlloc.pushPtr(ptr);
+            cache.scopedAlloc.pushFuncPtr(ptr);
           }
         } catch (e) {
           if (ptr === oldLen) cache.freeFuncIndexes.push(oldLen);
@@ -6096,93 +6064,47 @@ async function sqlite3InitModule(moduleArg = {}) {
         __installFunction(func, sig, true);
 
       target.uninstallFunction = function (ptr) {
-        if (!ptr && 0 !== ptr) return undefined;
-        const fi = cache.freeFuncIndexes;
+        if (!ptr && __NullPtr !== ptr) return undefined;
+
         const ft = target.functionTable();
-        fi.push(ptr);
+        cache.freeFuncIndexes.push(ptr);
         const rc = ft.get(ptr);
         ft.set(ptr, null);
         return rc;
       };
 
-      target.peek = function f(ptr, type = "i8") {
+      target.peek = function (ptr, type = "i8") {
         if (type.endsWith("*")) type = __ptrIR;
-        const c =
-          cache.memory && cache.heapSize === cache.memory.buffer.byteLength
-            ? cache
-            : heapWrappers();
-        const list = Array.isArray(ptr) ? [] : undefined;
-        let rc;
-        do {
-          if (list) ptr = arguments[0].shift();
-          switch (type) {
-            case "i1":
-            case "i8":
-              rc = c.HEAP8[Number(ptr) >> 0];
-              break;
-            case "i16":
-              rc = c.HEAP16[Number(ptr) >> 1];
-              break;
-            case "i32":
-              rc = c.HEAP32[Number(ptr) >> 2];
-              break;
-            case "float":
-            case "f32":
-              rc = c.HEAP32F[Number(ptr) >> 2];
-              break;
-            case "double":
-            case "f64":
-              rc = Number(c.HEAP64F[Number(ptr) >> 3]);
-              break;
-            case "i64":
-              if (c.HEAP64) {
-                rc = __BigInt(c.HEAP64[Number(ptr) >> 3]);
-                break;
-              }
-
-            default:
-              toss("Invalid type for peek():", type);
+        const heaper = __typeToHeap(type),
+          heap = heaper();
+        if (Array.isArray(ptr)) {
+          const res = new Array(ptr.length);
+          for (let i = 0; i < ptr.length; ++i) {
+            const p = Number(ptr[i]);
+            res[i] =
+              __HEAP64 === heaper
+                ? __BigInt(heap[p >> heaper.shift])
+                : Number(heap[p >> heaper.shift]);
           }
-          if (list) list.push(rc);
-        } while (list && arguments[0].length);
-        return list || rc;
+          return res;
+        }
+        return __HEAP64 === heaper
+          ? __BigInt(heap[Number(ptr) >> heaper.shift])
+          : Number(heap[Number(ptr) >> heaper.shift]);
       };
 
       target.poke = function (ptr, value, type = "i8") {
         if (type.endsWith("*")) type = __ptrIR;
-        const c =
-          cache.memory && cache.heapSize === cache.memory.buffer.byteLength
-            ? cache
-            : heapWrappers();
-        for (const p of Array.isArray(ptr) ? ptr : [ptr]) {
-          switch (type) {
-            case "i1":
-            case "i8":
-              c.HEAP8[Number(p) >> 0] = value;
-              continue;
-            case "i16":
-              c.HEAP16[Number(p) >> 1] = value;
-              continue;
-            case "i32":
-              c.HEAP32[Number(p) >> 2] = value;
-              continue;
-            case "float":
-            case "f32":
-              c.HEAP32F[Number(p) >> 2] = value;
-              continue;
-            case "double":
-            case "f64":
-              c.HEAP64F[Number(p) >> 3] = value;
-              continue;
-            case "i64":
-              if (c.HEAP64) {
-                c.HEAP64[Number(p) >> 3] = __BigInt(value);
-                continue;
-              }
-
-            default:
-              toss("Invalid type for poke(): " + type);
+        const heaper = __typeToHeap(type),
+          heap = heaper();
+        if (__HEAP64 === heaper && "bigint" !== typeof value)
+          value = __BigInt(value);
+        if (Array.isArray(ptr)) {
+          for (const p of Array.isArray(ptr) ? ptr : [ptr]) {
+            heap[Number(ptr) >> heaper.shift] = value;
           }
+        } else {
+          heap[Number(ptr) >> heaper.shift] = value;
         }
         return this;
       };
@@ -6202,12 +6124,25 @@ async function sqlite3InitModule(moduleArg = {}) {
 
       target.poke16 = (ptr, value) => target.poke(ptr, value, "i16");
 
-      target.peek32 = (...ptr) =>
-        target.peek(1 === ptr.length ? ptr[0] : ptr, "i32");
+      target.peek32 = function (ptr) {
+        if ("number" === typeof ptr && 1 === arguments.length) {
+          return __HEAP32()[ptr >> 2];
+        }
+        return target.peek(
+          1 === arguments.length ? ptr : Array.from(arguments),
+          "i32",
+        );
+      };
 
-      target.poke32 = (ptr, value) => target.poke(ptr, value, "i32");
+      target.poke32 = (ptr, value) => {
+        if ("number" === typeof ptr) {
+          __HEAP32()[ptr >> 2] = value;
+          return target;
+        }
+        return target.poke(ptr, value, "i32");
+      };
 
-      target.peek64 = (...ptr) =>
+      target.peek64 = (ptr) =>
         target.peek(1 === ptr.length ? ptr[0] : ptr, "i64");
 
       target.poke64 = (ptr, value) => target.poke(ptr, value, "i64");
@@ -6230,8 +6165,7 @@ async function sqlite3InitModule(moduleArg = {}) {
 
       target.setPtrValue = target.pokePtr;
 
-      target.isPtr32 = (ptr) =>
-        "number" === typeof ptr && ptr >= 0 && ptr === (ptr | 0);
+      target.isPtr32 = (ptr) => "number" === typeof ptr && ptr === ptr >>> 0;
 
       target.isPtr64 = (ptr) =>
         "bigint" === typeof ptr ? ptr >= 0 : target.isPtr32(ptr);
@@ -6241,10 +6175,8 @@ async function sqlite3InitModule(moduleArg = {}) {
       target.cstrlen = function (ptr) {
         if (!ptr || !target.isPtr(ptr)) return null;
         ptr = Number(ptr);
-        const h = heapWrappers().HEAP8U;
-        let pos = ptr;
-        for (; h[pos] !== 0; ++pos) {}
-        return Number(pos - ptr);
+        const end = __HEAP8U().indexOf(0, ptr);
+        return end < 0 ? null : end - ptr;
       };
 
       const __SAB =
@@ -6277,11 +6209,7 @@ async function sqlite3InitModule(moduleArg = {}) {
       target.cstrToJs = function (ptr) {
         const n = target.cstrlen(ptr);
         return n
-          ? typedArrayToString(
-              heapWrappers().HEAP8U,
-              Number(ptr),
-              Number(ptr) + n,
-            )
+          ? typedArrayToString(__HEAP8U(), Number(ptr), Number(ptr) + n)
           : null === n
             ? n
             : "";
@@ -6360,7 +6288,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           toss("cstrncpy() does not accept NULL strings.");
         if (n < 0) n = target.cstrlen(strPtr) + 1;
         else if (!(n > 0)) return 0;
-        const heap = target.heap8u();
+        const heap = __HEAP8U();
         let i = 0,
           ch;
         const tgtNumber = Number(tgtPtr),
@@ -6401,7 +6329,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           ptr = allocator(u.length + 1);
         let toFree = ptr;
         try {
-          const heap = heapWrappers().HEAP8U;
+          const heap = __HEAP8U();
           heap.set(u, Number(ptr));
           heap[__ptrAdd(ptr, u.length)] = 0;
           toFree = __NullPtr;
@@ -6416,7 +6344,7 @@ async function sqlite3InitModule(moduleArg = {}) {
 
       target.scopedAllocPush = function () {
         __affirmAlloc(target, "scopedAllocPush");
-        const a = [];
+        const a = nu({ ptr: [], func: [] });
         cache.scopedAlloc.push(a);
         return a;
       };
@@ -6429,13 +6357,15 @@ async function sqlite3InitModule(moduleArg = {}) {
         if (n < 0) toss("Invalid state object for scopedAllocPop().");
         if (0 === arguments.length) state = cache.scopedAlloc[n];
         cache.scopedAlloc.splice(n, 1);
-        for (let p; (p = state.pop()); ) {
-          if (target.functionEntry(p)) {
-            target.uninstallFunction(p);
-          } else {
-            target.dealloc(p);
-          }
+        let li = state.func;
+        while (li.length) {
+          try {
+            target.uninstallFunction(li.pop());
+          } catch (e) {}
         }
+        li = state.ptr;
+        while (li.length) target.dealloc(li.pop());
+        state.ptr = state.func = null;
       };
 
       target.scopedAlloc = function (n) {
@@ -6629,7 +6559,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           this.name = opt.name || "unnamed adapter";
         }
 
-        convertArg(v, argv, argIndex) {
+        convertArg() {
           toss("AbstractArgAdapter must be subclassed.");
         }
       };
@@ -6638,10 +6568,10 @@ async function sqlite3InitModule(moduleArg = {}) {
         constructor(opt) {
           super(opt);
           if (xArg.FuncPtrAdapter.warnOnUse) {
-            console.warn(
+            warn(
               "xArg.FuncPtrAdapter is an internal-only API",
               "and is not intended to be invoked from",
-              "client-level code. Invoked with:",
+              "client-level code. It was invoked with:",
               opt,
             );
           }
@@ -6675,7 +6605,7 @@ async function sqlite3InitModule(moduleArg = {}) {
             opt.callProxy instanceof Function ? opt.callProxy : undefined;
         }
 
-        contextKey(argv, argIndex) {
+        contextKey() {
           return this;
         }
 
@@ -6734,7 +6664,7 @@ async function sqlite3InitModule(moduleArg = {}) {
                   );
                 }
                 try {
-                  cache.scopedAlloc.pushPtr(pair[1]);
+                  cache.scopedAlloc.pushFuncPtr(pair[1]);
                 } catch (e) {}
               }
               pair[0] = arguments[0] || __NullPtr;
@@ -6753,7 +6683,7 @@ async function sqlite3InitModule(moduleArg = {}) {
                 );
               }
               try {
-                cache.scopedAlloc.pushPtr(pair[1]);
+                cache.scopedAlloc.pushFuncPtr(pair[1]);
               } catch (e) {}
               pair[0] = pair[1] = v || __NullPtr;
             }
@@ -6775,7 +6705,7 @@ async function sqlite3InitModule(moduleArg = {}) {
 
       xArg.FuncPtrAdapter.debugFuncInstall = false;
 
-      xArg.FuncPtrAdapter.debugOut = console.debug.bind(console);
+      xArg.FuncPtrAdapter.debugOut = debug;
 
       xArg.FuncPtrAdapter.bindScopes = [
         "transient",
@@ -6790,15 +6720,19 @@ async function sqlite3InitModule(moduleArg = {}) {
       const __xResultAdapterCheck = (t) =>
         xResult.get(t) || toss("Result adapter not found:", t);
 
-      cache.xWrap.convertArg = (t, ...args) => __xArgAdapterCheck(t)(...args);
+      cache.xWrap.convertArg = (t, v, argv, argIndex) =>
+        __xArgAdapterCheck(t)(v, argv, argIndex);
 
-      cache.xWrap.convertArgNoCheck = (t, ...args) => xArg.get(t)(...args);
+      cache.xWrap.convertArgNoCheck = (t, v, argv, argIndex) =>
+        xArg.get(t)(v, argv, argIndex);
+
+      const __typeIsNull = (t) => null === t || "null" === t;
 
       cache.xWrap.convertResult = (t, v) =>
-        null === t ? v : t ? __xResultAdapterCheck(t)(v) : undefined;
+        __typeIsNull(t) ? v : t ? __xResultAdapterCheck(t)(v) : undefined;
 
       cache.xWrap.convertResultNoCheck = (t, v) =>
-        null === t ? v : t ? xResult.get(t)(v) : undefined;
+        __typeIsNull(t) ? v : t ? xResult.get(t)(v) : undefined;
 
       target.xWrap = function callee(fArg, resultType, ...argTypes) {
         if (3 === arguments.length && Array.isArray(arguments[2])) {
@@ -6812,15 +6746,17 @@ async function sqlite3InitModule(moduleArg = {}) {
         const fIsFunc = fArg instanceof Function;
         const xf = fIsFunc ? fArg : target.xGet(fArg);
         if (fIsFunc) fArg = xf.name || "unnamed function";
-        if (argTypes.length !== xf.length) __argcMismatch(fArg, xf.length);
-        if (0 === xf.length && (null === resultType || "null" === resultType)) {
+        if (argTypes.length !== xf.length) {
+          __argcMismatch(fArg, xf.length);
+        }
+        if (0 === xf.length && __typeIsNull(resultType)) {
           return xf;
         }
         __xResultAdapterCheck(resultType);
         for (const t of argTypes) {
-          if (t instanceof AbstractArgAdapter)
-            xArg.set(t, (...args) => t.convertArg(...args));
-          else __xArgAdapterCheck(t);
+          if (t instanceof AbstractArgAdapter) {
+            xArg.set(t, (v, argv, argIndex) => t.convertArg(v, argv, argIndex));
+          } else __xArgAdapterCheck(t);
         }
         const cxw = cache.xWrap;
         if (0 === xf.length) {
@@ -6829,13 +6765,19 @@ async function sqlite3InitModule(moduleArg = {}) {
               ? __argcMismatch(fArg, xf.length)
               : cxw.convertResult(resultType, xf.call(null));
         }
+        const resConverter = __typeIsNull(resultType)
+          ? null
+          : resultType
+            ? __xResultAdapterCheck(resultType)
+            : undefined;
+
         return function (...args) {
           if (args.length !== xf.length) __argcMismatch(fArg, xf.length);
           const scope = target.scopedAllocPush();
           try {
             let i = 0;
             if (callee.debug) {
-              console.debug(
+              debug(
                 "xWrap() preparing: resultType ",
                 resultType,
                 "xf",
@@ -6846,10 +6788,11 @@ async function sqlite3InitModule(moduleArg = {}) {
                 args,
               );
             }
-            for (; i < args.length; ++i)
+            for (; i < args.length; ++i) {
               args[i] = cxw.convertArgNoCheck(argTypes[i], args[i], args, i);
+            }
             if (callee.debug) {
-              console.debug(
+              debug(
                 "xWrap() calling: resultType ",
                 resultType,
                 "xf",
@@ -6860,7 +6803,8 @@ async function sqlite3InitModule(moduleArg = {}) {
                 args,
               );
             }
-            return cxw.convertResultNoCheck(resultType, xf.apply(null, args));
+            const rawRes = xf.apply(null, args);
+            return resConverter ? resConverter(rawRes) : rawRes;
           } finally {
             target.scopedAllocPop(scope);
           }
@@ -6929,88 +6873,76 @@ async function sqlite3InitModule(moduleArg = {}) {
       return target;
     };
 
-    globalThis.WhWasmUtilInstaller.yawl = function (config) {
-      const wfetch = () => fetch(config.uri, { credentials: "same-origin" });
-      const wui = this;
-      const finalThen = function (arg) {
-        if (config.wasmUtilTarget) {
-          const toss = (...args) => {
-            throw new Error(args.join(" "));
-          };
-          const tgt = config.wasmUtilTarget;
-          tgt.module = arg.module;
-          tgt.instance = arg.instance;
+    const Jaccwabyt = function StructBinderFactory(config) {
+      const LOGPREFIX = "jaccwabyt/jaccwabyt.c-pp.js:";
 
-          if (!tgt.instance.exports.memory) {
-            tgt.memory =
-              config?.imports?.env?.memory || toss("Missing 'memory' object!");
-          }
-          if (!tgt.alloc && arg.instance.exports.malloc) {
-            const exports = arg.instance.exports;
-            tgt.alloc = function (n) {
-              return (
-                exports.malloc(n) || toss("Allocation of", n, "bytes failed.")
-              );
-            };
-            tgt.dealloc = function (m) {
-              exports.free(m);
-            };
-          }
-          wui(tgt);
-        }
-        arg.config = config;
-        if (config.onload) config.onload(arg);
-        return arg;
-      };
-      const loadWasm = WebAssembly.instantiateStreaming
-        ? () =>
-            WebAssembly.instantiateStreaming(
-              wfetch(),
-              config.imports || {},
-            ).then(finalThen)
-        : () =>
-            wfetch()
-              .then((response) => response.arrayBuffer())
-              .then((bytes) =>
-                WebAssembly.instantiate(bytes, config.imports || {}),
-              )
-              .then(finalThen);
-      return loadWasm;
-    }.bind(globalThis.WhWasmUtilInstaller);
-
-    ("use strict");
-    globalThis.Jaccwabyt = function StructBinderFactory(config) {
       const toss = (...args) => {
-        throw new Error(args.join(" "));
+        throw new Error(LOGPREFIX + " " + args.join(" "));
       };
-
-      if (
-        !(config.heap instanceof WebAssembly.Memory) &&
-        !(config.heap instanceof Function)
-      ) {
-        toss("config.heap must be WebAssembly.Memory instance or a function.");
-      }
-      ["alloc", "dealloc"].forEach(function (k) {
-        config[k] instanceof Function ||
+      const nu = (...args) => Object.assign(Object.create(null), ...args);
+      config = nu(config);
+      for (const k of ["alloc", "dealloc"]) {
+        if (!(config[k] instanceof Function)) {
           toss("Config option '" + k + "' must be a function.");
-      });
-      const __heap = config.heap;
+        }
+      }
+      const error =
+        config.logger?.error ||
+        ((...args) => console.error(LOGPREFIX, ...args));
+      {
+        let h = config.heap;
+        if (h instanceof WebAssembly.Memory) {
+          let u;
+          config.heap = function () {
+            if (u?.length === this.byteLength) return u;
+            return (u = new Uint8Array(this.buffer));
+          }.bind(config.heap);
+        } else if (1 !== h?.()?.BYTES_PER_ELEMENT) {
+          error(
+            "The bothersome StructBinderFactory config:",
+            config,
+            "heap =",
+            h?.(),
+          );
+          toss(
+            "config.heap must be WebAssembly.Memory instance or",
+            "a function which returns a Uint8Array/Int8Array view of one.",
+          );
+        }
+      }
       const SBF = StructBinderFactory;
-      const heap = __heap ? __heap : () => new Uint8Array(__heap.buffer),
+      const heap = config.heap,
         alloc = config.alloc,
         dealloc = config.dealloc,
-        log = config.log || console.debug.bind(console),
+        log =
+          config.log ||
+          config.logger?.debug ||
+          ((...args) => console.debug(LOGPREFIX, ...args)),
+        warn =
+          config.logger?.warn ||
+          ((...args) => console.warn(LOGPREFIX, ...args)),
         memberPrefix = config.memberPrefix || "",
         memberSuffix = config.memberSuffix || "",
         BigInt = globalThis["BigInt"],
         BigInt64Array = globalThis["BigInt64Array"],
-        bigIntEnabled = config.bigIntEnabled ?? !!BigInt64Array,
-        ptrIR = config.pointerIR || config.ptrIR || "i32",
-        ptrSize = config.ptrSize || ("i32" === ptrIR ? 4 : 8);
-      if (ptrIR !== "i32" && ptrIR !== "i64")
-        toss("Invalid pointer representation:", ptrIR);
+        bigIntEnabled = config.bigIntEnabled ?? !!BigInt64Array;
+
+      let ptr;
+      const ptrSize =
+        config.pointerSize ||
+        config.ptrSize ||
+        ("bigint" === typeof (ptr = alloc(1)) ? 8 : 4);
+      const ptrIR =
+        config.pointerIR || config.ptrIR || (4 === ptrSize ? "i32" : "i64");
+      if (ptr) {
+        dealloc(ptr);
+        ptr = undefined;
+      }
+
       if (ptrSize !== 4 && ptrSize !== 8)
         toss("Invalid pointer size:", ptrSize);
+      if (ptrIR !== "i32" && ptrIR !== "i64")
+        toss("Invalid pointer representation:", ptrIR);
 
       const __BigInt =
         bigIntEnabled && BigInt
@@ -7018,13 +6950,26 @@ async function sqlite3InitModule(moduleArg = {}) {
           : (v) => toss("BigInt support is disabled in this build.");
       const __asPtrType = "i32" == ptrIR ? Number : __BigInt;
       const __NullPtr = __asPtrType(0);
-
-      const __ptrAdd = function (...args) {
-        let rc = __NullPtr;
-        for (let i = 0; i < args.length; ++i) {
-          rc += __asPtrType(args[i]);
-        }
-        return rc;
+      const __ptrAdd =
+        4 === ptrSize
+          ? function (a, b) {
+              if (2 === arguments.length)
+                return (Number(a || 0) + Number(b || 0)) | 0;
+              let rc = 0;
+              for (let i = 0; i < arguments.length; ++i)
+                rc += Number(arguments[i] || 0);
+              return rc | 0;
+            }
+          : function (a, b) {
+              if (2 === arguments.length)
+                return BigInt(a || 0) + BigInt(b || 0);
+              let rc = 0n;
+              for (let i = 0; i < arguments.length; ++i)
+                rc += BigInt(arguments[i] || 0);
+              return rc;
+            };
+      const __ptrAddSelf = function () {
+        return __ptrAdd(this.pointer, ...arguments);
       };
 
       if (!SBF.debugFlags) {
@@ -7058,19 +7003,21 @@ async function sqlite3InitModule(moduleArg = {}) {
         SBF.debugFlags = SBF.__makeDebugFlags();
       }
 
-      const isLittleEndian = (function () {
-        const buffer = new ArrayBuffer(2);
-        new DataView(buffer).setInt16(0, 256, true);
+      const isLittleEndian =
+        true ||
+        (function () {
+          const buffer = new ArrayBuffer(2);
+          new DataView(buffer).setInt16(0, 256, true);
 
-        return new Int16Array(buffer)[0] === 256;
-      })();
+          return new Int16Array(buffer)[0] === 256;
+        })();
 
       const isFuncSig = (s) => "(" === s[1];
 
-      const isPtrSig = (s) => "p" === s || "P" === s;
+      const isPtrSig = (s) => "p" === s || "P" === s || "s" === s;
       const isAutoPtrSig = (s) => "P" === s;
 
-      const sigLetter = (s) => (isFuncSig(s) ? "p" : s[0]);
+      const sigLetter = (s) => (s ? (isFuncSig(s) ? "p" : s[0]) : undefined);
 
       const sigIR = function (s) {
         switch (sigLetter(s)) {
@@ -7093,6 +7040,27 @@ async function sqlite3InitModule(moduleArg = {}) {
         toss("Unhandled signature IR:", s);
       };
 
+      const sigSize = function (s) {
+        switch (sigLetter(s)) {
+          case "c":
+          case "C":
+            return 1;
+          case "i":
+            return 4;
+          case "p":
+          case "P":
+          case "s":
+            return ptrSize;
+          case "j":
+            return 8;
+          case "f":
+            return 4;
+          case "d":
+            return 8;
+        }
+        toss("Unhandled signature sizeof:", s);
+      };
+
       const affirmBigIntArray = BigInt64Array
         ? () => true
         : () => toss("BigInt64Array is not available.");
@@ -7101,15 +7069,10 @@ async function sqlite3InitModule(moduleArg = {}) {
         switch (sigLetter(s)) {
           case "p":
           case "P":
-          case "s": {
-            switch (ptrSize) {
-              case 4:
-                return "getInt32";
-              case 8:
-                return affirmBigIntArray() && "getBigInt64";
-            }
-            break;
-          }
+          case "s":
+            return 4 === ptrSize
+              ? "getInt32"
+              : affirmBigIntArray() && "getBigInt64";
           case "i":
             return "getInt32";
           case "c":
@@ -7130,15 +7093,10 @@ async function sqlite3InitModule(moduleArg = {}) {
         switch (sigLetter(s)) {
           case "p":
           case "P":
-          case "s": {
-            switch (ptrSize) {
-              case 4:
-                return "setInt32";
-              case 8:
-                return affirmBigIntArray() && "setBigInt64";
-            }
-            break;
-          }
+          case "s":
+            return 4 === ptrSize
+              ? "setInt32"
+              : affirmBigIntArray() && "setBigInt64";
           case "i":
             return "setInt32";
           case "c":
@@ -7185,10 +7143,30 @@ async function sqlite3InitModule(moduleArg = {}) {
         return () => toss(sPropName(structName, propName), "is read-only.");
       };
 
-      const __instancePointerMap = new WeakMap();
+      const getInstanceHandle = function f(obj, create = true) {
+        let ii = f.map.get(obj);
+        if (!ii && create) {
+          f.map.set(obj, (ii = f.create(obj)));
+        }
+        return ii;
+      };
+      getInstanceHandle.map = new WeakMap();
+      getInstanceHandle.create = (forObj) => {
+        return nu({
+          o: forObj,
+          p: undefined,
+          ownsPointer: false,
+          zod: false,
+          xb: 0,
+        });
+      };
 
-      const xPtrPropName = "(pointer-is-external)";
+      const __objOwnsOwnMemory = (v) => {
+        const ii = getInstanceHandle(v, false);
+        return !!(ii?.p && ii?.ownsPointer);
+      };
 
+      const rmInstanceHandle = (obj) => getInstanceHandle.map.delete(obj);
       const __isPtr32 = (ptr) =>
         "number" === typeof ptr && ptr === (ptr | 0) && ptr >= 0;
       const __isPtr64 = (ptr) =>
@@ -7196,33 +7174,25 @@ async function sqlite3InitModule(moduleArg = {}) {
 
       const __isPtr = 4 === ptrSize ? __isPtr32 : __isPtr64;
 
+      const __isNonNullPtr = (v) => __isPtr(v) && v > 0;
+
       const __freeStruct = function (ctor, obj, m) {
-        if (!m) m = __instancePointerMap.get(obj);
-        if (m) {
-          __instancePointerMap.delete(obj);
-          if (Array.isArray(obj.ondispose)) {
-            let x;
-            while ((x = obj.ondispose.shift())) {
-              try {
-                if (x instanceof Function) x.call(obj);
-                else if (x instanceof StructType) x.dispose();
-                else if (__isPtr(x)) dealloc(x);
-              } catch (e) {
-                console.warn(
-                  "ondispose() for",
-                  ctor.structName,
-                  "@",
-                  m,
-                  "threw. NOT propagating it.",
-                  e,
-                );
-              }
-            }
-          } else if (obj.ondispose instanceof Function) {
+        const ii = getInstanceHandle(obj, false);
+        if (!ii || ii.isDisposing) return;
+        ii.isDisposing = true;
+        if (!m && !(m = ii.p)) {
+          error("Cannot(?) happen: __freeStruct() found no instanceInfo");
+          return;
+        }
+        if (Array.isArray(obj.ondispose)) {
+          let x;
+          while ((x = obj.ondispose.pop())) {
             try {
-              obj.ondispose();
+              if (x instanceof Function) x.call(obj);
+              else if (x instanceof StructType) x.dispose();
+              else if (__isPtr(x)) dealloc(x);
             } catch (e) {
-              console.warn(
+              warn(
                 "ondispose() for",
                 ctor.structName,
                 "@",
@@ -7232,38 +7202,96 @@ async function sqlite3InitModule(moduleArg = {}) {
               );
             }
           }
-          delete obj.ondispose;
-          if (ctor.debugFlags.__flags.dealloc) {
-            log(
-              "debug.dealloc:",
-              obj[xPtrPropName] ? "EXTERNAL" : "",
+        } else if (obj.ondispose instanceof Function) {
+          try {
+            obj.ondispose();
+          } catch (e) {
+            warn(
+              "ondispose() for",
               ctor.structName,
-              "instance:",
-              ctor.structInfo.sizeof,
-              "bytes @" + m,
+              "@",
+              m,
+              "threw. NOT propagating it.",
+              e,
             );
           }
-          if (!obj[xPtrPropName]) dealloc(m);
         }
+        rmInstanceHandle(obj);
+        delete obj.ondispose;
+        if (ctor.debugFlags.__flags.dealloc) {
+          log(
+            "debug.dealloc:" + (ii.ownsPointer ? "" : " EXTERNAL"),
+            ctor.structName,
+            "instance:",
+            ctor.structInfo.sizeof,
+            "bytes @" + m,
+          );
+        }
+        if (ii.ownsPointer) {
+          if (ii.zod || ctor.structInfo.zeroOnDispose) {
+            heap().fill(
+              0,
+              Number(m),
+              Number(m) + ctor.structInfo.sizeof + ii.xb,
+            );
+          }
+          dealloc(m);
+        }
+      };
+
+      const rop0 = () => {
+        return { configurable: false, writable: false, iterable: true };
       };
 
       const rop = (v) => {
-        return {
-          configurable: false,
-          writable: false,
-          iterable: false,
-          value: v,
-        };
+        return { ...rop0(), value: v };
       };
 
-      const __allocStruct = function (ctor, obj, m) {
-        let fill = !m;
-        if (m) Object.defineProperty(obj, xPtrPropName, rop(m));
-        else {
-          m = alloc(ctor.structInfo.sizeof);
-          if (!m) toss("Allocation of", ctor.structName, "structure failed.");
+      const __allocStruct = function f(ctor, obj, xm) {
+        let opt;
+        const checkPtr = (ptr) => {
+          __isNonNullPtr(ptr) ||
+            toss(
+              "Invalid pointer value",
+              arguments[0],
+              "for",
+              ctor.structName,
+              "constructor.",
+            );
+        };
+        if (arguments.length >= 3) {
+          if (xm && "object" === typeof xm) {
+            opt = xm;
+            xm = opt?.wrap;
+          } else {
+            checkPtr(xm);
+            opt = nu({ wrap: xm });
+          }
+        } else {
+          opt = Object.create(null);
+        }
+
+        const fill = !xm;
+        let nAlloc = 0;
+        let ownsPointer = false;
+        if (xm) {
+          checkPtr(xm);
+          ownsPointer = !!opt?.takeOwnership;
+        } else {
+          const nX = opt?.extraBytes ?? 0;
+          if (nX < 0 || nX !== (nX | 0)) {
+            toss("Invalid extraBytes value:", opt?.extraBytes);
+          }
+          nAlloc = ctor.structInfo.sizeof + nX;
+          xm =
+            alloc(nAlloc) ||
+            toss("Allocation of", ctor.structName, "structure failed.");
+          ownsPointer = true;
         }
         try {
+          if (opt?.debugFlags) {
+            obj.debugFlags(opt.debugFlags);
+          }
           if (ctor.debugFlags.__flags.alloc) {
             log(
               "debug.alloc:",
@@ -7271,26 +7299,76 @@ async function sqlite3InitModule(moduleArg = {}) {
               ctor.structName,
               "instance:",
               ctor.structInfo.sizeof,
-              "bytes @" + m,
+              "bytes @" + xm,
             );
           }
           if (fill) {
-            heap().fill(0, Number(m), Number(m) + ctor.structInfo.sizeof);
+            heap().fill(0, Number(xm), Number(xm) + nAlloc);
           }
-          __instancePointerMap.set(obj, m);
+          const ii = getInstanceHandle(obj);
+          ii.p = xm;
+          ii.ownsPointer = ownsPointer;
+          ii.xb = nAlloc ? nAlloc - ctor.structInfo.sizeof : 0;
+          ii.zod = !!opt?.zeroOnDispose;
+          if (opt?.ondispose && opt.ondispose !== xm) {
+            obj.addOnDispose(opt.ondispose);
+          }
         } catch (e) {
-          __freeStruct(ctor, obj, m);
+          __freeStruct(ctor, obj, xm);
           throw e;
         }
       };
 
-      const __memoryDump = function () {
-        const p = this.pointer;
-        return p
-          ? new Uint8Array(
-              heap().slice(Number(p), Number(p) + this.structInfo.sizeof),
-            )
-          : null;
+      const looksLikeASig = function f(sig) {
+        f.rxSig1 ??= /^[ipPsjfdcC]$/;
+        f.rxSig2 ??= /^[vipPsjfdcC]\([ipPsjfdcC]*\)$/;
+        return f.rxSig1.test(sig) || f.rxSig2.test(sig);
+      };
+
+      const __adaptorsFor = function (who, createIfNeeded = true) {
+        let x = this.get(who);
+        if (!x && createIfNeeded) {
+          x = [Object.create(null), Object.create(null), Object.create(null)];
+          this.set(who, x);
+        }
+        return x;
+      }.bind(new WeakMap());
+
+      const __adaptor = function (who, which, key, proxy) {
+        const a = __adaptorsFor(who)[which];
+        if (3 === arguments.length) return a[key];
+        if (proxy) return (a[key] = proxy);
+        return delete a[key];
+      };
+
+      const noopAdapter = (x) => x;
+
+      const __adaptGetter = function (key, ...args) {
+        return __adaptor(this, 0, key, ...args);
+      };
+
+      const __affirmNotASig = function (ctx, key) {
+        looksLikeASig(key) &&
+          toss(ctx, "(", key, ") collides with a data type signature.");
+      };
+
+      const __adaptSetter = function (key, ...args) {
+        __affirmNotASig("Setter adaptor", key);
+        return __adaptor(this, 1, key, ...args);
+      };
+
+      const __adaptStruct = function (key, ...args) {
+        __affirmNotASig("Struct adaptor", key);
+        return __adaptor(this, 2, key, ...args);
+      };
+
+      const __adaptStruct2 = function (who, key) {
+        const si = "string" === typeof key ? __adaptor(who, 2, key) : key;
+        if ("object" !== typeof si) {
+          warn("adaptStruct2(", who, key, ")", si);
+          toss("Invalid struct mapping object. Arg =", key, JSON.stringify(si));
+        }
+        return si;
       };
 
       const __memberKey = (k) => memberPrefix + k + memberSuffix;
@@ -7311,7 +7389,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           }
           if (!m && tossIfNotFound) {
             toss(
-              sPropName(structInfo.name, memberName),
+              sPropName(structInfo.name || structInfo.structName, memberName),
               "is not a mapped struct member.",
             );
           }
@@ -7319,25 +7397,9 @@ async function sqlite3InitModule(moduleArg = {}) {
         return m;
       };
 
-      const __memberSignature = function f(
-        obj,
-        memberName,
-        emscriptenFormat = false,
-      ) {
-        if (!f._)
-          f._ = (x) => x.replace(/[^vipPsjrdcC]/g, "").replace(/[pPscC]/g, "i");
-        const m = __lookupMember(obj.structInfo, memberName, true);
-        return emscriptenFormat ? f._(m.signature) : m.signature;
-      };
-
-      const __ptrPropDescriptor = {
-        configurable: false,
-        enumerable: false,
-        get: function () {
-          return __instancePointerMap.get(this);
-        },
-        set: () => toss("Cannot assign the 'pointer' property of a struct."),
-      };
+      const __memberSignature = (obj, memberName, tossIfNotFNotFound = true) =>
+        __lookupMember(obj.structInfo, memberName, tossIfNotFNotFound)
+          ?.signature;
 
       const __structMemberKeys = rop(function () {
         const a = [];
@@ -7347,24 +7409,24 @@ async function sqlite3InitModule(moduleArg = {}) {
         return a;
       });
 
-      const __utf8Decoder = new TextDecoder("utf-8");
+      const __utf8Decoder = new TextDecoder();
       const __utf8Encoder = new TextEncoder();
 
       const __SAB =
         "undefined" === typeof SharedArrayBuffer
           ? function () {}
           : SharedArrayBuffer;
-      const __utf8Decode = function (arrayBuffer, begin, end) {
+      const __maybeSlice = (typedArray, begin, end) => {
         if (8 === ptrSize) {
           begin = Number(begin);
           end = Number(end);
         }
-        return __utf8Decoder.decode(
-          arrayBuffer.buffer instanceof __SAB
-            ? arrayBuffer.slice(begin, end)
-            : arrayBuffer.subarray(begin, end),
-        );
+        return typedArray.buffer instanceof __SAB
+          ? typedArray.slice(begin, end)
+          : typedArray.subarray(begin, end);
       };
+      const __utf8Decode = (typedArray, begin, end) =>
+        __utf8Decoder.decode(__maybeSlice(typedArray, begin, end));
 
       const __memberIsString = function (
         obj,
@@ -7431,7 +7493,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         return obj;
       };
 
-      const StructType = function ctor(structName, structInfo) {
+      const StructType = function StructType(structName, structInfo) {
         if (arguments[2] !== rop) {
           toss(
             "Do not call the StructType constructor",
@@ -7459,11 +7521,47 @@ async function sqlite3InitModule(moduleArg = {}) {
         }),
         memberKey: __memberKeyProp,
         memberKeys: __structMemberKeys,
-        memberSignature: rop(function (memberName, emscriptenFormat = false) {
-          return __memberSignature(this, memberName, emscriptenFormat);
+        memberSignature: rop(function (memberName, tossIfNotFNotFound = true) {
+          return __memberSignature(this, memberName, tossIfNotFNotFound);
         }),
-        memoryDump: rop(__memoryDump),
-        pointer: __ptrPropDescriptor,
+        memoryDump: rop(function () {
+          const ih = getInstanceHandle(this, false);
+          const p = this.pointer;
+          return p
+            ? new Uint8Array(
+                __maybeSlice(
+                  heap(),
+                  p,
+                  Number(p) + this.structInfo.sizeof + ih.xb,
+                ),
+              )
+            : null;
+        }),
+        extraBytes: {
+          configurable: false,
+          enumerable: false,
+          get: function () {
+            return getInstanceHandle(this, false)?.xb ?? 0;
+          },
+        },
+        zeroOnDispose: {
+          configurable: false,
+          enumerable: false,
+          get: function () {
+            return (
+              getInstanceHandle(this, false)?.zod ??
+              !!this.structInfo.zeroOnDispose
+            );
+          },
+        },
+        pointer: {
+          configurable: false,
+          enumerable: false,
+          get: function () {
+            return getInstanceHandle(this, false)?.p;
+          },
+          set: () => toss("Cannot assign the 'pointer' property of a struct."),
+        },
         setMemberCString: rop(function (memberName, str) {
           return __setMemberCString(this, memberName, str);
         }),
@@ -7474,35 +7572,105 @@ async function sqlite3InitModule(moduleArg = {}) {
           __addOnDispose(this, ...v);
           return this;
         },
+        ownsOwnMemory: function () {
+          return __objOwnsOwnMemory(this);
+        },
       });
 
       Object.defineProperties(StructType, {
         allocCString: rop(__allocCString),
         isA: rop((v) => v instanceof StructType),
-        hasExternalPointer: rop(
-          (v) => v instanceof StructType && !!v[xPtrPropName],
-        ),
         memberKey: __memberKeyProp,
       });
 
-      const makeMemberWrapper = function f(ctor, name, descr) {
-        if (!f._) {
-          f._ = { getters: {}, setters: {}, sw: {} };
-          const a = ["i", "c", "C", "p", "P", "s", "f", "d", "v()"];
+      const memberGetterProxy = function (si) {
+        const g = si.getter;
+        return g
+          ? g instanceof Function
+            ? g
+            : StructBinder.adaptGetter(g)
+          : undefined;
+      };
+
+      const memberSetterProxy = function (si) {
+        const s = si.setter;
+        return s
+          ? s instanceof Function
+            ? s
+            : StructBinder.adaptSetter(s)
+          : undefined;
+      };
+
+      const makeMemberStructWrapper = function callee(ctor, name, si) {
+        const __innerStructs = (callee.innerStructs ??= new Map());
+        const key = ctor.memberKey(name);
+        if (undefined !== si.signature) {
+          toss(
+            "'signature' cannot be used on an embedded struct (",
+            ctor.structName,
+            ".",
+            key,
+            ").",
+          );
+        }
+        if (memberSetterProxy(si)) {
+          toss(
+            "'set' and 'adaptSetter' are not permitted for nested struct members.",
+          );
+        }
+
+        si.structName ??= ctor.structName + "::" + name;
+        si.key = key;
+        si.name = name;
+        si.constructor = this.call(this, si.structName, si);
+
+        const getterProxy = memberGetterProxy(si);
+        const prop = nu({
+          configurable: false,
+          enumerable: false,
+          set: __propThrowOnSet(ctor.structName, key),
+          get: function () {
+            const dbg = this.debugFlags.__flags;
+            const p = this.pointer;
+            const k = p + "." + key;
+            let s = __innerStructs.get(k);
+            if (dbg.getter) {
+              log("debug.getter: k =", k);
+            }
+            if (!s) {
+              s = new si.constructor(__ptrAdd(p, si.offset));
+              __innerStructs.set(k, s);
+              this.addOnDispose(() => s.dispose());
+              s.addOnDispose(() => __innerStructs.delete(k));
+            }
+            if (getterProxy) s = getterProxy.call(this, name, s);
+            if (dbg.getter) log("debug.getter: result =", s);
+            return s;
+          },
+        });
+        Object.defineProperty(ctor.prototype, key, prop);
+      };
+
+      const makeMemberWrapper = function f(ctor, name, si) {
+        si = __adaptStruct2(this, si);
+        if (si.members) {
+          return makeMemberStructWrapper.call(this, ctor, name, si);
+        }
+
+        if (!f.cache) {
+          f.cache = nu({ getters: nu(), setters: nu(), sw: nu() });
+          const a = ["i", "c", "C", "p", "P", "s", "f", "d"];
           if (bigIntEnabled) a.push("j");
-          a.forEach(function (v) {
-            f._.getters[v] = sigDVGetter(v);
-            f._.setters[v] = sigDVSetter(v);
-            f._.sw[v] = sigDVSetWrapper(v);
-          });
-          const rxSig1 = /^[ipPsjfdcC]$/,
-            rxSig2 = /^[vipPsjfdcC]\([ipPsjfdcC]*\)$/;
-          f.sigCheck = function (obj, name, key, sig) {
+          for (const v of a) {
+            f.cache.getters[v] = sigDVGetter(v);
+            f.cache.setters[v] = sigDVSetter(v);
+            f.cache.sw[v] = sigDVSetWrapper(v);
+          }
+          f.sigCheck = (obj, name, key, sig) => {
             if (Object.prototype.hasOwnProperty.call(obj, key)) {
               toss(obj.structName, "already has a property named", key + ".");
             }
-            rxSig1.test(sig) ||
-              rxSig2.test(sig) ||
+            looksLikeASig(sig) ||
               toss(
                 "Malformed signature for",
                 sPropName(obj.structName, name) + ":",
@@ -7511,13 +7679,14 @@ async function sqlite3InitModule(moduleArg = {}) {
           };
         }
         const key = ctor.memberKey(name);
-        f.sigCheck(ctor.prototype, name, key, descr.signature);
-        descr.key = key;
-        descr.name = name;
-        const sigGlyph = sigLetter(descr.signature);
-        const xPropName = sPropName(ctor.prototype.structName, key);
-        const dbg = ctor.prototype.debugFlags.__flags;
+        f.sigCheck(ctor.prototype, name, key, si.signature);
+        si.key = key;
+        si.name = name;
+        const sigGlyph = sigLetter(si.signature);
+        const xPropName = sPropName(ctor.structName, key);
+        const dbg = ctor.debugFlags.__flags;
 
+        const getterProxy = memberGetterProxy(si);
         const prop = Object.create(null);
         prop.configurable = false;
         prop.enumerable = false;
@@ -7525,188 +7694,263 @@ async function sqlite3InitModule(moduleArg = {}) {
           if (dbg.getter) {
             log(
               "debug.getter:",
-              f._.getters[sigGlyph],
+              f.cache.getters[sigGlyph],
               "for",
               sigIR(sigGlyph),
               xPropName,
               "@",
               this.pointer,
               "+",
-              descr.offset,
+              si.offset,
               "sz",
-              descr.sizeof,
+              si.sizeof,
             );
           }
           let rc = new DataView(
             heap().buffer,
-            Number(this.pointer) + descr.offset,
-            descr.sizeof,
-          )[f._.getters[sigGlyph]](0, isLittleEndian);
+            Number(this.pointer) + si.offset,
+            si.sizeof,
+          )[f.cache.getters[sigGlyph]](0, isLittleEndian);
+
+          if (getterProxy) {
+            rc = getterProxy.call(this, name, rc);
+          }
           if (dbg.getter) log("debug.getter:", xPropName, "result =", rc);
           return rc;
         };
-        if (descr.readOnly) {
+        if (si.readOnly) {
           prop.set = __propThrowOnSet(ctor.prototype.structName, key);
         } else {
+          const setterProxy = memberSetterProxy(si);
           prop.set = function (v) {
             if (dbg.setter) {
               log(
                 "debug.setter:",
-                f._.setters[sigGlyph],
+                f.cache.setters[sigGlyph],
                 "for",
                 sigIR(sigGlyph),
                 xPropName,
                 "@",
                 this.pointer,
                 "+",
-                descr.offset,
+                si.offset,
                 "sz",
-                descr.sizeof,
+                si.sizeof,
                 v,
               );
             }
             if (!this.pointer) {
-              toss("Cannot set struct property on disposed instance.");
+              toss(
+                "Cannot set native property on a disposed",
+                this.structName,
+                "instance.",
+              );
             }
-            if (null === v) v = __NullPtr;
-            else
-              while (!__isPtr(v)) {
-                if (isAutoPtrSig(descr.signature) && v instanceof StructType) {
-                  v = v.pointer || __NullPtr;
-                  if (dbg.setter)
-                    log("debug.setter:", xPropName, "resolved to", v);
-                  break;
-                }
+            if (setterProxy) v = setterProxy.call(this, name, v);
+            if (null === v || undefined === v) v = __NullPtr;
+            else if (isPtrSig(si.signature) && !__isPtr(v)) {
+              if (isAutoPtrSig(si.signature) && v instanceof StructType) {
+                v = v.pointer || __NullPtr;
+                if (dbg.setter)
+                  log("debug.setter:", xPropName, "resolved to", v);
+              } else {
                 toss("Invalid value for pointer-type", xPropName + ".");
               }
+            }
             new DataView(
               heap().buffer,
-              Number(this.pointer) + descr.offset,
-              descr.sizeof,
-            )[f._.setters[sigGlyph]](0, f._.sw[sigGlyph](v), isLittleEndian);
+              Number(this.pointer) + si.offset,
+              si.sizeof,
+            )[f.cache.setters[sigGlyph]](
+              0,
+              f.cache.sw[sigGlyph](v),
+              isLittleEndian,
+            );
           };
         }
         Object.defineProperty(ctor.prototype, key, prop);
       };
 
-      const StructBinder = function StructBinder(structName, structInfo) {
-        if (1 === arguments.length) {
-          structInfo = structName;
-          structName = structInfo.name;
-        } else if (!structInfo.name) {
-          structInfo.name = structName;
-        }
-        if (!structName) toss("Struct name is required.");
-        let lastMember = false;
-        Object.keys(structInfo.members).forEach((k) => {
-          const m = structInfo.members[k];
-          if (!m.sizeof) toss(structName, "member", k, "is missing sizeof.");
-          else if (m.sizeof === 1) {
-            m.signature === "c" ||
-              m.signature === "C" ||
-              toss(
-                "Unexpected sizeof==1 member",
-                sPropName(structInfo.name, k),
-                "with signature",
-                m.signature,
-              );
-          } else {
-            if (0 !== m.sizeof % 4) {
-              console.warn(
-                "Invalid struct member description =",
-                m,
-                "from",
-                structInfo,
-              );
-              toss(
-                structName,
-                "member",
-                k,
-                "sizeof is not aligned. sizeof=" + m.sizeof,
-              );
-            }
-            if (0 !== m.offset % 4) {
-              console.warn(
-                "Invalid struct member description =",
-                m,
-                "from",
-                structInfo,
-              );
-              toss(
-                structName,
-                "member",
-                k,
-                "offset is not aligned. offset=" + m.offset,
-              );
-            }
-          }
-          if (!lastMember || lastMember.offset < m.offset) lastMember = m;
-        });
-        if (!lastMember) toss("No member property descriptions found.");
-        else if (structInfo.sizeof < lastMember.offset + lastMember.sizeof) {
-          toss(
-            "Invalid struct config:",
-            structName,
-            "max member offset (" + lastMember.offset + ") ",
-            "extends past end of struct (sizeof=" + structInfo.sizeof + ").",
-          );
-        }
-        const debugFlags = rop(SBF.__makeDebugFlags(StructBinder.debugFlags));
-
-        const zeroAsPtr = __asPtrType(0);
-        const StructCtor = function StructCtor(externalMemory) {
-          externalMemory = __asPtrType(externalMemory);
-
+      const StructBinderImpl = function StructBinderImpl(structName, si) {
+        const StructCtor = function StructCtor(arg) {
           if (!(this instanceof StructCtor)) {
             toss(
               "The",
               structName,
               "constructor may only be called via 'new'.",
             );
-          } else if (arguments.length) {
-            if (Number.isNaN(externalMemory) || externalMemory <= zeroAsPtr) {
-              toss(
-                "Invalid pointer value",
-                arguments[0],
-                "for",
-                structName,
-                "constructor.",
-              );
-            }
-            __allocStruct(StructCtor, this, externalMemory);
-          } else {
-            __allocStruct(StructCtor, this);
           }
+          __allocStruct(StructCtor, this, ...arguments);
         };
+        const thisBinder = this;
+
+        const ads = (x) => {
+          return "string" === typeof x && looksLikeASig(x)
+            ? nu({ signature: x })
+            : __adaptStruct2(thisBinder, x);
+        };
+        if (1 === arguments.length) {
+          si = ads(structName);
+          structName = si.structName || si.name;
+        } else if (2 === arguments.length) {
+          si = ads(si);
+          si.name ??= structName;
+        } else {
+          si = ads(si);
+        }
+        structName ??= si.structName;
+
+        if (!structName) {
+          toss(
+            "Missing struct name. Pass it as the first argument",
+            "or in structDescriptor.structName.",
+          );
+        }
+        if (si.adaptor) {
+          for (const a of [
+            ["struct", __adaptStruct],
+            ["setter", __adaptSetter],
+            ["getter", __adaptGetter],
+          ]) {
+            const ao = si.adaptor[a[0]];
+            if (!ao) continue;
+            for (const e of Object.entries(ao)) {
+              const [key, proxy] = e;
+              if ("struct" === a[0]) {
+                if (!proxy || "object" !== typeof proxy) {
+                  error("Offending struct adaptor", si, ao);
+                  toss("Expecting an Object for struct adaptor", key);
+                }
+              } else if (!(proxy instanceof Function)) {
+                toss("Expecting a function for", a[0], "adaptor", key);
+              }
+              if (a[1].call(thisBinder, e[0])) {
+                warn(structName, "is overriding adaptor", e[0]);
+              }
+              a[1].call(thisBinder, e[0], e[1]);
+            }
+          }
+        }
+        if (!si.members && !si.sizeof) {
+          si.sizeof = sigSize(si.signature);
+        }
+
+        const debugFlags = rop(SBF.__makeDebugFlags(StructBinder.debugFlags));
         Object.defineProperties(StructCtor, {
           debugFlags: debugFlags,
           isA: rop((v) => v instanceof StructCtor),
           memberKey: __memberKeyProp,
           memberKeys: __structMemberKeys,
-          methodInfoForKey: rop(function (mKey) {}),
-          structInfo: rop(structInfo),
+
+          structInfo: rop(si),
           structName: rop(structName),
+          ptrAdd: rop(__ptrAdd),
         });
-        StructCtor.prototype = new StructType(structName, structInfo, rop);
+        StructCtor.prototype = new StructType(structName, si, rop);
         Object.defineProperties(StructCtor.prototype, {
           debugFlags: debugFlags,
           constructor: rop(StructCtor),
+          ptrAdd: rop(__ptrAddSelf),
         });
-        Object.keys(structInfo.members).forEach((name) =>
-          makeMemberWrapper(StructCtor, name, structInfo.members[name]),
-        );
+        let lastMember = false;
+        let offset = 0;
+        const autoCalc = !!si.autoCalcSizeOffset;
+
+        if (!autoCalc) {
+          if (!si.sizeof) {
+            toss(structName, "description is missing its sizeof property.");
+          }
+        }
+        si.offset ??= 0;
+        for (const e of Object.entries(si.members || {})) {
+          const [k, v] = e;
+          const m = ads(v);
+          if (!m.members && !m.sizeof) {
+            m.sizeof = sigSize(m.signature);
+            if (!m.sizeof) {
+              toss(
+                sPropName(structName, k),
+                "is missing a sizeof property.",
+                m,
+              );
+            }
+          }
+          if (undefined === m.offset) {
+            if (autoCalc) m.offset = offset;
+            else {
+              toss(
+                sPropName(structName, k),
+                "is missing its offset.",
+                JSON.stringify(m),
+              );
+            }
+          }
+          si.members[k] = m;
+          if (!lastMember || lastMember.offset < m.offset) lastMember = m;
+          const oldAutoCalc = !!m.autoCalc;
+          if (autoCalc) m.autoCalcSizeOffset = true;
+          makeMemberWrapper.call(thisBinder, StructCtor, k, m);
+          if (oldAutoCalc) m.autoCalcSizeOffset = true;
+          else delete m.autoCalcSizeOffset;
+          offset += m.sizeof;
+        }
+
+        if (!lastMember) toss("No member property descriptions found.");
+        if (!si.sizeof) si.sizeof = offset;
+        if (si.sizeof === 1) {
+          si.signature === "c" ||
+            si.signature === "C" ||
+            toss(
+              "Unexpected sizeof==1 member",
+              sPropName(structName, k),
+              "with signature",
+              si.signature,
+            );
+        } else {
+          if (0 !== si.sizeof % 4) {
+            warn("Invalid struct member description", si);
+            toss(structName, "sizeof is not aligned. sizeof=" + si.sizeof);
+          }
+          if (0 !== si.offset % 4) {
+            warn("Invalid struct member description", si);
+            toss(structName, "offset is not aligned. offset=" + si.offset);
+          }
+        }
+        if (si.sizeof < offset) {
+          warn("Suspect struct descriptor:", si, "offset =", offset);
+          toss(
+            "Mismatch in the calculated vs. the provided sizeof/offset info.",
+            "Expected sizeof",
+            offset,
+            "but got",
+            si.sizeof,
+            "for",
+            si,
+          );
+        }
+        delete si.autoCalcSizeOffset;
         return StructCtor;
+      };
+
+      const StructBinder = function StructBinder(structName, structInfo) {
+        return 1 == arguments.length
+          ? StructBinderImpl.call(StructBinder, structName)
+          : StructBinderImpl.call(StructBinder, structName, structInfo);
       };
       StructBinder.StructType = StructType;
       StructBinder.config = config;
       StructBinder.allocCString = __allocCString;
+      StructBinder.adaptGetter = __adaptGetter;
+      StructBinder.adaptSetter = __adaptSetter;
+      StructBinder.adaptStruct = __adaptStruct;
+      StructBinder.ptrAdd = __ptrAdd;
       if (!StructBinder.debugFlags) {
         StructBinder.debugFlags = SBF.__makeDebugFlags(SBF.debugFlags);
       }
       return StructBinder;
     };
 
-    globalThis.sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
+    sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
       "use strict";
       const toss = (...args) => {
         throw new Error(args.join(" "));
@@ -7714,30 +7958,24 @@ async function sqlite3InitModule(moduleArg = {}) {
       const capi = sqlite3.capi,
         wasm = sqlite3.wasm,
         util = sqlite3.util;
-      globalThis.WhWasmUtilInstaller(wasm);
-      delete globalThis.WhWasmUtilInstaller;
-
-      if (0) {
-        const dealloc = wasm.exports[sqlite3.config.deallocExportName];
-        const nFunc = wasm.functionTable().length;
-        let i;
-        for (i = 0; i < nFunc; ++i) {
-          const e = wasm.functionEntry(i);
-          if (dealloc === e) {
-            capi.SQLITE_WASM_DEALLOC = i;
-            break;
-          }
-        }
-        if (dealloc !== wasm.functionEntry(capi.SQLITE_WASM_DEALLOC)) {
-          toss(
-            "Internal error: cannot find function pointer for SQLITE_WASM_DEALLOC.",
-          );
-        }
-      }
+      WhWasmUtilInstaller(wasm);
 
       const bindingSignatures = {
         core: [
           ["sqlite3_aggregate_context", "void*", "sqlite3_context*", "int"],
+
+          [
+            "sqlite3_backup_init",
+            "sqlite3_backup*",
+            "sqlite3*",
+            "string",
+            "sqlite3*",
+            "string",
+          ],
+          ["sqlite3_backup_step", "int", "sqlite3_backup*", "int"],
+          ["sqlite3_backup_finish", "int", "sqlite3_backup*"],
+          ["sqlite3_backup_remaining", "int", "sqlite3_backup*"],
+          ["sqlite3_backup_pagecount", "int", "sqlite3_backup*"],
 
           ["sqlite3_bind_double", "int", "sqlite3_stmt*", "int", "f64"],
           ["sqlite3_bind_int", "int", "sqlite3_stmt*", "int", "int"],
@@ -7754,6 +7992,8 @@ async function sqlite3InitModule(moduleArg = {}) {
             "string:static",
             "*",
           ],
+
+          ["sqlite3_bind_zeroblob", "int", "sqlite3_stmt*", "int", "int"],
           [
             "sqlite3_busy_handler",
             "int",
@@ -7770,6 +8010,7 @@ async function sqlite3InitModule(moduleArg = {}) {
 
           ["sqlite3_changes", "int", "sqlite3*"],
           ["sqlite3_clear_bindings", "int", "sqlite3_stmt*"],
+          ["sqlite3_close_v2", "int", "sqlite3*"],
           ["sqlite3_collation_needed", "int", "sqlite3*", "*", "*"],
           ["sqlite3_column_blob", "*", "sqlite3_stmt*", "int"],
           ["sqlite3_column_bytes", "int", "sqlite3_stmt*", "int"],
@@ -7778,7 +8019,6 @@ async function sqlite3InitModule(moduleArg = {}) {
           ["sqlite3_column_double", "f64", "sqlite3_stmt*", "int"],
           ["sqlite3_column_int", "int", "sqlite3_stmt*", "int"],
           ["sqlite3_column_name", "string", "sqlite3_stmt*", "int"],
-          ["sqlite3_column_text", "string", "sqlite3_stmt*", "int"],
           ["sqlite3_column_type", "int", "sqlite3_stmt*", "int"],
           ["sqlite3_column_value", "sqlite3_value*", "sqlite3_stmt*", "int"],
           [
@@ -7853,6 +8093,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           ["sqlite3_libversion_number", "int"],
           ["sqlite3_limit", "int", ["sqlite3*", "int", "int"]],
           ["sqlite3_malloc", "*", "int"],
+          ["sqlite3_next_stmt", "sqlite3_stmt*", ["sqlite3*", "sqlite3_stmt*"]],
           ["sqlite3_open", "int", "string", "*"],
           ["sqlite3_open_v2", "int", "string", "*", "int", "string"],
 
@@ -7915,18 +8156,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           [
             "sqlite3_set_auxdata",
             undefined,
-            [
-              "sqlite3_context*",
-              "int",
-              "*",
-              true
-                ? "*"
-                : new wasm.xWrap.FuncPtrAdapter({
-                    name: "xDestroyAuxData",
-                    signature: "v(p)",
-                    contextKey: (argv, argIndex) => argv[0],
-                  }),
-            ],
+            ["sqlite3_context*", "int", "*", "*"],
           ],
           ["sqlite3_set_errmsg", "int", "sqlite3*", "int", "string"],
           ["sqlite3_shutdown", undefined],
@@ -7986,7 +8216,6 @@ async function sqlite3InitModule(moduleArg = {}) {
           ["sqlite3_value_numeric_type", "int", "sqlite3_value*"],
           ["sqlite3_value_pointer", "*", "sqlite3_value*", "string:static"],
           ["sqlite3_value_subtype", "int", "sqlite3_value*"],
-          ["sqlite3_value_text", "string", "sqlite3_value*"],
           ["sqlite3_value_type", "int", "sqlite3_value*"],
           ["sqlite3_vfs_find", "*", "string"],
           ["sqlite3_vfs_register", "int", "sqlite3_vfs*", "int"],
@@ -8064,7 +8293,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         ],
       };
 
-      if (wasm.exports.sqlite3_progress_handler) {
+      if (!!wasm.exports.sqlite3_progress_handler) {
         bindingSignatures.core.push([
           "sqlite3_progress_handler",
           undefined,
@@ -8082,14 +8311,14 @@ async function sqlite3InitModule(moduleArg = {}) {
         ]);
       }
 
-      if (wasm.exports.sqlite3_stmt_explain) {
+      if (!!wasm.exports.sqlite3_stmt_explain) {
         bindingSignatures.core.push(
           ["sqlite3_stmt_explain", "int", "sqlite3_stmt*", "int"],
           ["sqlite3_stmt_isexplain", "int", "sqlite3_stmt*"],
         );
       }
 
-      if (wasm.exports.sqlite3_set_authorizer) {
+      if (!!wasm.exports.sqlite3_set_authorizer) {
         bindingSignatures.core.push([
           "sqlite3_set_authorizer",
           "int",
@@ -8119,7 +8348,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         ]);
       }
 
-      if (wasm.exports.sqlite3_column_origin_name) {
+      if (!!wasm.exports.sqlite3_column_origin_name) {
         bindingSignatures.core.push(
           ["sqlite3_column_database_name", "string", "sqlite3_stmt*", "int"],
           ["sqlite3_column_origin_name", "string", "sqlite3_stmt*", "int"],
@@ -8575,7 +8804,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         );
       }
 
-      sqlite3.StructBinder = globalThis.Jaccwabyt({
+      sqlite3.StructBinder = Jaccwabyt({
         heap: wasm.heap8u,
         alloc: wasm.alloc,
         dealloc: wasm.dealloc,
@@ -8583,7 +8812,6 @@ async function sqlite3InitModule(moduleArg = {}) {
         pointerIR: wasm.ptr.ir,
         memberPrefix: "$",
       });
-      delete globalThis.Jaccwabyt;
 
       {
         const __xString = wasm.xWrap.argAdapter("string");
@@ -8596,25 +8824,25 @@ async function sqlite3InitModule(moduleArg = {}) {
           function (v) {
             if (wasm.isPtr(v)) return v;
             v = "" + v;
-            let rc = this[v];
-            return rc || (this[v] = wasm.allocCString(v));
+            return (this[v] ??= wasm.allocCString(v));
           }.bind(Object.create(null)),
         );
 
         const __xArgPtr = wasm.xWrap.argAdapter("*");
         const nilType = function () {};
         wasm.xWrap.argAdapter("sqlite3_filename", __xArgPtr)(
-          "sqlite3_context*",
+          "sqlite3_backup*",
           __xArgPtr,
-        )("sqlite3_value*", __xArgPtr)("void*", __xArgPtr)(
-          "sqlite3_changegroup*",
+        )("sqlite3_context*", __xArgPtr)("sqlite3_value*", __xArgPtr)(
+          "void*",
           __xArgPtr,
-        )("sqlite3_changeset_iter*", __xArgPtr)("sqlite3_session*", __xArgPtr)(
-          "sqlite3_stmt*",
-          (v) =>
-            __xArgPtr(
-              v instanceof (sqlite3?.oo1?.Stmt || nilType) ? v.pointer : v,
-            ),
+        )("sqlite3_changegroup*", __xArgPtr)(
+          "sqlite3_changeset_iter*",
+          __xArgPtr,
+        )("sqlite3_session*", __xArgPtr)("sqlite3_stmt*", (v) =>
+          __xArgPtr(
+            v instanceof (sqlite3?.oo1?.Stmt || nilType) ? v.pointer : v,
+          ),
         )("sqlite3*", (v) =>
           __xArgPtr(v instanceof (sqlite3?.oo1?.DB || nilType) ? v.pointer : v),
         )("sqlite3_vfs*", (v) => {
@@ -8646,12 +8874,12 @@ async function sqlite3InitModule(moduleArg = {}) {
 
         const __xRcPtr = wasm.xWrap.resultAdapter("*");
         wasm.xWrap.resultAdapter("sqlite3*", __xRcPtr)(
-          "sqlite3_context*",
+          "sqlite3_backup*",
           __xRcPtr,
-        )("sqlite3_stmt*", __xRcPtr)("sqlite3_value*", __xRcPtr)(
-          "sqlite3_vfs*",
+        )("sqlite3_context*", __xRcPtr)("sqlite3_stmt*", __xRcPtr)(
+          "sqlite3_value*",
           __xRcPtr,
-        )("void*", __xRcPtr);
+        )("sqlite3_vfs*", __xRcPtr)("void*", __xRcPtr);
 
         for (const e of bindingSignatures.core) {
           capi[e[0]] = wasm.xWrap.apply(null, e);
@@ -8697,7 +8925,39 @@ async function sqlite3InitModule(moduleArg = {}) {
             "static buffer size!",
           );
         }
-        wasm.ctype = JSON.parse(wasm.cstrToJs(cJson));
+        const j = wasm.cstrToJs(cJson);
+
+        wasm.ctype = JSON.parse(j);
+        if (wasm.exports.sqlite3__wasm_disposal_notifier) {
+          util.disposers = Object.assign(Object.create(null), {
+            db: [],
+            stmt: [],
+          });
+
+          util.disposers[1] = util.disposers.db;
+          util.disposers[2] = util.disposers.stmt;
+          const funcNr = wasm.installFunction("v(ip)", (tid, ptr) => {
+            const li =
+              util.disposers[tid] ??
+              toss("Internal bug: invalid disposal type ID", tid);
+            for (const d of li) {
+              try {
+                d(ptr);
+              } catch (e) {
+                sqlite3.config.error(
+                  "on-dispose handler type",
+                  tid,
+                  "threw:",
+                  e,
+                  d,
+                );
+              }
+            }
+          });
+          wasm.pokePtr(wasm.exports.sqlite3__wasm_disposal_notifier(), funcNr);
+        } else {
+          toss("Expecting WasmDisposalNotifier to have been exported.");
+        }
 
         const defineGroups = [
           "access",
@@ -8739,18 +8999,15 @@ async function sqlite3InitModule(moduleArg = {}) {
           );
         }
         const __rcMap = Object.create(null);
-        for (const t of ["resultCodes"]) {
-          for (const e of Object.entries(wasm.ctype[t])) {
-            __rcMap[e[1]] = e[0];
-          }
+        for (const e of Object.entries(wasm.ctype["resultCodes"])) {
+          __rcMap[e[1]] = e[0];
         }
 
         capi.sqlite3_js_rc_str = (rc) => __rcMap[rc];
 
         const notThese = Object.assign(Object.create(null), {
           WasmTestStruct: true,
-
-          sqlite3_kvvfs_methods: !util.isUIThread(),
+          WasmDisposalNotifier: true,
 
           sqlite3_index_info: !wasm.bigIntEnabled,
           sqlite3_index_constraint: !wasm.bigIntEnabled,
@@ -8795,7 +9052,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         );
       };
 
-      const __argPDb = (pDb) => wasm.xWrap.argAdapter("sqlite3*")(pDb);
+      const __argPDb = wasm.xWrap.argAdapter("sqlite3*");
       const __argStr = (str) => (wasm.isPtr(str) ? wasm.cstrToJs(str) : str);
       const __dbCleanupMap = function (pDb, mode) {
         pDb = __argPDb(pDb);
@@ -8916,23 +9173,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         delete m.wudf;
       };
 
-      {
-        const __sqlite3CloseV2 = wasm.xWrap(
-          "sqlite3_close_v2",
-          "int",
-          "sqlite3*",
-        );
-        capi.sqlite3_close_v2 = function (pDb) {
-          if (1 !== arguments.length)
-            return __dbArgcMismatch(pDb, "sqlite3_close_v2", 1);
-          if (pDb) {
-            try {
-              __dbCleanupMap.cleanup(pDb);
-            } catch (e) {}
-          }
-          return __sqlite3CloseV2(pDb);
-        };
-      }
+      util.disposers.db.push(__dbCleanupMap.cleanup);
 
       if (capi.sqlite3session_create) {
         const __sqlite3SessionDelete = wasm.xWrap(
@@ -9100,7 +9341,7 @@ async function sqlite3InitModule(moduleArg = {}) {
                 try {
                   callback(pVoid);
                 } catch (e) {
-                  console.error("UDF xDestroy method threw:", e);
+                  sqlite3.config.error("UDF xDestroy(", pVoid, ") threw:", e);
                 }
               };
             },
@@ -9211,7 +9452,10 @@ async function sqlite3InitModule(moduleArg = {}) {
             }
             return rc;
           } catch (e) {
-            console.error("sqlite3_create_function_v2() setup threw:", e);
+            sqlite3.config.error(
+              "sqlite3_create_function_v2() setup threw:",
+              e,
+            );
             return util.sqlite3__wasm_db_error(
               pDb,
               e,
@@ -9294,7 +9538,10 @@ async function sqlite3InitModule(moduleArg = {}) {
               }
               return rc;
             } catch (e) {
-              console.error("sqlite3_create_window_function() setup threw:", e);
+              sqlite3.config.error(
+                "sqlite3_create_window_function() setup threw:",
+                e,
+              );
               return util.sqlite3__wasm_db_error(
                 pDb,
                 e,
@@ -9329,6 +9576,8 @@ async function sqlite3InitModule(moduleArg = {}) {
             capi.sqlite3_result_error_js;
         }
       }
+
+      wasm.xWrap.FuncPtrAdapter.warnOnUse = true;
 
       {
         const __flexiString = (v, n) => {
@@ -9447,8 +9696,8 @@ async function sqlite3InitModule(moduleArg = {}) {
             return __bindText(pStmt, iCol, text, nText, xDestroy);
           } else if (text instanceof ArrayBuffer) {
             text = new Uint8Array(text);
-          } else if (Array.isArray(pMem)) {
-            text = pMem.join("");
+          } else if (Array.isArray(text)) {
+            text = text.join("");
           }
           let p, n;
           try {
@@ -9456,7 +9705,7 @@ async function sqlite3InitModule(moduleArg = {}) {
               p = wasm.allocFromTypedArray(text);
               n = text.byteLength;
             } else if ("string" === typeof text) {
-              [p, n] = wasm.allocCString(text);
+              [p, n] = wasm.allocCString(text, true);
             } else {
               return util.sqlite3__wasm_db_error(
                 capi.sqlite3_db_handle(pStmt),
@@ -9494,7 +9743,7 @@ async function sqlite3InitModule(moduleArg = {}) {
               p = wasm.allocFromTypedArray(pMem);
               n = nMem >= 0 ? nMem : pMem.byteLength;
             } else if ("string" === typeof pMem) {
-              [p, n] = wasm.allocCString(pMem);
+              [p, n] = wasm.allocCString(pMem, true);
             } else {
               return util.sqlite3__wasm_db_error(
                 capi.sqlite3_db_handle(pStmt),
@@ -9510,6 +9759,33 @@ async function sqlite3InitModule(moduleArg = {}) {
               e,
             );
           }
+        };
+      }
+
+      if (!capi.sqlite3_column_text) {
+        const argStmt = wasm.xWrap.argAdapter("sqlite3_stmt*"),
+          argInt = wasm.xWrap.argAdapter("int"),
+          argValue = wasm.xWrap.argAdapter("sqlite3_value*"),
+          newStr = (cstr, n) =>
+            wasm.typedArrayToString(
+              wasm.heap8u(),
+              Number(cstr),
+              Number(cstr) + n,
+            );
+        capi.sqlite3_column_text = function (stmt, colIndex) {
+          const a0 = argStmt(stmt),
+            a1 = argInt(colIndex);
+          const cstr = wasm.exports.sqlite3_column_text(a0, a1);
+          return cstr
+            ? newStr(cstr, wasm.exports.sqlite3_column_bytes(a0, a1))
+            : null;
+        };
+        capi.sqlite3_value_text = function (val) {
+          const a0 = argValue(val);
+          const cstr = wasm.exports.sqlite3_value_text(a0);
+          return cstr
+            ? newStr(cstr, wasm.exports.sqlite3_value_bytes(a0))
+            : null;
         };
       }
 
@@ -9582,97 +9858,65 @@ async function sqlite3InitModule(moduleArg = {}) {
         };
       }
 
-      const pKvvfs = capi.sqlite3_vfs_find("kvvfs");
-      if (pKvvfs) {
-        if (util.isUIThread()) {
-          const kvvfsMethods = new capi.sqlite3_kvvfs_methods(
-            wasm.exports.sqlite3__wasm_kvvfs_methods(),
-          );
-          delete capi.sqlite3_kvvfs_methods;
+      {
+        const __jsOnDisposeTypes = (() => {
+          const jodt = util.nu({
+            "sqlite3*": null,
+            "sqlite3_stmt*": null,
+          });
+          for (const e of [
+            ["db", "sqlite3*"],
+            ["stmt", "sqlite3_stmt*"],
+          ]) {
+            const [disposerKey, typeName] = e;
+            util.disposers[disposerKey].push((ptr) => {
+              const di = jodt[typeName];
+              const set = di?.get?.(ptr);
+              if (!set) return;
 
-          const kvvfsMakeKey = wasm.exports.sqlite3__wasm_kvvfsMakeKeyOnPstack,
-            pstack = wasm.pstack;
-
-          const kvvfsStorage = (zClass) =>
-            115 === wasm.peek(zClass) ? sessionStorage : localStorage;
-
-          const kvvfsImpls = {
-            xRead: (zClass, zKey, zBuf, nBuf) => {
-              const stack = pstack.pointer,
-                astack = wasm.scopedAllocPush();
-              try {
-                const zXKey = kvvfsMakeKey(zClass, zKey);
-                if (!zXKey) return -3;
-                const jKey = wasm.cstrToJs(zXKey);
-                const jV = kvvfsStorage(zClass).getItem(jKey);
-                if (!jV) return -1;
-                const nV = jV.length;
-                if (nBuf <= 0) return nV;
-                else if (1 === nBuf) {
-                  wasm.poke(zBuf, 0);
-                  return nV;
-                }
-                const zV = wasm.scopedAllocCString(jV);
-                if (nBuf > nV + 1) nBuf = nV + 1;
-                wasm
-                  .heap8u()
-                  .copyWithin(
-                    Number(zBuf),
-                    Number(zV),
-                    wasm.ptr.addn(zV, nBuf, -1),
+              di.delete(ptr);
+              for (const f of set) {
+                try {
+                  f(ptr);
+                } catch (e) {
+                  sqlite3.config.error(
+                    "sqlite3_js_on_pointer_dispose(",
+                    t,
+                    ptr,
+                    f,
+                    ") callback threw",
+                    e,
                   );
-                wasm.poke(wasm.ptr.add(zBuf, nBuf, -1), 0);
-                return nBuf - 1;
-              } catch (e) {
-                sqlite3.config.error("kvstorageRead()", e);
-                return -2;
-              } finally {
-                pstack.restore(stack);
-                wasm.scopedAllocPop(astack);
+                }
               }
-            },
-            xWrite: (zClass, zKey, zData) => {
-              const stack = pstack.pointer;
-              try {
-                const zXKey = kvvfsMakeKey(zClass, zKey);
-                if (!zXKey) return 1;
-                const jKey = wasm.cstrToJs(zXKey);
-                kvvfsStorage(zClass).setItem(jKey, wasm.cstrToJs(zData));
-                return 0;
-              } catch (e) {
-                sqlite3.config.error("kvstorageWrite()", e);
-                return capi.SQLITE_IOERR;
-              } finally {
-                pstack.restore(stack);
-              }
-            },
-            xDelete: (zClass, zKey) => {
-              const stack = pstack.pointer;
-              try {
-                const zXKey = kvvfsMakeKey(zClass, zKey);
-                if (!zXKey) return 1;
-                kvvfsStorage(zClass).removeItem(wasm.cstrToJs(zXKey));
-                return 0;
-              } catch (e) {
-                sqlite3.config.error("kvstorageDelete()", e);
-                return capi.SQLITE_IOERR;
-              } finally {
-                pstack.restore(stack);
-              }
-            },
-          };
-          for (const k of Object.keys(kvvfsImpls)) {
-            kvvfsMethods[kvvfsMethods.memberKey(k)] = wasm.installFunction(
-              kvvfsMethods.memberSignature(k),
-              kvvfsImpls[k],
-            );
+            });
           }
-        } else {
-          capi.sqlite3_vfs_unregister(pKvvfs);
-        }
-      }
+          return jodt;
+        })();
 
-      wasm.xWrap.FuncPtrAdapter.warnOnUse = true;
+        capi.sqlite3_js_on_pointer_dispose = function (
+          typeName,
+          ptr,
+          callback,
+        ) {
+          if (!ptr || !wasm.isPtr(ptr)) return null;
+          else if (
+            !(callback instanceof Function) &&
+            !(callback = wasm.functionEntry(callback))
+          ) {
+            return undefined;
+          } else if (
+            !Object.prototype.hasOwnProperty.call(__jsOnDisposeTypes, typeName)
+          ) {
+            return false;
+          }
+          const map = (__jsOnDisposeTypes[typeName] ??= new Map());
+          if (!map.get(ptr)?.add?.(callback)) {
+            map.set(ptr, new Set([callback]));
+          }
+          return true;
+        };
+      }
 
       const StructBinder = sqlite3.StructBinder;
       const installMethod = function callee(
@@ -9681,13 +9925,13 @@ async function sqlite3InitModule(moduleArg = {}) {
         func,
         applyArgcCheck = callee.installMethodArgcCheck,
       ) {
-        if (!(tgt instanceof StructBinder.StructType)) {
-          toss("Usage error: target object is-not-a StructType.");
-        } else if (!(func instanceof Function) && !wasm.isPtr(func)) {
-          toss("Usage error: expecting a Function or WASM pointer to one.");
-        }
         if (1 === arguments.length) {
           return (n, f) => callee(tgt, n, f, applyArgcCheck);
+        }
+        if (!(tgt instanceof StructBinder.StructType)) {
+          toss("Usage error: target object is-not-a StructType.");
+        } else if (!(func instanceof Function) && !wasm.functionEntry(func)) {
+          toss("Usage error: expecting a Function or WASM pointer to one.");
         }
         if (!callee.argcProxy) {
           callee.argcProxy = function (tgt, funcName, func, sig) {
@@ -9734,14 +9978,14 @@ async function sqlite3InitModule(moduleArg = {}) {
             ? callee.argcProxy(tgt, memKey, func, sigN)
             : func;
         if (wasm.isPtr(fProxy)) {
-          if (fProxy && !wasm.functionEntry(fProxy)) {
+          if (!fProxy || !wasm.functionEntry(fProxy)) {
             toss("Pointer", fProxy, "is not a WASM function table entry.");
           }
           tgt[memKey] = fProxy;
         } else {
-          const pFunc = wasm.installFunction(fProxy, tgt.memberSignature(name));
+          const pFunc = wasm.installFunction(fProxy, sigN);
           tgt[memKey] = pFunc;
-          if (!tgt.ondispose || !tgt.ondispose.__removeFuncList) {
+          if (!tgt.ondispose?.__removeFuncList) {
             tgt.addOnDispose(
               "ondispose.__removeFuncList handler",
               callee.removeFuncList,
@@ -9792,24 +10036,8 @@ async function sqlite3InitModule(moduleArg = {}) {
         return installMethods(this, methods, applyArgcCheck);
       };
     });
-    globalThis.sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
-      sqlite3.version = {
-        libVersion: "3.51.1",
-        libVersionNumber: 3051001,
-        sourceId:
-          "2025-11-28 17:28:25 281fc0e9afc38674b9b0991943b9e9d1e64c6cbdb133d35f6f5c87ff6af38a88",
-        downloadVersion: 3510100,
-        scm: {
-          "sha3-256":
-            "281fc0e9afc38674b9b0991943b9e9d1e64c6cbdb133d35f6f5c87ff6af38a88",
-          branch: "branch-3.51",
-          tags: "release version-3.51.1",
-          datetime: "2025-11-28T17:28:25.933Z",
-        },
-      };
-    });
 
-    globalThis.sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
+    sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
       const toss3 = (...args) => {
         throw new sqlite3.SQLite3Error(...args);
       };
@@ -9818,7 +10046,23 @@ async function sqlite3InitModule(moduleArg = {}) {
         wasm = sqlite3.wasm,
         util = sqlite3.util;
 
+      const outWrapper = function (f) {
+        return (...args) => f("sqlite3.oo1:", ...args);
+      };
+
+      const debug = sqlite3.__isUnderTest
+        ? outWrapper(console.debug.bind(console))
+        : outWrapper(sqlite3.config.debug);
+      const warn = sqlite3.__isUnderTest
+        ? outWrapper(console.warn.bind(console))
+        : outWrapper(sqlite3.config.warn);
+      const error = sqlite3.__isUnderTest
+        ? outWrapper(console.error.bind(console))
+        : outWrapper(sqlite3.config.error);
+
       const __ptrMap = new WeakMap();
+
+      const __disposerMap = new Map();
 
       const __doesNotOwnHandle = new Set();
 
@@ -9849,7 +10093,12 @@ async function sqlite3InitModule(moduleArg = {}) {
         function (t, c, p, x) {
           if (capi.SQLITE_TRACE_STMT === t) {
             console.log(
-              "SQL TRACE #" + ++this.counter + " via sqlite3@" + c + ":",
+              "SQL TRACE #" + ++this.counter,
+              "via sqlite3@" +
+                c +
+                "[" +
+                capi.sqlite3_db_filename(c, null) +
+                "]",
               wasm.cstrToJs(x),
             );
           }
@@ -9859,26 +10108,6 @@ async function sqlite3InitModule(moduleArg = {}) {
       const __vfsPostOpenCallback = Object.create(null);
 
       const dbCtorHelper = function ctor(...args) {
-        if (!ctor._name2vfs) {
-          ctor._name2vfs = Object.create(null);
-          const isWorkerThread =
-            "function" === typeof importScripts
-              ? (n) =>
-                  toss3(
-                    "The VFS for",
-                    n,
-                    "is only available in the main window thread.",
-                  )
-              : false;
-          ctor._name2vfs[":localStorage:"] = {
-            vfs: "kvvfs",
-            filename: isWorkerThread || (() => "local"),
-          };
-          ctor._name2vfs[":sessionStorage:"] = {
-            vfs: "kvvfs",
-            filename: isWorkerThread || (() => "session"),
-          };
-        }
         const opt = ctor.normalizeArgs(...args);
 
         let pDb;
@@ -9903,12 +10132,6 @@ async function sqlite3InitModule(moduleArg = {}) {
               "opts:",
               opt,
             );
-          }
-          let fnJs = wasm.isPtr(fn) ? wasm.cstrToJs(fn) : fn;
-          const vfsCheck = ctor._name2vfs[fnJs];
-          if (vfsCheck) {
-            vfsName = vfsCheck.vfs;
-            fn = fnJs = vfsCheck.filename(fnJs);
           }
           let oflags = 0;
           if (flagsStr.indexOf("c") >= 0) {
@@ -9943,10 +10166,13 @@ async function sqlite3InitModule(moduleArg = {}) {
           } finally {
             wasm.pstack.restore(stack);
           }
-          this.filename = fnJs;
+          this.filename = wasm.isPtr(fn) ? wasm.cstrToJs(fn) : fn;
         }
         __ptrMap.set(this, pDb);
         __stmtMap.set(this, Object.create(null));
+        if (!__disposerMap.has(pDb)) {
+          __disposerMap.set(pDb, this);
+        }
         if (!opt["sqlite3*"]) {
           try {
             const pVfs =
@@ -10031,6 +10257,8 @@ async function sqlite3InitModule(moduleArg = {}) {
         __ptrMap.set(this, arguments[1]);
         if (arguments.length > 3 && !arguments[3]) {
           __doesNotOwnHandle.add(this);
+        } else {
+          __disposerMap.set(arguments[1], this);
         }
       };
 
@@ -10169,7 +10397,127 @@ async function sqlite3InitModule(moduleArg = {}) {
           returnValue: "resultRows",
         });
 
+      const __stmtGetColumn = (stmt, ndx, asType) => {
+        switch (
+          undefined === asType
+            ? capi.sqlite3_column_type(stmt.pointer, ndx)
+            : asType
+        ) {
+          case capi.SQLITE_NULL:
+            return null;
+          case capi.SQLITE_INTEGER: {
+            if (wasm.bigIntEnabled) {
+              const rc = capi.sqlite3_column_int64(stmt.pointer, ndx);
+              if (
+                rc >= Number.MIN_SAFE_INTEGER &&
+                rc <= Number.MAX_SAFE_INTEGER
+              ) {
+                return Number(rc).valueOf();
+              }
+              return rc;
+            } else {
+              const rc = capi.sqlite3_column_double(stmt.pointer, ndx);
+              if (
+                rc > Number.MAX_SAFE_INTEGER ||
+                rc < Number.MIN_SAFE_INTEGER
+              ) {
+                toss3("Integer is out of range for JS integer range: " + rc);
+              }
+              return util.isInt32(rc) ? rc | 0 : rc;
+            }
+          }
+          case capi.SQLITE_FLOAT:
+            return capi.sqlite3_column_double(stmt.pointer, ndx);
+          case capi.SQLITE_TEXT:
+            return capi.sqlite3_column_text(stmt.pointer, ndx);
+          case capi.SQLITE_BLOB: {
+            const n = capi.sqlite3_column_bytes(stmt.pointer, ndx),
+              ptr = capi.sqlite3_column_blob(stmt.pointer, ndx),
+              rc = new Uint8Array(n);
+            if (n) {
+              rc.set(wasm.heap8u().slice(Number(ptr), Number(ptr) + n), 0);
+              if (stmt.db._blobXfer instanceof Array) {
+                stmt.db._blobXfer.push(rc.buffer);
+              }
+            }
+            return rc;
+          }
+          default:
+            toss3(
+              "Don't know how to translate",
+              "type of result column #" + ndx + ".",
+            );
+        }
+        toss3("Not reached.");
+      };
+
       DB.checkRc = (db, resultCode) => checkSqlite3Rc(db, resultCode);
+
+      const __disposerUnowned = (lbl, ptr, disposer) => {
+        const unowned = Array.from(__doesNotOwnHandle).filter(
+          (x) => ptr === x.pointer,
+        );
+        if (unowned.length) {
+          sqlite3.config.warn(
+            "Closing",
+            lbl,
+            "handle",
+            ptr,
+            "out from under shared holders.",
+            unowned,
+          );
+
+          for (const u of unowned) __doesNotOwnHandle.delete(u);
+          for (const u of unowned) disposer(ptr, u);
+        }
+      };
+
+      const __oo1NativeDisposerDB = (ptr, o) => {
+        o ??= __disposerMap.get(ptr);
+
+        if (!o) return;
+        __doesNotOwnHandle.delete(o);
+        if (o === __disposerMap.get(ptr)) {
+          __disposerMap.delete(ptr);
+          __disposerUnowned("DB", ptr, __oo1NativeDisposerDB);
+        }
+        const st = __stmtMap.get(o);
+        __stmtMap.delete(o);
+        if (st) {
+          for (const s of Object.values(st)) {
+            try {
+              s.finalize();
+            } catch (ex) {}
+          }
+        }
+        __ptrMap.delete(o);
+      };
+
+      const __oo1NativeDisposerStmt = (ptr, o) => {
+        o ??= __disposerMap.get(ptr);
+
+        if (!o) return;
+        delete __stmtMap.get(o.db)?.[ptr];
+        delete o.db;
+        __execLock.delete(o);
+        __stmtMayGet.delete(o);
+        __doesNotOwnHandle.delete(o);
+        if (o === __disposerMap.get(ptr)) {
+          __disposerMap.delete(ptr);
+          __disposerUnowned("Stmt", ptr, __oo1NativeDisposerStmt);
+        }
+        __ptrMap.delete(o);
+      };
+      util.disposers.db.push(__oo1NativeDisposerDB);
+      util.disposers.stmt.push(__oo1NativeDisposerStmt);
+
+      const __tryToRollBack = (dbPtr, sql) => {
+        if (dbPtr && !capi.sqlite3_get_autocommit(dbPtr)) {
+          try {
+            capi.sqlite3_exec(dbPtr, sql, null, null, null);
+          } catch (e) {}
+        }
+      };
 
       DB.prototype = {
         isOpen: function () {
@@ -10183,24 +10531,17 @@ async function sqlite3InitModule(moduleArg = {}) {
         close: function () {
           const pDb = this.pointer;
           if (pDb) {
-            if (this.onclose && this.onclose.before instanceof Function) {
+            const owns = !__doesNotOwnHandle.delete(this);
+            const onclose = this.onclose;
+            delete this.onclose;
+            if (onclose?.before instanceof Function) {
               try {
-                this.onclose.before(this);
+                onclose.before(this);
               } catch (e) {}
             }
-            Object.keys(__stmtMap.get(this)).forEach((k, s) => {
-              if (s && s.pointer) {
-                try {
-                  s.finalize();
-                } catch (e) {}
-              }
-            });
-            __ptrMap.delete(this);
-            __stmtMap.delete(this);
-            if (!__doesNotOwnHandle.delete(this)) {
-              capi.sqlite3_close_v2(pDb);
-            }
-            if (this.onclose && this.onclose.after instanceof Function) {
+            __oo1NativeDisposerDB(pDb, this);
+            if (owns) capi.sqlite3_close_v2(pDb);
+            if (onclose?.after instanceof Function) {
               try {
                 this.onclose.after(this);
               } catch (e) {}
@@ -10294,8 +10635,8 @@ async function sqlite3InitModule(moduleArg = {}) {
             const pSqlEnd = wasm.ptr.add(pSql, sqlByteLen);
             if (isTA) wasm.heap8().set(arg.sql, pSql);
             else wasm.jstrcpy(arg.sql, wasm.heap8(), pSql, sqlByteLen, false);
-            wasm.poke(wasm.ptr.add(pSql, sqlByteLen), 0);
-            while (pSql && wasm.peek(pSql, "i8")) {
+            wasm.poke8(wasm.ptr.add(pSql, sqlByteLen), 0);
+            while (pSql && wasm.peek8(pSql)) {
               wasm.pokePtr([ppStmt, pzTail], 0);
               DB.checkRc(
                 this,
@@ -10349,11 +10690,11 @@ async function sqlite3InitModule(moduleArg = {}) {
               stmt = null;
             }
           } finally {
-            wasm.scopedAllocPop(stack);
             if (stmt) {
               __execLock.delete(stmt);
               stmt.finalize();
             }
+            wasm.scopedAllocPop(stack);
           }
           return arg.returnVal();
         },
@@ -10479,8 +10820,9 @@ async function sqlite3InitModule(moduleArg = {}) {
           const stmt = this.prepare(sql),
             rc = [];
           try {
+            affirmColIndex(stmt, 0);
             stmt.bind(bind);
-            while (stmt.step()) rc.push(stmt.get(0, asType));
+            while (stmt.step()) rc.push(__stmtGetColumn(stmt, 0, asType));
             stmt.reset();
           } finally {
             stmt.finalize();
@@ -10526,7 +10868,7 @@ async function sqlite3InitModule(moduleArg = {}) {
             this.exec("COMMIT");
             return rc;
           } catch (e) {
-            this.exec("ROLLBACK");
+            __tryToRollBack(this.pointer, "ROLLBACK");
             throw e;
           }
         },
@@ -10538,7 +10880,10 @@ async function sqlite3InitModule(moduleArg = {}) {
             this.exec("RELEASE oo1");
             return rc;
           } catch (e) {
-            this.exec("ROLLBACK to SAVEPOINT oo1; RELEASE SAVEPOINT oo1");
+            __tryToRollBack(
+              this.pointer,
+              "ROLLBACK to SAVEPOINT oo1; RELEASE SAVEPOINT oo1",
+            );
             throw e;
           }
         },
@@ -10658,7 +11003,11 @@ async function sqlite3InitModule(moduleArg = {}) {
               }
             } else {
               val = Number(val);
-              if (wasm.bigIntEnabled && Number.isInteger(val)) {
+              if (
+                wasm.bigIntEnabled &&
+                Number.isInteger(val) &&
+                util.bigIntFits64(val)
+              ) {
                 m = capi.sqlite3_bind_int64;
               } else {
                 m = capi.sqlite3_bind_double;
@@ -10706,16 +11055,11 @@ async function sqlite3InitModule(moduleArg = {}) {
           const ptr = this.pointer;
           if (ptr) {
             affirmNotLockedByExec(this, "finalize()");
-            const rc = __doesNotOwnHandle.delete(this)
-              ? 0
-              : capi.sqlite3_finalize(ptr);
-            delete __stmtMap.get(this.db)[ptr];
-            __ptrMap.delete(this);
-            __execLock.delete(this);
-            __stmtMayGet.delete(this);
-            delete this.parameterCount;
-            delete this.db;
-            return rc;
+            if (__doesNotOwnHandle.delete(this)) {
+              __oo1NativeDisposerStmt(ptr, this);
+              return 0;
+            }
+            return capi.sqlite3_finalize(ptr);
           }
         },
 
@@ -10733,6 +11077,14 @@ async function sqlite3InitModule(moduleArg = {}) {
           __stmtMayGet.delete(this);
           checkSqlite3Rc(this.db, rc);
           return this;
+        },
+
+        resetNoThrow: function (alsoClearBinds) {
+          affirmNotLockedByExec(this, "reset()");
+          if (alsoClearBinds) this.clearBindings();
+          const rc = capi.sqlite3_reset(affirmStmtOpen(this).pointer);
+          __stmtMayGet.delete(this);
+          return rc;
         },
 
         bind: function () {
@@ -10852,70 +11204,25 @@ async function sqlite3InitModule(moduleArg = {}) {
             let i = 0;
             const n = this.columnCount;
             while (i < n) {
-              ndx[i] = this.get(i++);
+              ndx[i] = __stmtGetColumn(this, i, asType);
+              ++i;
             }
             return ndx;
           } else if (ndx && "object" === typeof ndx) {
             let i = 0;
             const n = this.columnCount;
             while (i < n) {
-              ndx[capi.sqlite3_column_name(this.pointer, i)] = this.get(i++);
+              ndx[capi.sqlite3_column_name(this.pointer, i)] = __stmtGetColumn(
+                this,
+                i,
+                asType,
+              );
+              ++i;
             }
             return ndx;
           }
           affirmColIndex(this, ndx);
-          switch (
-            undefined === asType
-              ? capi.sqlite3_column_type(this.pointer, ndx)
-              : asType
-          ) {
-            case capi.SQLITE_NULL:
-              return null;
-            case capi.SQLITE_INTEGER: {
-              if (wasm.bigIntEnabled) {
-                const rc = capi.sqlite3_column_int64(this.pointer, ndx);
-                if (
-                  rc >= Number.MIN_SAFE_INTEGER &&
-                  rc <= Number.MAX_SAFE_INTEGER
-                ) {
-                  return Number(rc).valueOf();
-                }
-                return rc;
-              } else {
-                const rc = capi.sqlite3_column_double(this.pointer, ndx);
-                if (
-                  rc > Number.MAX_SAFE_INTEGER ||
-                  rc < Number.MIN_SAFE_INTEGER
-                ) {
-                  toss3("Integer is out of range for JS integer range: " + rc);
-                }
-
-                return util.isInt32(rc) ? rc | 0 : rc;
-              }
-            }
-            case capi.SQLITE_FLOAT:
-              return capi.sqlite3_column_double(this.pointer, ndx);
-            case capi.SQLITE_TEXT:
-              return capi.sqlite3_column_text(this.pointer, ndx);
-            case capi.SQLITE_BLOB: {
-              const n = capi.sqlite3_column_bytes(this.pointer, ndx),
-                ptr = capi.sqlite3_column_blob(this.pointer, ndx),
-                rc = new Uint8Array(n);
-              if (n) {
-                rc.set(wasm.heap8u().slice(Number(ptr), Number(ptr) + n), 0);
-                if (this.db._blobXfer instanceof Array) {
-                  this.db._blobXfer.push(rc.buffer);
-                }
-              }
-              return rc;
-            }
-            default:
-              toss3(
-                "Don't know how to translate",
-                "type of result column #" + ndx + ".",
-              );
-          }
-          toss3("Not reached.");
+          return __stmtGetColumn(this, ndx, asType);
         },
 
         getInt: function (ndx) {
@@ -11025,35 +11332,9 @@ async function sqlite3InitModule(moduleArg = {}) {
         DB,
         Stmt,
       };
-
-      if (util.isUIThread()) {
-        sqlite3.oo1.JsStorageDb = function (storageName = "session") {
-          const opt = dbCtorHelper.normalizeArgs(...arguments);
-          storageName = opt.filename;
-          if ("session" !== storageName && "local" !== storageName) {
-            toss3("JsStorageDb db name must be one of 'session' or 'local'.");
-          }
-          opt.vfs = "kvvfs";
-          dbCtorHelper.call(this, opt);
-        };
-        const jdb = sqlite3.oo1.JsStorageDb;
-        jdb.prototype = Object.create(DB.prototype);
-
-        jdb.clearStorage = capi.sqlite3_js_kvvfs_clear;
-
-        jdb.prototype.clearStorage = function () {
-          return jdb.clearStorage(affirmDbOpen(this).filename);
-        };
-
-        jdb.storageSize = capi.sqlite3_js_kvvfs_size;
-
-        jdb.prototype.storageSize = function () {
-          return jdb.storageSize(affirmDbOpen(this).filename);
-        };
-      }
     });
 
-    globalThis.sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
+    sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
       const util = sqlite3.util;
       sqlite3.initWorker1API = function () {
         "use strict";
@@ -11217,7 +11498,7 @@ async function sqlite3InitModule(moduleArg = {}) {
               };
             }
             try {
-              const changeCount = rc.countChanges
+              const changeCount = !!rc.countChanges
                 ? db.changes(true, 64 === rc.countChanges)
                 : undefined;
               db.exec(rc);
@@ -11225,7 +11506,7 @@ async function sqlite3InitModule(moduleArg = {}) {
                 rc.changeCount =
                   db.changes(true, 64 === rc.countChanges) - changeCount;
               }
-              const lastInsertRowId = rc.lastInsertRowId
+              const lastInsertRowId = !!rc.lastInsertRowId
                 ? sqlite3.capi.sqlite3_last_insert_rowid(db)
                 : undefined;
               if (undefined !== lastInsertRowId) {
@@ -11338,7 +11619,7 @@ async function sqlite3InitModule(moduleArg = {}) {
     });
 
     ("use strict");
-    globalThis.sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
+    sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
       const wasm = sqlite3.wasm,
         capi = sqlite3.capi,
         toss = sqlite3.util.toss3;
@@ -11391,7 +11672,7 @@ async function sqlite3InitModule(moduleArg = {}) {
     });
 
     ("use strict");
-    globalThis.sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
+    sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
       if (!sqlite3.wasm.exports.sqlite3_declare_vtab) {
         return;
       }
@@ -11461,10 +11742,7 @@ async function sqlite3InitModule(moduleArg = {}) {
 
           unget: (pCObj) => __xWrap(pCObj, true),
 
-          dispose: (pCObj) => {
-            const o = __xWrap(pCObj, true);
-            if (o) o.dispose();
-          },
+          dispose: (pCObj) => __xWrap(pCObj, true)?.dispose?.(),
         });
       };
 
@@ -11488,6 +11766,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         else if (err instanceof sqlite3.SQLite3Error) rc = err.resultCode;
         return rc || capi.SQLITE_ERROR;
       };
+
       vtab.xError.errorReporter = 1
         ? sqlite3.config.error.bind(sqlite3.config)
         : false;
@@ -11598,562 +11877,1125 @@ async function sqlite3InitModule(moduleArg = {}) {
       };
     });
 
-    ("use strict");
-    globalThis.sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
-      const installOpfsVfs = function callee(options) {
+    sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
+      // This Worker has no localStorage or sessionStorage.
+      const kvvfs = sqlite3.capi.sqlite3_vfs_find("kvvfs");
+      if (kvvfs) sqlite3.capi.sqlite3_vfs_unregister(kvvfs);
+    });
+
+    sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
+      "use strict";
+      if (
+        sqlite3.config.disable?.vfs?.opfs &&
+        sqlite3.config.disable.vfs["opfs-vfs"]
+      ) {
+        return;
+      }
+      const toss = sqlite3.util.toss,
+        capi = sqlite3.capi,
+        util = sqlite3.util,
+        wasm = sqlite3.wasm;
+
+      const opfsUtil = (sqlite3.opfs = Object.create(null));
+
+      opfsUtil.thisThreadHasOPFS = () => {
+        return (
+          globalThis.FileSystemHandle &&
+          globalThis.FileSystemDirectoryHandle &&
+          globalThis.FileSystemFileHandle &&
+          globalThis.FileSystemFileHandle.prototype.createSyncAccessHandle &&
+          navigator?.storage?.getDirectory
+        );
+      };
+
+      opfsUtil.getRootDir = async function f() {
+        return (f.promise ??= navigator.storage
+          .getDirectory()
+          .then((d) => {
+            opfsUtil.rootDirectory = d;
+            return d;
+          })
+          .catch((e) => {
+            delete f.promise;
+            throw e;
+          }));
+      };
+
+      opfsUtil.getResolvedPath = function (filename, splitIt) {
+        const p = new URL(filename, "file://irrelevant").pathname;
+        return splitIt ? p.split("/").filter((v) => !!v) : p;
+      };
+
+      opfsUtil.getDirForFilename = async function f(
+        absFilename,
+        createDirs = false,
+      ) {
+        const path = opfsUtil.getResolvedPath(absFilename, true);
+        const filename = path.pop();
+        let dh = await opfsUtil.getRootDir();
+        for (const dirName of path) {
+          if (dirName) {
+            dh = await dh.getDirectoryHandle(dirName, { create: !!createDirs });
+          }
+        }
+        return [dh, filename];
+      };
+
+      opfsUtil.mkdir = async function (absDirName) {
+        try {
+          await opfsUtil.getDirForFilename(absDirName + "/filepart", true);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      };
+
+      opfsUtil.entryExists = async function (fsEntryName) {
+        try {
+          const [dh, fn] = await opfsUtil.getDirForFilename(fsEntryName);
+          await dh.getFileHandle(fn);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      };
+
+      opfsUtil.randomFilename = function f(len = 16) {
+        if (!f._chars) {
+          f._chars =
+            "abcdefghijklmnopqrstuvwxyz" +
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ" +
+            "012346789";
+          f._n = f._chars.length;
+        }
+        const a = [];
+        let i = 0;
+        for (; i < len; ++i) {
+          const ndx = (Math.random() * (f._n * 64)) % f._n | 0;
+          a[i] = f._chars[ndx];
+        }
+        return a.join("");
+      };
+
+      opfsUtil.treeList = async function () {
+        const doDir = async function callee(dirHandle, tgt) {
+          tgt.name = dirHandle.name;
+          tgt.dirs = [];
+          tgt.files = [];
+          for await (const handle of dirHandle.values()) {
+            if ("directory" === handle.kind) {
+              const subDir = Object.create(null);
+              tgt.dirs.push(subDir);
+              await callee(handle, subDir);
+            } else {
+              tgt.files.push(handle.name);
+            }
+          }
+        };
+        const root = Object.create(null);
+        const dir = await opfsUtil.getRootDir();
+        await doDir(dir, root);
+        return root;
+      };
+
+      opfsUtil.rmfr = async function () {
+        const rd = await opfsUtil.getRootDir();
+        const dir = rd,
+          opt = { recurse: true };
+        for await (const handle of dir.values()) {
+          dir.removeEntry(handle.name, opt);
+        }
+      };
+
+      opfsUtil.unlink = async function (
+        fsEntryName,
+        recursive = false,
+        throwOnError = false,
+      ) {
+        try {
+          const [hDir, filenamePart] = await opfsUtil.getDirForFilename(
+            fsEntryName,
+            false,
+          );
+          await hDir.removeEntry(filenamePart, { recursive });
+          return true;
+        } catch (e) {
+          if (throwOnError) {
+            throw new Error("unlink(", arguments[0], ") failed: " + e.message, {
+              cause: e,
+            });
+          }
+          return false;
+        }
+      };
+
+      opfsUtil.traverse = async function (opt) {
+        const defaultOpt = {
+          recursive: true,
+          directory: await opfsUtil.getRootDir(),
+        };
+        if ("function" === typeof opt) {
+          opt = { callback: opt };
+        }
+        opt = Object.assign(defaultOpt, opt || {});
+        const doDir = async function callee(dirHandle, depth) {
+          for await (const handle of dirHandle.values()) {
+            if (false === opt.callback(handle, dirHandle, depth)) return false;
+            else if (opt.recursive && "directory" === handle.kind) {
+              if (false === (await callee(handle, depth + 1))) break;
+            }
+          }
+        };
+        doDir(opt.directory, 0);
+      };
+
+      const importDbChunked = async function (filename, callback) {
+        const [hDir, fnamePart] = await opfsUtil.getDirForFilename(
+          filename,
+          true,
+        );
+        const hFile = await hDir.getFileHandle(fnamePart, { create: true });
+        let sah = await hFile.createSyncAccessHandle();
+        let nWrote = 0,
+          chunk,
+          checkedHeader = false,
+          err = false;
+        try {
+          sah.truncate(0);
+          while (undefined !== (chunk = await callback())) {
+            if (chunk instanceof ArrayBuffer) chunk = new Uint8Array(chunk);
+            if (!checkedHeader && 0 === nWrote && chunk.byteLength >= 15) {
+              util.affirmDbHeader(chunk);
+              checkedHeader = true;
+            }
+            sah.write(chunk, { at: nWrote });
+            nWrote += chunk.byteLength;
+          }
+          if (nWrote < 512 || 0 !== nWrote % 512) {
+            toss(
+              "Input size",
+              nWrote,
+              "is not correct for an SQLite database.",
+            );
+          }
+          if (!checkedHeader) {
+            const header = new Uint8Array(20);
+            sah.read(header, { at: 0 });
+            util.affirmDbHeader(header);
+          }
+          sah.write(new Uint8Array([1, 1]), { at: 18 });
+          return nWrote;
+        } catch (e) {
+          await sah.close();
+          sah = undefined;
+          await hDir.removeEntry(fnamePart).catch(() => {});
+          throw e;
+        } finally {
+          if (sah) await sah.close();
+        }
+      };
+
+      opfsUtil.importDb = async function (filename, bytes) {
+        if (bytes instanceof Function) {
+          return importDbChunked(filename, bytes);
+        }
+        if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
+        util.affirmIsDb(bytes);
+        const n = bytes.byteLength;
+        const [hDir, fnamePart] = await opfsUtil.getDirForFilename(
+          filename,
+          true,
+        );
+        let sah,
+          err,
+          nWrote = 0;
+        try {
+          const hFile = await hDir.getFileHandle(fnamePart, { create: true });
+          sah = await hFile.createSyncAccessHandle();
+          sah.truncate(0);
+          nWrote = sah.write(bytes, { at: 0 });
+          if (nWrote != n) {
+            toss("Expected to write " + n + " bytes but wrote " + nWrote + ".");
+          }
+          sah.write(new Uint8Array([1, 1]), { at: 18 });
+          return nWrote;
+        } catch (e) {
+          if (sah) {
+            await sah.close();
+            sah = undefined;
+          }
+          await hDir.removeEntry(fnamePart).catch(() => {});
+          throw e;
+        } finally {
+          if (sah) await sah.close();
+        }
+      };
+
+      opfsUtil.vfsInstallationFeatureCheck = function (vfsName) {
         if (!globalThis.SharedArrayBuffer || !globalThis.Atomics) {
-          return Promise.reject(
-            new Error(
-              "Cannot install OPFS: Missing SharedArrayBuffer and/or Atomics. " +
-                "The server must emit the COOP/COEP response headers to enable those. " +
-                "See https://sqlite.org/wasm/doc/trunk/persistence.md#coop-coep",
-            ),
+          toss(
+            "Cannot install OPFS: Missing SharedArrayBuffer and/or Atomics.",
+            "The server must emit the COOP/COEP response headers to enable those.",
+            "See https://sqlite.org/wasm/doc/trunk/persistence.md#coop-coep",
           );
         } else if ("undefined" === typeof WorkerGlobalScope) {
-          return Promise.reject(
-            new Error(
-              "The OPFS sqlite3_vfs cannot run in the main thread " +
-                "because it requires Atomics.wait().",
-            ),
+          toss(
+            "The OPFS sqlite3_vfs cannot run in the main thread",
+            "because it requires Atomics.wait().",
           );
         } else if (
           !globalThis.FileSystemHandle ||
           !globalThis.FileSystemDirectoryHandle ||
-          !globalThis.FileSystemFileHandle ||
-          !globalThis.FileSystemFileHandle.prototype.createSyncAccessHandle ||
+          !globalThis.FileSystemFileHandle?.prototype?.createSyncAccessHandle ||
           !navigator?.storage?.getDirectory
         ) {
-          return Promise.reject(new Error("Missing required OPFS APIs."));
+          toss("Missing required OPFS APIs.");
+        } else if ("opfs-wl" === vfsName && !globalThis.Atomics.waitAsync) {
+          toss(
+            "The",
+            vfsName,
+            "VFS requires Atomics.waitAsync(), which is not available.",
+          );
         }
-        if (!options || "object" !== typeof options) {
-          options = Object.create(null);
-        }
+      };
+
+      opfsUtil.initOptions = function callee(vfsName, options) {
         const urlParams = new URL(globalThis.location.href).searchParams;
-        if (urlParams.has("opfs-disable")) {
-          return Promise.resolve(sqlite3);
+        if (urlParams.has(vfsName + "-disable")) {
+          return;
         }
-        if (undefined === options.verbose) {
-          options.verbose = urlParams.has("opfs-verbose")
-            ? +urlParams.get("opfs-verbose") || 2
-            : 1;
+        try {
+          opfsUtil.vfsInstallationFeatureCheck(vfsName);
+        } catch (e) {
+          return;
         }
-        if (undefined === options.sanityChecks) {
-          options.sanityChecks = urlParams.has("opfs-sanity-check");
-        }
-        if (undefined === options.proxyUri) {
-          options.proxyUri = callee.defaultProxyUri;
-        }
+        options = util.nu(options);
+        options.vfsName = vfsName;
+        options.verbose ??= urlParams.has("opfs-verbose")
+          ? +urlParams.get("opfs-verbose")
+          : 1;
+        options.sanityChecks ??= urlParams.has("opfs-sanity-check");
 
-        if ("function" === typeof options.proxyUri) {
-          options.proxyUri = options.proxyUri();
-        }
-        const thePromise = new Promise(function (
-          promiseResolve_,
-          promiseReject_,
-        ) {
-          const loggers = [
-            sqlite3.config.error,
-            sqlite3.config.warn,
-            sqlite3.config.log,
-          ];
-          const logImpl = (level, ...args) => {
-            if (options.verbose > level)
-              loggers[level]("OPFS syncer:", ...args);
-          };
-          const log = (...args) => logImpl(2, ...args);
-          const warn = (...args) => logImpl(1, ...args);
-          const error = (...args) => logImpl(0, ...args);
-          const toss = sqlite3.util.toss;
-          const capi = sqlite3.capi;
-          const util = sqlite3.util;
-          const wasm = sqlite3.wasm;
-          const sqlite3_vfs = capi.sqlite3_vfs;
-          const sqlite3_file = capi.sqlite3_file;
-          const sqlite3_io_methods = capi.sqlite3_io_methods;
+        return (opfsUtil.options = options);
+      };
 
-          const opfsUtil = Object.create(null);
+      opfsUtil.createVfsState = function () {
+        const state = util.nu();
+        const options = opfsUtil.options;
+        state.verbose = options.verbose;
 
-          const thisThreadHasOPFS = () => {
-            return (
-              globalThis.FileSystemHandle &&
-              globalThis.FileSystemDirectoryHandle &&
-              globalThis.FileSystemFileHandle &&
-              globalThis.FileSystemFileHandle.prototype
-                .createSyncAccessHandle &&
-              navigator?.storage?.getDirectory
-            );
-          };
+        const loggers = [
+          sqlite3.config.error,
+          sqlite3.config.warn,
+          sqlite3.config.log,
+        ];
+        const vfsName =
+          options.vfsName || toss("Maintenance required: missing VFS name");
+        const logImpl = (level, ...args) => {
+          if (state.verbose > level) loggers[level](vfsName + ":", ...args);
+        };
+        const log = (...args) => logImpl(2, ...args),
+          warn = (...args) => logImpl(1, ...args),
+          error = (...args) => logImpl(0, ...args),
+          capi = sqlite3.capi,
+          wasm = sqlite3.wasm;
 
-          opfsUtil.metrics = {
-            dump: function () {
-              let k,
-                n = 0,
-                t = 0,
-                w = 0;
-              for (k in state.opIds) {
-                const m = metrics[k];
-                n += m.count;
-                t += m.time;
-                w += m.wait;
-                m.avgTime = m.count && m.time ? m.time / m.count : 0;
-                m.avgWait = m.count && m.wait ? m.wait / m.count : 0;
-              }
-              sqlite3.config.log(
-                globalThis.location.href,
-                "metrics for",
-                globalThis.location.href,
-                ":",
-                metrics,
-                "\nTotal of",
-                n,
-                "op(s) for",
-                t,
-                "ms (incl. " + w + " ms of waiting on the async side)",
-              );
-              sqlite3.config.log("Serialization metrics:", metrics.s11n);
-              W.postMessage({ type: "opfs-async-metrics" });
-            },
-            reset: function () {
-              let k;
-              const r = (m) => (m.count = m.time = m.wait = 0);
-              for (k in state.opIds) {
-                r((metrics[k] = Object.create(null)));
-              }
-              let s = (metrics.s11n = Object.create(null));
-              s = s.serialize = Object.create(null);
-              s.count = s.time = 0;
-              s = metrics.s11n.deserialize = Object.create(null);
-              s.count = s.time = 0;
-            },
-          };
-          const opfsIoMethods = new sqlite3_io_methods();
-          const opfsVfs = new sqlite3_vfs().addOnDispose(() =>
-            opfsIoMethods.dispose(),
-          );
-          let promiseWasRejected = undefined;
-          const promiseReject = (err) => {
-            promiseWasRejected = true;
-            opfsVfs.dispose();
-            return promiseReject_(err);
-          };
-          const promiseResolve = () => {
-            promiseWasRejected = false;
-            return promiseResolve_(sqlite3);
-          };
-          // Tag(refactor): load opfs files
-          let W;
-          try {
-            W = new Worker(new URL(options.proxyUri, import.meta.url));
-          } catch (e) {
-            promiseReject(e);
-            return;
-          }
-          setTimeout(() => {
-            if (undefined === promiseWasRejected) {
-              promiseReject(
-                new Error("Timeout while waiting for OPFS async proxy worker."),
-              );
+        const opfsVfs = (state.vfs = new capi.sqlite3_vfs());
+        const opfsIoMethods = (opfsVfs.ioMethods =
+          new capi.sqlite3_io_methods());
+
+        opfsIoMethods.$iVersion = 1;
+        opfsVfs.$iVersion = 2;
+        opfsVfs.$szOsFile = capi.sqlite3_file.structInfo.sizeof;
+        opfsVfs.$mxPathname = 1024;
+        opfsVfs.$zName = wasm.allocCString(vfsName);
+        opfsVfs.addOnDispose("$zName", opfsVfs.$zName, opfsIoMethods);
+
+        opfsVfs.metrics = util.nu({
+          counters: util.nu(),
+          dump: function () {
+            let k,
+              n = 0,
+              t = 0,
+              w = 0;
+            for (k in state.opIds) {
+              const m = metrics[k];
+              n += m.count;
+              t += m.time;
+              w += m.wait;
+              m.avgTime = m.count && m.time ? m.time / m.count : 0;
+              m.avgWait = m.count && m.wait ? m.wait / m.count : 0;
             }
-          }, 4000);
-          W._originalOnError = W.onerror;
-          W.onerror = function (err) {
-            error("Error initializing OPFS asyncer:", err);
-            promiseReject(
-              new Error(
-                "Loading OPFS async Worker failed for unknown reasons.",
-              ),
+            sqlite3.config.log(
+              globalThis.location.href,
+              "metrics for",
+              globalThis.location.href,
+              ":",
+              metrics,
+              "\nTotal of",
+              n,
+              "op(s) for",
+              t,
+              "ms (incl. " + w + " ms of waiting on the async side)",
             );
-          };
-          const pDVfs = capi.sqlite3_vfs_find(null);
-          const dVfs = pDVfs ? new sqlite3_vfs(pDVfs) : null;
-          opfsIoMethods.$iVersion = 1;
-          opfsVfs.$iVersion = 2;
-          opfsVfs.$szOsFile = capi.sqlite3_file.structInfo.sizeof;
-          opfsVfs.$mxPathname = 1024;
-          opfsVfs.$zName = wasm.allocCString("opfs");
+            sqlite3.config.log(
+              "Serialization metrics:",
+              opfsVfs.metrics.counters.s11n,
+            );
+            opfsVfs.worker?.postMessage?.({ type: "opfs-async-metrics" });
+          },
+          reset: function () {
+            let k;
+            const r = (m) => (m.count = m.time = m.wait = 0);
+            const m = opfsVfs.metrics.counters;
+            for (k in state.opIds) {
+              r((m[k] = Object.create(null)));
+            }
+            let s = (m.s11n = Object.create(null));
+            s = s.serialize = Object.create(null);
+            s.count = s.time = 0;
+            s = m.s11n.deserialize = Object.create(null);
+            s.count = s.time = 0;
+          },
+        });
 
-          opfsVfs.$xDlOpen =
-            opfsVfs.$xDlError =
-            opfsVfs.$xDlSym =
-            opfsVfs.$xDlClose =
-              null;
-          opfsVfs.addOnDispose(
-            "$zName",
-            opfsVfs.$zName,
-            "cleanup default VFS wrapper",
-            () => (dVfs ? dVfs.dispose() : null),
-          );
+        state.asyncIdleWaitTime = 150;
 
-          const state = Object.create(null);
-          state.verbose = options.verbose;
-          state.littleEndian = (() => {
-            const buffer = new ArrayBuffer(2);
-            new DataView(buffer).setInt16(0, 256, true);
+        state.asyncS11nExceptions = 1;
 
-            return new Int16Array(buffer)[0] === 256;
-          })();
+        state.fileBufferSize = 1024 * 64;
+        state.sabS11nOffset = state.fileBufferSize;
 
-          state.asyncIdleWaitTime = 150;
+        state.sabS11nSize = opfsVfs.$mxPathname * 2;
 
-          state.asyncS11nExceptions = 1;
+        state.sabIO = new SharedArrayBuffer(
+          state.fileBufferSize + state.sabS11nSize,
+        );
 
-          state.fileBufferSize = 1024 * 64;
-          state.sabS11nOffset = state.fileBufferSize;
+        state.opIds = Object.create(null);
+        {
+          let i = 0;
 
-          state.sabS11nSize = opfsVfs.$mxPathname * 2;
+          state.opIds.whichOp = i++;
 
-          state.sabIO = new SharedArrayBuffer(
-            state.fileBufferSize + state.sabS11nSize,
-          );
-          state.opIds = Object.create(null);
-          const metrics = Object.create(null);
-          {
+          state.opIds.rc = i++;
+
+          state.opIds.xAccess = i++;
+          state.opIds.xClose = i++;
+          state.opIds.xDelete = i++;
+          state.opIds.xDeleteNoWait = i++;
+          state.opIds.xFileSize = i++;
+          state.opIds.xLock = i++;
+          state.opIds.xOpen = i++;
+          state.opIds.xRead = i++;
+          state.opIds.xSleep = i++;
+          state.opIds.xSync = i++;
+          state.opIds.xTruncate = i++;
+          state.opIds.xUnlock = i++;
+          state.opIds.xWrite = i++;
+          state.opIds.mkdir = i++;
+
+          state.opIds["opfs-async-metrics"] = i++;
+          state.opIds["opfs-async-shutdown"] = i++;
+
+          state.opIds.retry = i++;
+          state.sabOP = new SharedArrayBuffer(i * 4);
+        }
+
+        state.sq3Codes = Object.create(null);
+        for (const k of [
+          "SQLITE_ACCESS_EXISTS",
+          "SQLITE_ACCESS_READWRITE",
+          "SQLITE_BUSY",
+          "SQLITE_CANTOPEN",
+          "SQLITE_ERROR",
+          "SQLITE_IOERR",
+          "SQLITE_IOERR_ACCESS",
+          "SQLITE_IOERR_CLOSE",
+          "SQLITE_IOERR_DELETE",
+          "SQLITE_IOERR_FSYNC",
+          "SQLITE_IOERR_LOCK",
+          "SQLITE_IOERR_READ",
+          "SQLITE_IOERR_SHORT_READ",
+          "SQLITE_IOERR_TRUNCATE",
+          "SQLITE_IOERR_UNLOCK",
+          "SQLITE_IOERR_WRITE",
+          "SQLITE_LOCK_EXCLUSIVE",
+          "SQLITE_LOCK_NONE",
+          "SQLITE_LOCK_PENDING",
+          "SQLITE_LOCK_RESERVED",
+          "SQLITE_LOCK_SHARED",
+          "SQLITE_LOCKED",
+          "SQLITE_MISUSE",
+          "SQLITE_NOTFOUND",
+          "SQLITE_OPEN_CREATE",
+          "SQLITE_OPEN_DELETEONCLOSE",
+          "SQLITE_OPEN_MAIN_DB",
+          "SQLITE_OPEN_READONLY",
+          "SQLITE_LOCK_NONE",
+          "SQLITE_LOCK_SHARED",
+          "SQLITE_LOCK_RESERVED",
+          "SQLITE_LOCK_PENDING",
+          "SQLITE_LOCK_EXCLUSIVE",
+        ]) {
+          state.sq3Codes[k] =
+            capi[k] ?? toss("Maintenance required: not found:", k);
+        }
+
+        state.opfsFlags = Object.assign(Object.create(null), {
+          OPFS_UNLOCK_ASAP: 0x01,
+
+          OPFS_UNLINK_BEFORE_OPEN: 0x02,
+
+          defaultUnlockAsap: false,
+        });
+
+        opfsVfs.metrics.reset();
+        const metrics = opfsVfs.metrics.counters;
+
+        const opRun = (opfsVfs.opRun = (op, ...args) => {
+          const opNdx =
+            state.opIds[op] || toss(opfsVfs.vfsName + ": Invalid op ID:", op);
+          state.s11n.serialize(...args);
+          Atomics.store(state.sabOPView, state.opIds.rc, -1);
+          Atomics.store(state.sabOPView, state.opIds.whichOp, opNdx);
+          Atomics.notify(state.sabOPView, state.opIds.whichOp);
+          const t = performance.now();
+          // A lost proxy reply must fail before the Worker bridge's 5s timeout.
+          Atomics.wait(state.sabOPView, state.opIds.rc, -1, 3000);
+          const rc = Atomics.load(state.sabOPView, state.opIds.rc);
+          metrics[op].wait += performance.now() - t;
+          if (rc && state.asyncS11nExceptions) {
+            const err = state.s11n.deserialize();
+            if (err) error(op + "() async error:", ...err);
+          }
+          return rc;
+        });
+
+        const opTimer = Object.create(null);
+        opTimer.op = undefined;
+        opTimer.start = undefined;
+        const mTimeStart = (opfsVfs.mTimeStart = (op) => {
+          opTimer.start = performance.now();
+          opTimer.op = op;
+          ++metrics[op].count;
+        });
+        const mTimeEnd = (opfsVfs.mTimeEnd = () =>
+          (metrics[opTimer.op].time += performance.now() - opTimer.start));
+
+        const __openFiles = (opfsVfs.__openFiles = Object.create(null));
+
+        const ioSyncWrappers = (opfsVfs.ioSyncWrappers = util.nu({
+          xCheckReservedLock: function (pFile, pOut) {
+            wasm.poke(pOut, 0, "i32");
+            return 0;
+          },
+          xClose: function (pFile) {
+            mTimeStart("xClose");
+            let rc = 0;
+            const f = __openFiles[pFile];
+            if (f) {
+              delete __openFiles[pFile];
+              rc = opRun("xClose", pFile);
+              if (f.sq3File) f.sq3File.dispose();
+            }
+            mTimeEnd();
+            return rc;
+          },
+          xDeviceCharacteristics: function (pFile) {
+            return capi.SQLITE_IOCAP_UNDELETABLE_WHEN_OPEN;
+          },
+          xFileControl: function (pFile, opId, pArg) {
+            return capi.SQLITE_NOTFOUND;
+          },
+          xFileSize: function (pFile, pSz64) {
+            mTimeStart("xFileSize");
+            let rc = opRun("xFileSize", pFile);
+            if (0 == rc) {
+              try {
+                const sz = state.s11n.deserialize()[0];
+                wasm.poke(pSz64, sz, "i64");
+              } catch (e) {
+                error("Unexpected error reading xFileSize() result:", e);
+                rc = state.sq3Codes.SQLITE_IOERR;
+              }
+            }
+            mTimeEnd();
+            return rc;
+          },
+          xRead: function (pFile, pDest, n, offset64) {
+            mTimeStart("xRead");
+            const f = __openFiles[pFile];
+            let rc;
+            try {
+              rc = opRun("xRead", pFile, n, Number(offset64));
+              if (0 === rc || capi.SQLITE_IOERR_SHORT_READ === rc) {
+                wasm.heap8u().set(f.sabView.subarray(0, n), Number(pDest));
+              }
+            } catch (e) {
+              error("xRead(", arguments, ") failed:", e, f);
+              rc = capi.SQLITE_IOERR_READ;
+            }
+            mTimeEnd();
+            return rc;
+          },
+          xSync: function (pFile, flags) {
+            mTimeStart("xSync");
+            const rc = opRun("xSync", pFile, flags);
+            mTimeEnd();
+            return rc;
+          },
+          xTruncate: function (pFile, sz64) {
+            mTimeStart("xTruncate");
+            const rc = opRun("xTruncate", pFile, Number(sz64));
+            mTimeEnd();
+            return rc;
+          },
+          xWrite: function (pFile, pSrc, n, offset64) {
+            mTimeStart("xWrite");
+            const f = __openFiles[pFile];
+            let rc;
+            try {
+              f.sabView.set(
+                wasm.heap8u().subarray(Number(pSrc), Number(pSrc) + n),
+              );
+              rc = opRun("xWrite", pFile, n, Number(offset64));
+            } catch (e) {
+              error("xWrite(", arguments, ") failed:", e, f);
+              rc = capi.SQLITE_IOERR_WRITE;
+            }
+            mTimeEnd();
+            return rc;
+          },
+        }));
+
+        const vfsSyncWrappers = (opfsVfs.vfsSyncWrappers = {
+          xAccess: function (pVfs, zName, flags, pOut) {
+            mTimeStart("xAccess");
+            const rc = opRun("xAccess", wasm.cstrToJs(zName));
+            wasm.poke(pOut, rc ? 0 : 1, "i32");
+            mTimeEnd();
+            return 0;
+          },
+          xCurrentTime: function (pVfs, pOut) {
+            wasm.poke(
+              pOut,
+              2440587.5 + new Date().getTime() / 86400000,
+              "double",
+            );
+            return 0;
+          },
+          xCurrentTimeInt64: function (pVfs, pOut) {
+            wasm.poke(pOut, 2440587.5 * 86400000 + new Date().getTime(), "i64");
+            return 0;
+          },
+          xDelete: function (pVfs, zName, doSyncDir) {
+            mTimeStart("xDelete");
+            const rc = opRun("xDelete", wasm.cstrToJs(zName), doSyncDir, false);
+            mTimeEnd();
+            return rc;
+          },
+          xFullPathname: function (pVfs, zName, nOut, pOut) {
+            const i = wasm.cstrncpy(pOut, zName, nOut);
+            return i < nOut ? 0 : capi.SQLITE_CANTOPEN;
+          },
+          xGetLastError: function (pVfs, nOut, pOut) {
+            sqlite3.config.warn(
+              "OPFS xGetLastError() has nothing sensible to return.",
+            );
+            return 0;
+          },
+
+          xOpen: function f(pVfs, zName, pFile, flags, pOutFlags) {
+            mTimeStart("xOpen");
+            let opfsFlags = 0;
+            let jzName, zToFree;
+            if (!zName) {
+              jzName = opfsUtil.randomFilename();
+              zName = zToFree = wasm.allocCString(jzName);
+            } else if (wasm.isPtr(zName)) {
+              if (capi.sqlite3_uri_boolean(zName, "opfs-unlock-asap", 0)) {
+                opfsFlags |= state.opfsFlags.OPFS_UNLOCK_ASAP;
+              }
+              if (capi.sqlite3_uri_boolean(zName, "delete-before-open", 0)) {
+                opfsFlags |= state.opfsFlags.OPFS_UNLINK_BEFORE_OPEN;
+              }
+              jzName = wasm.cstrToJs(zName);
+            } else {
+              sqlite3.config.error("Impossible zName value in xOpen?", zName);
+              return capi.SQLITE_CANTOPEN;
+            }
+            const fh = util.nu({
+              fid: pFile,
+              filename: jzName,
+              sab: new SharedArrayBuffer(state.fileBufferSize),
+              flags: flags,
+              readOnly:
+                !(capi.SQLITE_OPEN_CREATE & flags) &&
+                !!(flags & capi.SQLITE_OPEN_READONLY),
+            });
+            const rc = opRun("xOpen", pFile, jzName, flags, opfsFlags);
+            if (rc) {
+              if (zToFree) wasm.dealloc(zToFree);
+            } else {
+              if (fh.readOnly) {
+                wasm.poke(pOutFlags, capi.SQLITE_OPEN_READONLY, "i32");
+              }
+              __openFiles[pFile] = fh;
+              fh.sabView = state.sabFileBufView;
+              fh.sq3File = new capi.sqlite3_file(pFile);
+              if (zToFree) fh.sq3File.addOnDispose(zToFree);
+              fh.sq3File.$pMethods = opfsIoMethods.pointer;
+              fh.lockType = capi.SQLITE_LOCK_NONE;
+            }
+            mTimeEnd();
+            return rc;
+          },
+        });
+
+        const pDVfs = capi.sqlite3_vfs_find(null);
+        if (pDVfs) {
+          const dVfs = new capi.sqlite3_vfs(pDVfs);
+          opfsVfs.$xRandomness = dVfs.$xRandomness;
+          opfsVfs.$xSleep = dVfs.$xSleep;
+          dVfs.dispose();
+        }
+        if (!opfsVfs.$xRandomness) {
+          opfsVfs.vfsSyncWrappers.xRandomness = function (pVfs, nOut, pOut) {
+            const heap = wasm.heap8u();
             let i = 0;
+            const npOut = Number(pOut);
+            for (; i < nOut; ++i)
+              heap[npOut + i] = (Math.random() * 255000) & 0xff;
+            return i;
+          };
+        }
+        if (!opfsVfs.$xSleep) {
+          opfsVfs.vfsSyncWrappers.xSleep = function (pVfs, ms) {
+            mTimeStart("xSleep");
+            Atomics.wait(state.sabOPView, state.opIds.xSleep, 0, ms);
+            mTimeEnd();
+            return 0;
+          };
+        }
 
-            state.opIds.whichOp = i++;
+        const initS11n = function () {
+          if (state.s11n) return state.s11n;
+          const textDecoder = new TextDecoder(),
+            textEncoder = new TextEncoder(),
+            viewU8 = new Uint8Array(
+              state.sabIO,
+              state.sabS11nOffset,
+              state.sabS11nSize,
+            ),
+            viewDV = new DataView(
+              state.sabIO,
+              state.sabS11nOffset,
+              state.sabS11nSize,
+            );
+          state.s11n = Object.create(null);
 
-            state.opIds.rc = i++;
+          const TypeIds = Object.create(null);
+          TypeIds.number = {
+            id: 1,
+            size: 8,
+            getter: "getFloat64",
+            setter: "setFloat64",
+          };
+          TypeIds.bigint = {
+            id: 2,
+            size: 8,
+            getter: "getBigInt64",
+            setter: "setBigInt64",
+          };
+          TypeIds.boolean = {
+            id: 3,
+            size: 4,
+            getter: "getInt32",
+            setter: "setInt32",
+          };
+          TypeIds.string = { id: 4 };
 
-            state.opIds.xAccess = i++;
-            state.opIds.xClose = i++;
-            state.opIds.xDelete = i++;
-            state.opIds.xDeleteNoWait = i++;
-            state.opIds.xFileSize = i++;
-            state.opIds.xLock = i++;
-            state.opIds.xOpen = i++;
-            state.opIds.xRead = i++;
-            state.opIds.xSleep = i++;
-            state.opIds.xSync = i++;
-            state.opIds.xTruncate = i++;
-            state.opIds.xUnlock = i++;
-            state.opIds.xWrite = i++;
-            state.opIds.mkdir = i++;
-            state.opIds["opfs-async-metrics"] = i++;
-            state.opIds["opfs-async-shutdown"] = i++;
-
-            state.opIds.retry = i++;
-            state.sabOP = new SharedArrayBuffer(i * 4);
-            opfsUtil.metrics.reset();
-          }
-
-          state.sq3Codes = Object.create(null);
-          [
-            "SQLITE_ACCESS_EXISTS",
-            "SQLITE_ACCESS_READWRITE",
-            "SQLITE_BUSY",
-            "SQLITE_CANTOPEN",
-            "SQLITE_ERROR",
-            "SQLITE_IOERR",
-            "SQLITE_IOERR_ACCESS",
-            "SQLITE_IOERR_CLOSE",
-            "SQLITE_IOERR_DELETE",
-            "SQLITE_IOERR_FSYNC",
-            "SQLITE_IOERR_LOCK",
-            "SQLITE_IOERR_READ",
-            "SQLITE_IOERR_SHORT_READ",
-            "SQLITE_IOERR_TRUNCATE",
-            "SQLITE_IOERR_UNLOCK",
-            "SQLITE_IOERR_WRITE",
-            "SQLITE_LOCK_EXCLUSIVE",
-            "SQLITE_LOCK_NONE",
-            "SQLITE_LOCK_PENDING",
-            "SQLITE_LOCK_RESERVED",
-            "SQLITE_LOCK_SHARED",
-            "SQLITE_LOCKED",
-            "SQLITE_MISUSE",
-            "SQLITE_NOTFOUND",
-            "SQLITE_OPEN_CREATE",
-            "SQLITE_OPEN_DELETEONCLOSE",
-            "SQLITE_OPEN_MAIN_DB",
-            "SQLITE_OPEN_READONLY",
-          ].forEach((k) => {
-            if (undefined === (state.sq3Codes[k] = capi[k])) {
-              toss("Maintenance required: not found:", k);
+          const getTypeId = (v) =>
+            TypeIds[typeof v] ||
+            toss(
+              "Maintenance required: this value type cannot be serialized.",
+              v,
+            );
+          const getTypeIdById = (tid) => {
+            switch (tid) {
+              case TypeIds.number.id:
+                return TypeIds.number;
+              case TypeIds.bigint.id:
+                return TypeIds.bigint;
+              case TypeIds.boolean.id:
+                return TypeIds.boolean;
+              case TypeIds.string.id:
+                return TypeIds.string;
+              default:
+                toss("Invalid type ID:", tid);
             }
-          });
-          state.opfsFlags = Object.assign(Object.create(null), {
-            OPFS_UNLOCK_ASAP: 0x01,
+          };
 
-            OPFS_UNLINK_BEFORE_OPEN: 0x02,
-
-            defaultUnlockAsap: false,
-          });
-
-          const opRun = (op, ...args) => {
-            const opNdx = state.opIds[op] || toss("Invalid op ID:", op);
-            state.s11n.serialize(...args);
-            Atomics.store(state.sabOPView, state.opIds.rc, -1);
-            Atomics.store(state.sabOPView, state.opIds.whichOp, opNdx);
-            Atomics.notify(state.sabOPView, state.opIds.whichOp);
+          state.s11n.deserialize = function (clear = false) {
             const t = performance.now();
-            // Bounded wait: if the async proxy never acknowledges (e.g. an
-            // exception escaped an operation guard and waitLoop() only logged
-            // it), fail loudly instead of wedging every subsequent database
-            // operation. 3000ms < worker-bridge timeout (5000ms) so the
-            // caller still observes a fast, explicit error.
-            Atomics.wait(state.sabOPView, state.opIds.rc, -1, 3000);
-            const rc = Atomics.load(state.sabOPView, state.opIds.rc);
-            metrics[op].wait += performance.now() - t;
-            if (rc && state.asyncS11nExceptions) {
-              const err = state.s11n.deserialize();
-              if (err) error(op + "() async error:", ...err);
+            const argc = viewU8[0];
+            const rc = argc ? [] : null;
+            if (argc) {
+              const typeIds = [];
+              let offset = 1,
+                i,
+                n,
+                v;
+              for (i = 0; i < argc; ++i, ++offset) {
+                typeIds.push(getTypeIdById(viewU8[offset]));
+              }
+              for (i = 0; i < argc; ++i) {
+                const t = typeIds[i];
+                if (t.getter) {
+                  v = viewDV[t.getter](offset, state.littleEndian);
+                  offset += t.size;
+                } else {
+                  n = viewDV.getInt32(offset, state.littleEndian);
+                  offset += 4;
+                  v = textDecoder.decode(viewU8.slice(offset, offset + n));
+                  offset += n;
+                }
+                rc.push(v);
+              }
             }
+            if (clear) viewU8[0] = 0;
+
             return rc;
           };
 
-          opfsUtil.debug = {
-            asyncShutdown: () => {
-              warn(
-                "Shutting down OPFS async listener. The OPFS VFS will no longer work.",
-              );
-              opRun("opfs-async-shutdown");
-            },
-            asyncRestart: () => {
-              warn(
-                "Attempting to restart OPFS VFS async listener. Might work, might not.",
-              );
-              W.postMessage({ type: "opfs-async-restart" });
-            },
-          };
-
-          const initS11n = () => {
-            if (state.s11n) return state.s11n;
-            const textDecoder = new TextDecoder(),
-              textEncoder = new TextEncoder("utf-8"),
-              viewU8 = new Uint8Array(
-                state.sabIO,
-                state.sabS11nOffset,
-                state.sabS11nSize,
-              ),
-              viewDV = new DataView(
-                state.sabIO,
-                state.sabS11nOffset,
-                state.sabS11nSize,
-              );
-            state.s11n = Object.create(null);
-
-            const TypeIds = Object.create(null);
-            TypeIds.number = {
-              id: 1,
-              size: 8,
-              getter: "getFloat64",
-              setter: "setFloat64",
-            };
-            TypeIds.bigint = {
-              id: 2,
-              size: 8,
-              getter: "getBigInt64",
-              setter: "setBigInt64",
-            };
-            TypeIds.boolean = {
-              id: 3,
-              size: 4,
-              getter: "getInt32",
-              setter: "setInt32",
-            };
-            TypeIds.string = { id: 4 };
-
-            const getTypeId = (v) =>
-              TypeIds[typeof v] ||
-              toss(
-                "Maintenance required: this value type cannot be serialized.",
-                v,
-              );
-            const getTypeIdById = (tid) => {
-              switch (tid) {
-                case TypeIds.number.id:
-                  return TypeIds.number;
-                case TypeIds.bigint.id:
-                  return TypeIds.bigint;
-                case TypeIds.boolean.id:
-                  return TypeIds.boolean;
-                case TypeIds.string.id:
-                  return TypeIds.string;
-                default:
-                  toss("Invalid type ID:", tid);
+          state.s11n.serialize = function (...args) {
+            const t = performance.now();
+            if (args.length) {
+              const typeIds = [];
+              let i = 0,
+                offset = 1;
+              viewU8[0] = args.length & 0xff;
+              for (; i < args.length; ++i, ++offset) {
+                typeIds.push(getTypeId(args[i]));
+                viewU8[offset] = typeIds[i].id;
               }
-            };
-
-            state.s11n.deserialize = function (clear = false) {
-              ++metrics.s11n.deserialize.count;
-              const t = performance.now();
-              const argc = viewU8[0];
-              const rc = argc ? [] : null;
-              if (argc) {
-                const typeIds = [];
-                let offset = 1,
-                  i,
-                  n,
-                  v;
-                for (i = 0; i < argc; ++i, ++offset) {
-                  typeIds.push(getTypeIdById(viewU8[offset]));
-                }
-                for (i = 0; i < argc; ++i) {
-                  const t = typeIds[i];
-                  if (t.getter) {
-                    v = viewDV[t.getter](offset, state.littleEndian);
-                    offset += t.size;
-                  } else {
-                    n = viewDV.getInt32(offset, state.littleEndian);
-                    offset += 4;
-                    v = textDecoder.decode(viewU8.slice(offset, offset + n));
-                    offset += n;
-                  }
-                  rc.push(v);
+              for (i = 0; i < args.length; ++i) {
+                const t = typeIds[i];
+                if (t.setter) {
+                  viewDV[t.setter](offset, args[i], state.littleEndian);
+                  offset += t.size;
+                } else {
+                  const s = textEncoder.encode(args[i]);
+                  viewDV.setInt32(offset, s.byteLength, state.littleEndian);
+                  offset += 4;
+                  viewU8.set(s, offset);
+                  offset += s.byteLength;
                 }
               }
-              if (clear) viewU8[0] = 0;
-
-              metrics.s11n.deserialize.time += performance.now() - t;
-              return rc;
-            };
-
-            state.s11n.serialize = function (...args) {
-              const t = performance.now();
-              ++metrics.s11n.serialize.count;
-              if (args.length) {
-                const typeIds = [];
-                let i = 0,
-                  offset = 1;
-                viewU8[0] = args.length & 0xff;
-                for (; i < args.length; ++i, ++offset) {
-                  typeIds.push(getTypeId(args[i]));
-                  viewU8[offset] = typeIds[i].id;
-                }
-                for (i = 0; i < args.length; ++i) {
-                  const t = typeIds[i];
-                  if (t.setter) {
-                    viewDV[t.setter](offset, args[i], state.littleEndian);
-                    offset += t.size;
-                  } else {
-                    const s = textEncoder.encode(args[i]);
-                    viewDV.setInt32(offset, s.byteLength, state.littleEndian);
-                    offset += 4;
-                    viewU8.set(s, offset);
-                    offset += s.byteLength;
-                  }
-                }
-              } else {
-                viewU8[0] = 0;
-              }
-              metrics.s11n.serialize.time += performance.now() - t;
-            };
-            return state.s11n;
-          };
-
-          const randomFilename = function f(len = 16) {
-            if (!f._chars) {
-              f._chars =
-                "abcdefghijklmnopqrstuvwxyz" +
-                "ABCDEFGHIJKLMNOPQRSTUVWXYZ" +
-                "012346789";
-              f._n = f._chars.length;
+            } else {
+              viewU8[0] = 0;
             }
-            const a = [];
-            let i = 0;
-            for (; i < len; ++i) {
-              const ndx = (Math.random() * (f._n * 64)) % f._n | 0;
-              a[i] = f._chars[ndx];
-            }
-            return a.join("");
           };
 
-          const __openFiles = Object.create(null);
+          return state.s11n;
+        };
+        opfsVfs.initS11n = initS11n;
 
-          const opTimer = Object.create(null);
-          opTimer.op = undefined;
-          opTimer.start = undefined;
-          const mTimeStart = (op) => {
-            opTimer.start = performance.now();
-            opTimer.op = op;
-            ++metrics[op].count;
-          };
-          const mTimeEnd = () =>
-            (metrics[opTimer.op].time += performance.now() - opTimer.start);
-
-          const ioSyncWrappers = {
-            xCheckReservedLock: function (pFile, pOut) {
-              wasm.poke(pOut, 0, "i32");
-              return 0;
-            },
-            xClose: function (pFile) {
-              mTimeStart("xClose");
-              let rc = 0;
-              const f = __openFiles[pFile];
-              if (f) {
-                delete __openFiles[pFile];
-                rc = opRun("xClose", pFile);
-                if (f.sq3File) f.sq3File.dispose();
+        opfsVfs.bindVfs = function (ioMethods, callback) {
+          Object.assign(opfsVfs.ioSyncWrappers, ioMethods);
+          const thePromise = new Promise(function (
+            promiseResolve_,
+            promiseReject_,
+          ) {
+            let promiseWasRejected = undefined;
+            const promiseReject = (err) => {
+              promiseWasRejected = true;
+              opfsVfs.dispose();
+              return promiseReject_(err);
+            };
+            const promiseResolve = () => {
+              try {
+                callback(sqlite3, opfsVfs);
+              } catch (e) {
+                return promiseReject(e);
               }
-              mTimeEnd();
-              return rc;
-            },
-            xDeviceCharacteristics: function (pFile) {
-              return capi.SQLITE_IOCAP_UNDELETABLE_WHEN_OPEN;
-            },
-            xFileControl: function (pFile, opId, pArg) {
-              return capi.SQLITE_NOTFOUND;
-            },
-            xFileSize: function (pFile, pSz64) {
-              mTimeStart("xFileSize");
-              let rc = opRun("xFileSize", pFile);
-              if (0 == rc) {
-                try {
-                  const sz = state.s11n.deserialize()[0];
-                  wasm.poke(pSz64, sz, "i64");
-                } catch (e) {
-                  error("Unexpected error reading xFileSize() result:", e);
-                  rc = state.sq3Codes.SQLITE_IOERR;
+              promiseWasRejected = false;
+              return promiseResolve_(sqlite3);
+            };
+            // The embedded proxy only serves the regular OPFS VFS.
+            const proxyUrl = URL.createObjectURL(
+              new Blob([opfsProxyContent], { type: "application/javascript" }),
+            );
+            let W;
+            try {
+              W = opfsVfs.worker = new Worker(proxyUrl);
+            } catch (e) {
+              return promiseReject(e);
+            } finally {
+              URL.revokeObjectURL(proxyUrl);
+            }
+            let zombieTimer = setTimeout(() => {
+              if (undefined === promiseWasRejected) {
+                promiseReject(
+                  new Error(
+                    "Timeout while waiting for OPFS async proxy worker.",
+                  ),
+                );
+              }
+            }, 4000);
+            W._originalOnError = W.onerror;
+            W.onerror = function (err) {
+              error("Error initializing OPFS asyncer:", err);
+              promiseReject(
+                new Error(
+                  "Loading OPFS async Worker failed for unknown reasons.",
+                ),
+              );
+            };
+
+            const opRun = opfsVfs.opRun;
+
+            const sanityCheck = function () {
+              const scope = wasm.scopedAllocPush();
+              const sq3File = new capi.sqlite3_file();
+              try {
+                const fid = sq3File.pointer;
+                const openFlags =
+                  capi.SQLITE_OPEN_CREATE |
+                  capi.SQLITE_OPEN_READWRITE |
+                  capi.SQLITE_OPEN_MAIN_DB;
+                const pOut = wasm.scopedAlloc(8);
+                const dbFile =
+                  "/sanity/check/file" + opfsUtil.randomFilename(8);
+                const zDbFile = wasm.scopedAllocCString(dbFile);
+                let rc;
+                state.s11n.serialize("This is ä string.");
+                rc = state.s11n.deserialize();
+                log("deserialize() says:", rc);
+                if ("This is ä string." !== rc[0]) toss("String d13n error.");
+                opfsVfs.vfsSyncWrappers.xAccess(
+                  opfsVfs.pointer,
+                  zDbFile,
+                  0,
+                  pOut,
+                );
+                rc = wasm.peek(pOut, "i32");
+                log("xAccess(", dbFile, ") exists ?=", rc);
+                rc = opfsVfs.vfsSyncWrappers.xOpen(
+                  opfsVfs.pointer,
+                  zDbFile,
+                  fid,
+                  openFlags,
+                  pOut,
+                );
+                log(
+                  "open rc =",
+                  rc,
+                  "state.sabOPView[xOpen] =",
+                  state.sabOPView[state.opIds.xOpen],
+                );
+                if (0 !== rc) {
+                  error("open failed with code", rc);
+                  return;
+                }
+                opfsVfs.vfsSyncWrappers.xAccess(
+                  opfsVfs.pointer,
+                  zDbFile,
+                  0,
+                  pOut,
+                );
+                rc = wasm.peek(pOut, "i32");
+                if (!rc) toss("xAccess() failed to detect file.");
+                rc = opfsVfs.ioSyncWrappers.xSync(sq3File.pointer, 0);
+                if (rc) toss("sync failed w/ rc", rc);
+                rc = opfsVfs.ioSyncWrappers.xTruncate(sq3File.pointer, 1024);
+                if (rc) toss("truncate failed w/ rc", rc);
+                wasm.poke(pOut, 0, "i64");
+                rc = opfsVfs.ioSyncWrappers.xFileSize(sq3File.pointer, pOut);
+                if (rc) toss("xFileSize failed w/ rc", rc);
+                log("xFileSize says:", wasm.peek(pOut, "i64"));
+                rc = opfsVfs.ioSyncWrappers.xWrite(
+                  sq3File.pointer,
+                  zDbFile,
+                  10,
+                  1,
+                );
+                if (rc) toss("xWrite() failed!");
+                const readBuf = wasm.scopedAlloc(16);
+                rc = opfsVfs.ioSyncWrappers.xRead(
+                  sq3File.pointer,
+                  readBuf,
+                  6,
+                  2,
+                );
+                wasm.poke(readBuf + 6, 0);
+                let jRead = wasm.cstrToJs(readBuf);
+                log("xRead() got:", jRead);
+                if ("sanity" !== jRead) toss("Unexpected xRead() value.");
+                if (opfsVfs.vfsSyncWrappers.xSleep) {
+                  log("xSleep()ing before close()ing...");
+                  opfsVfs.vfsSyncWrappers.xSleep(opfsVfs.pointer, 2000);
+                  log("waking up from xSleep()");
+                }
+                rc = opfsVfs.ioSyncWrappers.xClose(fid);
+                log("xClose rc =", rc, "sabOPView =", state.sabOPView);
+                log("Deleting file:", dbFile);
+                opfsVfs.vfsSyncWrappers.xDelete(
+                  opfsVfs.pointer,
+                  zDbFile,
+                  0x1234,
+                );
+                opfsVfs.vfsSyncWrappers.xAccess(
+                  opfsVfs.pointer,
+                  zDbFile,
+                  0,
+                  pOut,
+                );
+                rc = wasm.peek(pOut, "i32");
+                if (rc)
+                  toss(
+                    "Expecting 0 from xAccess(",
+                    dbFile,
+                    ") after xDelete().",
+                  );
+                warn("End of OPFS sanity checks.");
+              } finally {
+                sq3File.dispose();
+                wasm.scopedAllocPop(scope);
+              }
+            };
+
+            W.onmessage = function ({ data }) {
+              switch (data.type) {
+                case "opfs-unavailable":
+                  promiseReject(new Error(data.payload.join(" ")));
+                  break;
+                case "opfs-async-loaded":
+                  delete state.vfs;
+                  W.postMessage({
+                    type: "opfs-async-init",
+                    args: util.nu(state),
+                  });
+                  break;
+                case "opfs-async-inited": {
+                  if (true === promiseWasRejected) {
+                    break;
+                  }
+                  clearTimeout(zombieTimer);
+                  zombieTimer = null;
+                  try {
+                    sqlite3.vfs.installVfs({
+                      io: {
+                        struct: opfsVfs.ioMethods,
+                        methods: opfsVfs.ioSyncWrappers,
+                      },
+                      vfs: {
+                        struct: opfsVfs,
+                        methods: opfsVfs.vfsSyncWrappers,
+                      },
+                    });
+                    state.sabOPView = new Int32Array(state.sabOP);
+                    state.sabFileBufView = new Uint8Array(
+                      state.sabIO,
+                      0,
+                      state.fileBufferSize,
+                    );
+                    state.sabS11nView = new Uint8Array(
+                      state.sabIO,
+                      state.sabS11nOffset,
+                      state.sabS11nSize,
+                    );
+                    opfsVfs.initS11n();
+                    opfsVfs.initS11n = null;
+                    if (options.sanityChecks) {
+                      warn(
+                        "Running sanity checks because of opfs-sanity-check URL arg...",
+                      );
+                      sanityCheck();
+                    }
+                    if (opfsUtil.thisThreadHasOPFS()) {
+                      opfsUtil
+                        .getRootDir()
+                        .then((d) => {
+                          W.onerror = W._originalOnError;
+                          delete W._originalOnError;
+                          log("End of OPFS sqlite3_vfs setup.", opfsVfs);
+                          promiseResolve();
+                        })
+                        .catch(promiseReject);
+                    } else {
+                      promiseResolve();
+                    }
+                  } catch (e) {
+                    error(e);
+                    promiseReject(e);
+                  }
+                  break;
+                }
+                case "debug":
+                  warn("debug message from worker:", data);
+                  break;
+                default: {
+                  const errMsg =
+                    "Unexpected message from the OPFS async worker: " +
+                    JSON.stringify(data);
+                  error(errMsg);
+                  promiseReject(new Error(errMsg));
+                  break;
                 }
               }
-              mTimeEnd();
-              return rc;
-            },
+            };
+          });
+          return thePromise;
+        };
+
+        return state;
+      };
+    });
+
+    ("use strict");
+    sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
+      if (!sqlite3.opfs || sqlite3.config.disable?.vfs?.opfs) {
+        return;
+      }
+      const util = sqlite3.util,
+        opfsUtil = sqlite3.opfs || sqlite3.util.toss("Missing sqlite3.opfs");
+
+      const installOpfsVfs = async function (options) {
+        options = opfsUtil.initOptions("opfs", options);
+        if (!options) return sqlite3;
+        const capi = sqlite3.capi,
+          state = opfsUtil.createVfsState(),
+          opfsVfs = state.vfs,
+          metrics = opfsVfs.metrics.counters,
+          mTimeStart = opfsVfs.mTimeStart,
+          mTimeEnd = opfsVfs.mTimeEnd,
+          opRun = opfsVfs.opRun,
+          debug = (...args) => sqlite3.config.debug("opfs:", ...args),
+          warn = (...args) => sqlite3.config.warn("opfs:", ...args),
+          __openFiles = opfsVfs.__openFiles;
+
+        return opfsVfs.bindVfs(
+          util.nu({
             xLock: function (pFile, lockType) {
               mTimeStart("xLock");
+              ++metrics.xLock.count;
               const f = __openFiles[pFile];
               let rc = 0;
 
-              if (!f.lockType) {
+              if (f.lockType) {
+                f.lockType = lockType;
+              } else {
                 rc = opRun("xLock", pFile, lockType);
                 if (0 === rc) f.lockType = lockType;
-              } else {
-                f.lockType = lockType;
               }
-              mTimeEnd();
-              return rc;
-            },
-            xRead: function (pFile, pDest, n, offset64) {
-              mTimeStart("xRead");
-              const f = __openFiles[pFile];
-              let rc;
-              try {
-                rc = opRun("xRead", pFile, n, Number(offset64));
-                if (0 === rc || capi.SQLITE_IOERR_SHORT_READ === rc) {
-                  wasm.heap8u().set(f.sabView.subarray(0, n), Number(pDest));
-                }
-              } catch (e) {
-                error("xRead(", arguments, ") failed:", e, f);
-                rc = capi.SQLITE_IOERR_READ;
-              }
-              mTimeEnd();
-              return rc;
-            },
-            xSync: function (pFile, flags) {
-              mTimeStart("xSync");
-              ++metrics.xSync.count;
-              const rc = opRun("xSync", pFile, flags);
-              mTimeEnd();
-              return rc;
-            },
-            xTruncate: function (pFile, sz64) {
-              mTimeStart("xTruncate");
-              const rc = opRun("xTruncate", pFile, Number(sz64));
               mTimeEnd();
               return rc;
             },
             xUnlock: function (pFile, lockType) {
               mTimeStart("xUnlock");
+              ++metrics.xUnlock.count;
               const f = __openFiles[pFile];
               let rc = 0;
               if (capi.SQLITE_LOCK_NONE === lockType && f.lockType) {
@@ -12163,529 +13005,45 @@ async function sqlite3InitModule(moduleArg = {}) {
               mTimeEnd();
               return rc;
             },
-            xWrite: function (pFile, pSrc, n, offset64) {
-              mTimeStart("xWrite");
-              const f = __openFiles[pFile];
-              let rc;
-              try {
-                f.sabView.set(
-                  wasm.heap8u().subarray(Number(pSrc), Number(pSrc) + n),
-                );
-                rc = opRun("xWrite", pFile, n, Number(offset64));
-              } catch (e) {
-                error("xWrite(", arguments, ") failed:", e, f);
-                rc = capi.SQLITE_IOERR_WRITE;
-              }
-              mTimeEnd();
-              return rc;
-            },
-          };
-
-          const vfsSyncWrappers = {
-            xAccess: function (pVfs, zName, flags, pOut) {
-              mTimeStart("xAccess");
-              const rc = opRun("xAccess", wasm.cstrToJs(zName));
-              wasm.poke(pOut, rc ? 0 : 1, "i32");
-              mTimeEnd();
-              return 0;
-            },
-            xCurrentTime: function (pVfs, pOut) {
-              wasm.poke(
-                pOut,
-                2440587.5 + new Date().getTime() / 86400000,
-                "double",
-              );
-              return 0;
-            },
-            xCurrentTimeInt64: function (pVfs, pOut) {
-              wasm.poke(
-                pOut,
-                2440587.5 * 86400000 + new Date().getTime(),
-                "i64",
-              );
-              return 0;
-            },
-            xDelete: function (pVfs, zName, doSyncDir) {
-              mTimeStart("xDelete");
-              const rc = opRun(
-                "xDelete",
-                wasm.cstrToJs(zName),
-                doSyncDir,
-                false,
-              );
-              mTimeEnd();
-              return rc;
-            },
-            xFullPathname: function (pVfs, zName, nOut, pOut) {
-              const i = wasm.cstrncpy(pOut, zName, nOut);
-              return i < nOut ? 0 : capi.SQLITE_CANTOPEN;
-            },
-            xGetLastError: function (pVfs, nOut, pOut) {
-              warn("OPFS xGetLastError() has nothing sensible to return.");
-              return 0;
-            },
-
-            xOpen: function f(pVfs, zName, pFile, flags, pOutFlags) {
-              mTimeStart("xOpen");
-              let opfsFlags = 0;
-              if (0 === zName) {
-                zName = randomFilename();
-              } else if (wasm.isPtr(zName)) {
-                if (capi.sqlite3_uri_boolean(zName, "opfs-unlock-asap", 0)) {
-                  opfsFlags |= state.opfsFlags.OPFS_UNLOCK_ASAP;
-                }
-                if (capi.sqlite3_uri_boolean(zName, "delete-before-open", 0)) {
-                  opfsFlags |= state.opfsFlags.OPFS_UNLINK_BEFORE_OPEN;
-                }
-                zName = wasm.cstrToJs(zName);
-              }
-              const fh = Object.create(null);
-              fh.fid = pFile;
-              fh.filename = zName;
-              fh.sab = new SharedArrayBuffer(state.fileBufferSize);
-              fh.flags = flags;
-              fh.readOnly =
-                !(sqlite3.SQLITE_OPEN_CREATE & flags) &&
-                !!(flags & capi.SQLITE_OPEN_READONLY);
-              const rc = opRun("xOpen", pFile, zName, flags, opfsFlags);
-              if (!rc) {
-                if (fh.readOnly) {
-                  wasm.poke(pOutFlags, capi.SQLITE_OPEN_READONLY, "i32");
-                }
-                __openFiles[pFile] = fh;
-                fh.sabView = state.sabFileBufView;
-                fh.sq3File = new sqlite3_file(pFile);
-                fh.sq3File.$pMethods = opfsIoMethods.pointer;
-                fh.lockType = capi.SQLITE_LOCK_NONE;
-              }
-              mTimeEnd();
-              return rc;
-            },
-          };
-
-          if (dVfs) {
-            opfsVfs.$xRandomness = dVfs.$xRandomness;
-            opfsVfs.$xSleep = dVfs.$xSleep;
-          }
-          if (!opfsVfs.$xRandomness) {
-            vfsSyncWrappers.xRandomness = function (pVfs, nOut, pOut) {
-              const heap = wasm.heap8u();
-              let i = 0;
-              const npOut = Number(pOut);
-              for (; i < nOut; ++i)
-                heap[npOut + i] = (Math.random() * 255000) & 0xff;
-              return i;
-            };
-          }
-          if (!opfsVfs.$xSleep) {
-            vfsSyncWrappers.xSleep = function (pVfs, ms) {
-              Atomics.wait(state.sabOPView, state.opIds.xSleep, 0, ms);
-              return 0;
-            };
-          }
-
-          opfsUtil.getResolvedPath = function (filename, splitIt) {
-            const p = new URL(filename, "file://irrelevant").pathname;
-            return splitIt ? p.split("/").filter((v) => !!v) : p;
-          };
-
-          opfsUtil.getDirForFilename = async function f(
-            absFilename,
-            createDirs = false,
-          ) {
-            const path = opfsUtil.getResolvedPath(absFilename, true);
-            const filename = path.pop();
-            let dh = opfsUtil.rootDirectory;
-            for (const dirName of path) {
-              if (dirName) {
-                dh = await dh.getDirectoryHandle(dirName, {
-                  create: !!createDirs,
-                });
-              }
-            }
-            return [dh, filename];
-          };
-
-          opfsUtil.mkdir = async function (absDirName) {
-            try {
-              await opfsUtil.getDirForFilename(absDirName + "/filepart", true);
-              return true;
-            } catch (e) {
-              return false;
-            }
-          };
-
-          opfsUtil.entryExists = async function (fsEntryName) {
-            try {
-              const [dh, fn] = await opfsUtil.getDirForFilename(fsEntryName);
-              await dh.getFileHandle(fn);
-              return true;
-            } catch (e) {
-              return false;
-            }
-          };
-
-          opfsUtil.randomFilename = randomFilename;
-
-          opfsUtil.treeList = async function () {
-            const doDir = async function callee(dirHandle, tgt) {
-              tgt.name = dirHandle.name;
-              tgt.dirs = [];
-              tgt.files = [];
-              for await (const handle of dirHandle.values()) {
-                if ("directory" === handle.kind) {
-                  const subDir = Object.create(null);
-                  tgt.dirs.push(subDir);
-                  await callee(handle, subDir);
-                } else {
-                  tgt.files.push(handle.name);
-                }
-              }
-            };
-            const root = Object.create(null);
-            await doDir(opfsUtil.rootDirectory, root);
-            return root;
-          };
-
-          opfsUtil.rmfr = async function () {
-            const dir = opfsUtil.rootDirectory,
-              opt = { recurse: true };
-            for await (const handle of dir.values()) {
-              dir.removeEntry(handle.name, opt);
-            }
-          };
-
-          opfsUtil.unlink = async function (
-            fsEntryName,
-            recursive = false,
-            throwOnError = false,
-          ) {
-            try {
-              const [hDir, filenamePart] = await opfsUtil.getDirForFilename(
-                fsEntryName,
-                false,
-              );
-              await hDir.removeEntry(filenamePart, { recursive });
-              return true;
-            } catch (e) {
-              if (throwOnError) {
-                throw new Error(
-                  "unlink(",
-                  arguments[0],
-                  ") failed: " + e.message,
-                  {
-                    cause: e,
+          }),
+          function (sqlite3, vfs) {
+            if (sqlite3.oo1) {
+              const OpfsDb = function (...args) {
+                const opt = sqlite3.oo1.DB.dbCtorHelper.normalizeArgs(...args);
+                opt.vfs = vfs.$zName;
+                sqlite3.oo1.DB.dbCtorHelper.call(this, opt);
+              };
+              OpfsDb.prototype = Object.create(sqlite3.oo1.DB.prototype);
+              sqlite3.oo1.OpfsDb = OpfsDb;
+              OpfsDb.importDb = opfsUtil.importDb;
+              if (true) {
+                sqlite3.oo1.DB.dbCtorHelper.setVfsPostOpenCallback(
+                  opfsVfs.pointer,
+                  function (oo1Db, sqlite3) {
+                    sqlite3.capi.sqlite3_busy_timeout(oo1Db, 10000);
                   },
                 );
               }
-              return false;
             }
-          };
-
-          opfsUtil.traverse = async function (opt) {
-            const defaultOpt = {
-              recursive: true,
-              directory: opfsUtil.rootDirectory,
-            };
-            if ("function" === typeof opt) {
-              opt = { callback: opt };
-            }
-            opt = Object.assign(defaultOpt, opt || {});
-            const doDir = async function callee(dirHandle, depth) {
-              for await (const handle of dirHandle.values()) {
-                if (false === opt.callback(handle, dirHandle, depth))
-                  return false;
-                else if (opt.recursive && "directory" === handle.kind) {
-                  if (false === (await callee(handle, depth + 1))) break;
-                }
-              }
-            };
-            doDir(opt.directory, 0);
-          };
-
-          const importDbChunked = async function (filename, callback) {
-            const [hDir, fnamePart] = await opfsUtil.getDirForFilename(
-              filename,
-              true,
-            );
-            const hFile = await hDir.getFileHandle(fnamePart, {
-              create: true,
-            });
-            let sah = await hFile.createSyncAccessHandle();
-            let nWrote = 0,
-              chunk,
-              checkedHeader = false,
-              err = false;
-            try {
-              sah.truncate(0);
-              while (undefined !== (chunk = await callback())) {
-                if (chunk instanceof ArrayBuffer) chunk = new Uint8Array(chunk);
-                if (!checkedHeader && 0 === nWrote && chunk.byteLength >= 15) {
-                  util.affirmDbHeader(chunk);
-                  checkedHeader = true;
-                }
-                sah.write(chunk, { at: nWrote });
-                nWrote += chunk.byteLength;
-              }
-              if (nWrote < 512 || 0 !== nWrote % 512) {
-                toss(
-                  "Input size",
-                  nWrote,
-                  "is not correct for an SQLite database.",
-                );
-              }
-              if (!checkedHeader) {
-                const header = new Uint8Array(20);
-                sah.read(header, { at: 0 });
-                util.affirmDbHeader(header);
-              }
-              sah.write(new Uint8Array([1, 1]), { at: 18 });
-              return nWrote;
-            } catch (e) {
-              await sah.close();
-              sah = undefined;
-              await hDir.removeEntry(fnamePart).catch(() => {});
-              throw e;
-            } finally {
-              if (sah) await sah.close();
-            }
-          };
-
-          opfsUtil.importDb = async function (filename, bytes) {
-            if (bytes instanceof Function) {
-              return importDbChunked(filename, bytes);
-            }
-            if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
-            util.affirmIsDb(bytes);
-            const n = bytes.byteLength;
-            const [hDir, fnamePart] = await opfsUtil.getDirForFilename(
-              filename,
-              true,
-            );
-            let sah,
-              err,
-              nWrote = 0;
-            try {
-              const hFile = await hDir.getFileHandle(fnamePart, {
-                create: true,
-              });
-              sah = await hFile.createSyncAccessHandle();
-              sah.truncate(0);
-              nWrote = sah.write(bytes, { at: 0 });
-              if (nWrote != n) {
-                toss(
-                  "Expected to write " + n + " bytes but wrote " + nWrote + ".",
-                );
-              }
-              sah.write(new Uint8Array([1, 1]), { at: 18 });
-              return nWrote;
-            } catch (e) {
-              if (sah) {
-                await sah.close();
-                sah = undefined;
-              }
-              await hDir.removeEntry(fnamePart).catch(() => {});
-              throw e;
-            } finally {
-              if (sah) await sah.close();
-            }
-          };
-
-          if (sqlite3.oo1) {
-            const OpfsDb = function (...args) {
-              const opt = sqlite3.oo1.DB.dbCtorHelper.normalizeArgs(...args);
-              opt.vfs = opfsVfs.$zName;
-              sqlite3.oo1.DB.dbCtorHelper.call(this, opt);
-            };
-            OpfsDb.prototype = Object.create(sqlite3.oo1.DB.prototype);
-            sqlite3.oo1.OpfsDb = OpfsDb;
-            OpfsDb.importDb = opfsUtil.importDb;
-            sqlite3.oo1.DB.dbCtorHelper.setVfsPostOpenCallback(
-              opfsVfs.pointer,
-              function (oo1Db, sqlite3) {
-                sqlite3.capi.sqlite3_busy_timeout(oo1Db, 10000);
-              },
-            );
-          }
-
-          const sanityCheck = function () {
-            const scope = wasm.scopedAllocPush();
-            const sq3File = new sqlite3_file();
-            try {
-              const fid = sq3File.pointer;
-              const openFlags =
-                capi.SQLITE_OPEN_CREATE |
-                capi.SQLITE_OPEN_READWRITE |
-                capi.SQLITE_OPEN_MAIN_DB;
-              const pOut = wasm.scopedAlloc(8);
-              const dbFile = "/sanity/check/file" + randomFilename(8);
-              const zDbFile = wasm.scopedAllocCString(dbFile);
-              let rc;
-              state.s11n.serialize("This is ä string.");
-              rc = state.s11n.deserialize();
-              log("deserialize() says:", rc);
-              if ("This is ä string." !== rc[0]) toss("String d13n error.");
-              vfsSyncWrappers.xAccess(opfsVfs.pointer, zDbFile, 0, pOut);
-              rc = wasm.peek(pOut, "i32");
-              log("xAccess(", dbFile, ") exists ?=", rc);
-              rc = vfsSyncWrappers.xOpen(
-                opfsVfs.pointer,
-                zDbFile,
-                fid,
-                openFlags,
-                pOut,
-              );
-              log(
-                "open rc =",
-                rc,
-                "state.sabOPView[xOpen] =",
-                state.sabOPView[state.opIds.xOpen],
-              );
-              if (0 !== rc) {
-                error("open failed with code", rc);
-                return;
-              }
-              vfsSyncWrappers.xAccess(opfsVfs.pointer, zDbFile, 0, pOut);
-              rc = wasm.peek(pOut, "i32");
-              if (!rc) toss("xAccess() failed to detect file.");
-              rc = ioSyncWrappers.xSync(sq3File.pointer, 0);
-              if (rc) toss("sync failed w/ rc", rc);
-              rc = ioSyncWrappers.xTruncate(sq3File.pointer, 1024);
-              if (rc) toss("truncate failed w/ rc", rc);
-              wasm.poke(pOut, 0, "i64");
-              rc = ioSyncWrappers.xFileSize(sq3File.pointer, pOut);
-              if (rc) toss("xFileSize failed w/ rc", rc);
-              log("xFileSize says:", wasm.peek(pOut, "i64"));
-              rc = ioSyncWrappers.xWrite(sq3File.pointer, zDbFile, 10, 1);
-              if (rc) toss("xWrite() failed!");
-              const readBuf = wasm.scopedAlloc(16);
-              rc = ioSyncWrappers.xRead(sq3File.pointer, readBuf, 6, 2);
-              wasm.poke(readBuf + 6, 0);
-              let jRead = wasm.cstrToJs(readBuf);
-              log("xRead() got:", jRead);
-              if ("sanity" !== jRead) toss("Unexpected xRead() value.");
-              if (vfsSyncWrappers.xSleep) {
-                log("xSleep()ing before close()ing...");
-                vfsSyncWrappers.xSleep(opfsVfs.pointer, 2000);
-                log("waking up from xSleep()");
-              }
-              rc = ioSyncWrappers.xClose(fid);
-              log("xClose rc =", rc, "sabOPView =", state.sabOPView);
-              log("Deleting file:", dbFile);
-              vfsSyncWrappers.xDelete(opfsVfs.pointer, zDbFile, 0x1234);
-              vfsSyncWrappers.xAccess(opfsVfs.pointer, zDbFile, 0, pOut);
-              rc = wasm.peek(pOut, "i32");
-              if (rc)
-                toss("Expecting 0 from xAccess(", dbFile, ") after xDelete().");
-              warn("End of OPFS sanity checks.");
-            } finally {
-              sq3File.dispose();
-              wasm.scopedAllocPop(scope);
-            }
-          };
-
-          W.onmessage = function ({ data }) {
-            switch (data.type) {
-              case "opfs-unavailable":
-                promiseReject(new Error(data.payload.join(" ")));
-                break;
-              case "opfs-async-loaded":
-                W.postMessage({
-                  type: "opfs-async-init",
-                  args: state,
-                });
-                break;
-              case "opfs-async-inited": {
-                if (true === promiseWasRejected) {
-                  break;
-                }
-                try {
-                  sqlite3.vfs.installVfs({
-                    io: {
-                      struct: opfsIoMethods,
-                      methods: ioSyncWrappers,
-                    },
-                    vfs: {
-                      struct: opfsVfs,
-                      methods: vfsSyncWrappers,
-                    },
-                  });
-                  state.sabOPView = new Int32Array(state.sabOP);
-                  state.sabFileBufView = new Uint8Array(
-                    state.sabIO,
-                    0,
-                    state.fileBufferSize,
-                  );
-                  state.sabS11nView = new Uint8Array(
-                    state.sabIO,
-                    state.sabS11nOffset,
-                    state.sabS11nSize,
-                  );
-                  initS11n();
-                  if (options.sanityChecks) {
-                    warn(
-                      "Running sanity checks because of opfs-sanity-check URL arg...",
-                    );
-                    sanityCheck();
-                  }
-                  if (thisThreadHasOPFS()) {
-                    navigator.storage
-                      .getDirectory()
-                      .then((d) => {
-                        W.onerror = W._originalOnError;
-                        delete W._originalOnError;
-                        sqlite3.opfs = opfsUtil;
-                        opfsUtil.rootDirectory = d;
-                        log("End of OPFS sqlite3_vfs setup.", opfsVfs);
-                        promiseResolve();
-                      })
-                      .catch(promiseReject);
-                  } else {
-                    promiseResolve();
-                  }
-                } catch (e) {
-                  error(e);
-                  promiseReject(e);
-                }
-                break;
-              }
-              default: {
-                const errMsg =
-                  "Unexpected message from the OPFS async worker: " +
-                  JSON.stringify(data);
-                error(errMsg);
-                promiseReject(new Error(errMsg));
-                break;
-              }
-            }
-          };
-        });
-        return thePromise;
+          },
+        );
       };
-      installOpfsVfs.defaultProxyUri = opfsProxyUrl;
-      globalThis.sqlite3ApiBootstrap.initializersAsync.push(async (sqlite3) => {
-        try {
-          // TAG(refactor): Use bundled proxy URL, skip directory prepending
-          // let proxyJs = installOpfsVfs.defaultProxyUri;
-          // if (sqlite3.scriptInfo.sqlite3Dir) {
-          //     installOpfsVfs.defaultProxyUri =
-          //         sqlite3.scriptInfo.sqlite3Dir + proxyJs;
-          // }
-          return installOpfsVfs().catch((e) => {
-            sqlite3.config.warn(
-              "Ignoring inability to install OPFS sqlite3_vfs:",
-              e.message,
-            );
-          });
-        } catch (e) {
-          sqlite3.config.error("installOpfsVfs() exception:", e);
-          return Promise.reject(e);
-        }
+      sqlite3ApiBootstrap.initializersAsync.push(async (sqlite3) => {
+        return installOpfsVfs().catch((e) => {
+          sqlite3.config.warn(
+            "Ignoring inability to install 'opfs' sqlite3_vfs:",
+            e,
+          );
+        });
       });
     });
 
-    globalThis.sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
+    sqlite3ApiBootstrap.initializers.push(function (sqlite3) {
       "use strict";
+      if (sqlite3.config.disable?.vfs?.["opfs-sahpool"]) {
+        return;
+      }
+
       const toss = sqlite3.util.toss;
       const toss3 = sqlite3.util.toss3;
       const initPromises = Object.create(null);
@@ -12723,6 +13081,7 @@ async function sqlite3InitModule(moduleArg = {}) {
 
         verbosity: 2,
         forceReinitIfPreviouslyFailed: false,
+        preserveOnInitFailure: false,
       });
 
       const loggers = [
@@ -12753,7 +13112,8 @@ async function sqlite3InitModule(moduleArg = {}) {
           const pool = getPoolForPFile(pFile);
           pool.log("xCheckReservedLock");
           pool.storeErr();
-          wasm.poke32(pOut, 1);
+          const file = pool.getOFileForS3File(pFile);
+          wasm.poke32(pOut, pool.hasReservedLock(file.path) ? 1 : 0);
           return 0;
         },
         xClose: function (pFile) {
@@ -12763,6 +13123,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           if (file) {
             try {
               pool.log(`xClose ${file.path}`);
+              pool.unlockFile(file, capi.SQLITE_LOCK_NONE);
               pool.mapS3FileToOFile(pFile, false);
               file.sah.flush();
               if (file.flags & capi.SQLITE_OPEN_DELETEONCLOSE) {
@@ -12794,8 +13155,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           pool.log(`xLock ${lockType}`);
           pool.storeErr();
           const file = pool.getOFileForS3File(pFile);
-          file.lockType = lockType;
-          return 0;
+          return pool.lockFile(file, lockType);
         },
         xRead: function (pFile, pDest, n, offset64) {
           const pool = getPoolForPFile(pFile);
@@ -12849,7 +13209,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           const pool = getPoolForPFile(pFile);
           pool.log("xUnlock");
           const file = pool.getOFileForS3File(pFile);
-          file.lockType = lockType;
+          pool.unlockFile(file, lockType);
           return 0;
         },
         xWrite: function (pFile, pSrc, n, offset64) {
@@ -12924,7 +13284,7 @@ async function sqlite3InitModule(moduleArg = {}) {
             try {
               const [cMsg, n] = wasm.scopedAllocCString(e.message, true);
               wasm.cstrncpy(pOut, cMsg, nOut);
-              if (n > nOut) wasm.poke8(pOut + nOut - 1, 0);
+              if (n > nOut) wasm.poke8(wasm.ptr.add(pOut, nOut, -1), 0);
             } catch (e) {
               return capi.SQLITE_NOMEM;
             } finally {
@@ -12945,10 +13305,17 @@ async function sqlite3InitModule(moduleArg = {}) {
                 ? pool.getPath(zName)
                 : getRandomName();
             let sah = pool.getSAHForPath(path);
+            if (
+              sah &&
+              flags & capi.SQLITE_OPEN_CREATE &&
+              flags & capi.SQLITE_OPEN_EXCLUSIVE
+            ) {
+              toss("file already exists:", path);
+            }
             if (!sah && flags & capi.SQLITE_OPEN_CREATE) {
               if (pool.getFileCount() < pool.getCapacity()) {
                 sah = pool.nextAvailableSAH();
-                pool.setAssociatedPath(sah, path, flags);
+                pool.setClientPath(sah, path, flags);
               } else {
                 toss("SAH pool is full. Cannot create file", path);
               }
@@ -12990,7 +13357,6 @@ async function sqlite3InitModule(moduleArg = {}) {
 
         if (dVfs) {
           opfsVfs.$xRandomness = dVfs.$xRandomness;
-          opfsVfs.$xSleep = dVfs.$xSleep;
           dVfs.dispose();
         }
         if (!opfsVfs.$xRandomness && !vfsMethods.xRandomness) {
@@ -13003,9 +13369,8 @@ async function sqlite3InitModule(moduleArg = {}) {
             return i;
           };
         }
-        if (!opfsVfs.$xSleep && !vfsMethods.xSleep) {
-          vfsMethods.xSleep = (pVfs, ms) => 0;
-        }
+
+        vfsMethods.xSleep = (pVfs, ms) => 0;
         sqlite3.vfs.installVfs({
           vfs: { struct: opfsVfs, methods: vfsMethods },
         });
@@ -13027,7 +13392,9 @@ async function sqlite3InitModule(moduleArg = {}) {
 
         #availableSAH = new Set();
 
-        #mapS3FileToOFile_ = new Map();
+        #mapS3FileToOFile = new Map();
+
+        #mapPathToLock = new Map();
 
         #apBody = new Uint8Array(HEADER_CORPUS_SIZE);
 
@@ -13063,15 +13430,12 @@ async function sqlite3InitModule(moduleArg = {}) {
           if (this.#verbosity > level)
             loggers[level](this.vfsName + ":", ...args);
         }
-
         log(...args) {
           this.#logImpl(2, ...args);
         }
-
         warn(...args) {
           this.#logImpl(1, ...args);
         }
-
         error(...args) {
           this.#logImpl(0, ...args);
         }
@@ -13102,23 +13466,25 @@ async function sqlite3InitModule(moduleArg = {}) {
             });
             const ah = await h.createSyncAccessHandle();
             this.#mapSAHToName.set(ah, name);
-            this.setAssociatedPath(ah, "", 0);
+            this.setClientPath(ah, "", 0);
           }
           return this.getCapacity();
         }
 
         async reduceCapacity(n) {
+          if (!Number.isSafeInteger(n) || n < 0) {
+            toss("Invalid capacity reduction:", n);
+          }
           let nRm = 0;
           for (const ah of Array.from(this.#availableSAH)) {
             if (nRm === n || this.getFileCount() === this.getCapacity()) {
               break;
             }
             const name = this.#mapSAHToName.get(ah);
-
             ah.close();
-            await this.#dhOpaque.removeEntry(name);
             this.#mapSAHToName.delete(ah);
             this.#availableSAH.delete(ah);
+            await this.#dhOpaque.removeEntry(name);
             ++nRm;
           }
           return nRm;
@@ -13129,6 +13495,8 @@ async function sqlite3InitModule(moduleArg = {}) {
           this.#mapSAHToName.clear();
           this.#mapFilenameToSAH.clear();
           this.#availableSAH.clear();
+          this.#mapS3FileToOFile.clear();
+          this.#mapPathToLock.clear();
         }
 
         async acquireAccessHandles(clearFiles = false) {
@@ -13138,35 +13506,56 @@ async function sqlite3InitModule(moduleArg = {}) {
               files.push([name, h]);
             }
           }
-          return Promise.all(
+          const results = await Promise.allSettled(
             files.map(async ([name, h]) => {
-              try {
-                const ah = await h.createSyncAccessHandle();
-                this.#mapSAHToName.set(ah, name);
-                if (clearFiles) {
-                  ah.truncate(HEADER_OFFSET_DATA);
-                  this.setAssociatedPath(ah, "", 0);
+              const ah = await h.createSyncAccessHandle();
+              this.#mapSAHToName.set(ah, name);
+              if (clearFiles) {
+                ah.truncate(HEADER_OFFSET_DATA);
+                this.setClientPath(ah, "", 0);
+              } else {
+                const path = this.getClientPath(ah);
+                if (path) {
+                  this.#mapFilenameToSAH.set(path, ah);
                 } else {
-                  const path = this.getAssociatedPath(ah);
-                  if (path) {
-                    this.#mapFilenameToSAH.set(path, ah);
-                  } else {
-                    this.#availableSAH.add(ah);
-                  }
+                  this.#availableSAH.add(ah);
                 }
-              } catch (e) {
-                this.storeErr(e);
-                this.releaseAccessHandles();
-                throw e;
               }
             }),
           );
+          const failure = results.find((r) => "rejected" === r.status);
+          if (failure) {
+            this.storeErr(failure.reason);
+            this.releaseAccessHandles();
+            throw failure.reason;
+          }
         }
 
-        getAssociatedPath(sah) {
-          sah.read(this.#apBody, { at: 0 });
+        getClientPath(sah) {
+          const nRead = sah.read(this.#apBody, { at: 0 });
+          const nSah = sah.getSize();
+          const minSz = Math.min(this.#apBody.byteLength, nSah);
+          if (nRead < minSz) {
+            toss(
+              "OPFSSAHPool[",
+              this.vfsName,
+              "]: Short header read:",
+              nRead,
+              "of",
+              minSz,
+              " bytes",
+            );
+          }
 
           const flags = this.#dvBody.getUint32(HEADER_OFFSET_FLAGS);
+          const nPath = this.#apBody.indexOf(0);
+          if (
+            nPath > 0 &&
+            nSah > HEADER_OFFSET_DATA &&
+            0 === (flags & capi.SQLITE_OPEN_DELETEONCLOSE)
+          ) {
+            return textDecoder.decode(this.#apBody.subarray(0, nPath));
+          }
           if (
             this.#apBody[0] &&
             (flags & capi.SQLITE_OPEN_DELETEONCLOSE ||
@@ -13176,31 +13565,29 @@ async function sqlite3InitModule(moduleArg = {}) {
               `Removing file with unexpected flags ${flags.toString(16)}`,
               this.#apBody,
             );
-            this.setAssociatedPath(sah, "", 0);
+            this.setClientPath(sah, "", 0);
             return "";
           }
-
           const fileDigest = new Uint32Array(HEADER_DIGEST_SIZE / 4);
           sah.read(fileDigest, { at: HEADER_OFFSET_DIGEST });
           const compDigest = this.computeDigest(this.#apBody, flags);
 
           if (fileDigest.every((v, i) => v === compDigest[i])) {
-            const pathBytes = this.#apBody.findIndex((v) => 0 === v);
-            if (0 === pathBytes) {
+            if (0 === nPath) {
               sah.truncate(HEADER_OFFSET_DATA);
             }
 
-            return pathBytes
-              ? textDecoder.decode(this.#apBody.subarray(0, pathBytes))
+            return nPath
+              ? textDecoder.decode(this.#apBody.subarray(0, nPath))
               : "";
           } else {
             warn("Disassociating file with bad digest.");
-            this.setAssociatedPath(sah, "", 0);
+            this.setClientPath(sah, "", 0);
             return "";
           }
         }
 
-        setAssociatedPath(sah, path, flags) {
+        setClientPath(sah, path, flags, nameToRemove) {
           const enc = textEncoder.encodeInto(path, this.#apBody);
           if (HEADER_MAX_PATH_SIZE <= enc.written + 1) {
             toss("Path too long:", path);
@@ -13213,6 +13600,9 @@ async function sqlite3InitModule(moduleArg = {}) {
           const digest = this.computeDigest(this.#apBody, flags);
 
           sah.write(this.#apBody, { at: 0 });
+          if (nameToRemove) {
+            this.#mapFilenameToSAH.delete(nameToRemove);
+          }
           sah.write(digest, { at: HEADER_OFFSET_DIGEST });
           sah.flush();
 
@@ -13268,8 +13658,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         deletePath(path) {
           const sah = this.#mapFilenameToSAH.get(path);
           if (sah) {
-            this.#mapFilenameToSAH.delete(path);
-            this.setAssociatedPath(sah, "", 0);
+            this.setClientPath(sah, "", 0, path);
           }
           return !!sah;
         }
@@ -13295,15 +13684,15 @@ async function sqlite3InitModule(moduleArg = {}) {
         }
 
         getOFileForS3File(pFile) {
-          return this.#mapS3FileToOFile_.get(pFile);
+          return this.#mapS3FileToOFile.get(pFile);
         }
 
         mapS3FileToOFile(pFile, file) {
           if (file) {
-            this.#mapS3FileToOFile_.set(pFile, file);
+            this.#mapS3FileToOFile.set(pFile, file);
             setPoolForPFile(pFile, this);
           } else {
-            this.#mapS3FileToOFile_.delete(pFile);
+            this.#mapS3FileToOFile.delete(pFile);
             setPoolForPFile(pFile, false);
           }
         }
@@ -13342,7 +13731,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         }
 
         pauseVfs() {
-          if (this.#mapS3FileToOFile_.size > 0) {
+          if (this.#mapS3FileToOFile.size > 0) {
             sqlite3.SQLite3Error.toss(
               capi.SQLITE_MISUSE,
               "Cannot pause VFS",
@@ -13402,9 +13791,16 @@ async function sqlite3InitModule(moduleArg = {}) {
                 util.affirmDbHeader(chunk);
                 checkedHeader = true;
               }
-              sah.write(chunk, {
-                at: HEADER_OFFSET_DATA + nWrote,
-              });
+              const n = sah.write(chunk, { at: HEADER_OFFSET_DATA + nWrote });
+              if (n !== chunk.byteLength) {
+                toss(
+                  "Expected to write " +
+                    chunk.byteLength +
+                    "bytes but wrote" +
+                    n +
+                    ".",
+                );
+              }
               nWrote += chunk.byteLength;
             }
             if (nWrote < 512 || 0 !== nWrote % 512) {
@@ -13416,17 +13812,17 @@ async function sqlite3InitModule(moduleArg = {}) {
             }
             if (!checkedHeader) {
               const header = new Uint8Array(20);
-              sah.read(header, { at: 0 });
+              sah.read(header, { at: HEADER_OFFSET_DATA });
               util.affirmDbHeader(header);
             }
             sah.write(new Uint8Array([1, 1]), {
               at: HEADER_OFFSET_DATA + 18,
             });
           } catch (e) {
-            this.setAssociatedPath(sah, "", 0);
+            this.setClientPath(sah, "", 0);
             throw e;
           }
-          this.setAssociatedPath(sah, name, capi.SQLITE_OPEN_MAIN_DB);
+          this.setClientPath(sah, name, capi.SQLITE_OPEN_MAIN_DB);
           return nWrote;
         }
 
@@ -13434,31 +13830,74 @@ async function sqlite3InitModule(moduleArg = {}) {
           if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
           else if (bytes instanceof Function)
             return this.importDbChunked(name, bytes);
+          util.affirmIsDb(bytes);
           const sah =
             this.#mapFilenameToSAH.get(name) ||
             this.nextAvailableSAH() ||
             toss("No available handles to import to.");
           const n = bytes.byteLength;
-          if (n < 512 || n % 512 != 0) {
-            toss("Byte array size is invalid for an SQLite db.");
-          }
-          const header = "SQLite format 3";
-          for (let i = 0; i < header.length; ++i) {
-            if (header.charCodeAt(i) !== bytes[i]) {
-              toss("Input does not contain an SQLite database header.");
-            }
-          }
           const nWrote = sah.write(bytes, { at: HEADER_OFFSET_DATA });
           if (nWrote != n) {
-            this.setAssociatedPath(sah, "", 0);
+            this.setClientPath(sah, "", 0);
             toss("Expected to write " + n + " bytes but wrote " + nWrote + ".");
           } else {
-            sah.write(new Uint8Array([1, 1]), {
-              at: HEADER_OFFSET_DATA + 18,
-            });
-            this.setAssociatedPath(sah, name, capi.SQLITE_OPEN_MAIN_DB);
+            sah.truncate(HEADER_OFFSET_DATA + n);
+            sah.write(new Uint8Array([1, 1]), { at: HEADER_OFFSET_DATA + 18 });
+            this.setClientPath(sah, name, capi.SQLITE_OPEN_MAIN_DB);
           }
           return nWrote;
+        }
+
+        hasReservedLock(filename) {
+          const lk = this.#mapPathToLock.get(filename);
+          return !!lk && lk.lockType > capi.SQLITE_LOCK_SHARED;
+        }
+
+        lockFile(file, lockType) {
+          if (file.lockType >= lockType) return 0;
+          let lk = this.#mapPathToLock.get(file.path);
+          if (!lk) {
+            lk = Object.assign(Object.create(null), {
+              nShared: 0,
+              lockType: capi.SQLITE_LOCK_NONE,
+            });
+            this.#mapPathToLock.set(file.path, lk);
+          }
+          if (
+            file.lockType !== lk.lockType &&
+            (lk.lockType >= capi.SQLITE_LOCK_PENDING ||
+              lockType > capi.SQLITE_LOCK_SHARED)
+          ) {
+            return capi.SQLITE_BUSY;
+          }
+          if (lockType === capi.SQLITE_LOCK_SHARED) {
+            ++lk.nShared;
+            if (lk.lockType === capi.SQLITE_LOCK_NONE) lk.lockType = lockType;
+          } else if (
+            lockType === capi.SQLITE_LOCK_EXCLUSIVE &&
+            lk.nShared > 1
+          ) {
+            if (file.lockType === capi.SQLITE_LOCK_RESERVED) {
+              file.lockType = lk.lockType = capi.SQLITE_LOCK_PENDING;
+            }
+            return capi.SQLITE_BUSY;
+          } else {
+            lk.lockType = lockType;
+          }
+          file.lockType = lockType;
+          return 0;
+        }
+
+        unlockFile(file, lockType) {
+          if (file.lockType <= lockType) return;
+          const lk = this.#mapPathToLock.get(file.path);
+          if (file.lockType > capi.SQLITE_LOCK_SHARED) {
+            lk.lockType = capi.SQLITE_LOCK_SHARED;
+          }
+          if (lockType === capi.SQLITE_LOCK_NONE && 0 === --lk.nShared) {
+            this.#mapPathToLock.delete(file.path);
+          }
+          file.lockType = lockType;
         }
       }
 
@@ -13485,7 +13924,6 @@ async function sqlite3InitModule(moduleArg = {}) {
         getFileCount() {
           return this.#p.getFileCount();
         }
-
         getFileNames() {
           return this.#p.getFileNames();
         }
@@ -13519,11 +13957,9 @@ async function sqlite3InitModule(moduleArg = {}) {
           this.#p.pauseVfs();
           return this;
         }
-
         async unpauseVfs() {
           return this.#p.unpauseVfs().then(() => this);
         }
-
         isPaused() {
           return this.#p.isPaused();
         }
@@ -13583,6 +14019,15 @@ async function sqlite3InitModule(moduleArg = {}) {
           ));
         }
 
+        const unregisterVfs = (thePool) => {
+          const cVfs = thePool.getVfs();
+          if (cVfs?.pointer) {
+            capi.sqlite3_vfs_unregister(cVfs.pointer);
+            cVfs.dispose();
+            thePool.releaseAccessHandles();
+          }
+        };
+
         return (initPromises[vfsName] = apiVersionCheck()
           .then(async function () {
             if (options.$testThrowPhase2) {
@@ -13607,7 +14052,11 @@ async function sqlite3InitModule(moduleArg = {}) {
                 return poolUtil;
               })
               .catch(async (e) => {
-                await thePool.removeVfs().catch(() => {});
+                if (options.preserveOnInitFailure) {
+                  unregisterVfs(thePool);
+                } else {
+                  await thePool.removeVfs().catch(() => {});
+                }
                 throw e;
               });
           })
@@ -13618,20 +14067,9 @@ async function sqlite3InitModule(moduleArg = {}) {
     });
 
     ("use strict");
-    if ("undefined" === typeof EmscriptenModule) {
-      console.warn(
-        "This is not running in the context of Module.runSQLite3PostLoadInit()",
-      );
-      throw new Error(
-        "sqlite3-api-cleanup.js expects to be running in the " +
-          "context of its Emscripten module loader.",
-      );
-    }
     try {
       const bootstrapConfig = Object.assign(
         Object.create(null),
-        globalThis.sqlite3ApiBootstrap.defaultConfig,
-        globalThis.sqlite3ApiConfig || {},
 
         {
           memory:
@@ -13648,23 +14086,21 @@ async function sqlite3InitModule(moduleArg = {}) {
                 ? EmscriptenModule["wasmExports"]
                 : EmscriptenModule["asm"],
         },
+        sqlite3ApiBootstrap.defaultConfig,
+        globalThis.sqlite3ApiConfig ?? {},
       );
 
-      bootstrapConfig.wasmPtrIR =
-        "number" === typeof bootstrapConfig.exports.sqlite3_libversion()
-          ? "i32"
-          : "i64";
-      const sIMS = sqlite3InitScriptInfo;
-      sIMS.debugModule("Bootstrapping lib config", sIMS);
+      sqlite3InitScriptInfo.debugModule(
+        "Bootstrapping lib config",
+        bootstrapConfig,
+      );
 
-      const p = globalThis.sqlite3ApiBootstrap(bootstrapConfig);
-      delete globalThis.sqlite3ApiBootstrap;
+      const p = sqlite3ApiBootstrap(bootstrapConfig);
       return p;
     } catch (e) {
       console.error("sqlite3ApiBootstrap() error:", e);
       throw e;
     }
-    throw new Error("Maintenance required: this line should never be reached");
   };
 
   if (runtimeInitialized) {
@@ -13679,40 +14115,57 @@ async function sqlite3InitModule(moduleArg = {}) {
   return moduleRtn;
 }
 
-const toExportForESM = (function () {
+export default (function () {
   const originalInit = sqlite3InitModule;
   if (!originalInit) {
     throw new Error(
-      "Expecting globalThis.sqlite3InitModule to be defined by the Emscripten build.",
+      "Expecting sqlite3InitModule to be defined by the Emscripten build.",
     );
   }
 
-  const sIMS = (globalThis.sqlite3InitModuleState = Object.assign(
-    Object.create(null),
-    {
-      moduleScript: globalThis?.document?.currentScript,
-      isWorker: "undefined" !== typeof WorkerGlobalScope,
-      location: globalThis.location,
-      urlParams: globalThis?.location?.href
-        ? new URL(globalThis.location.href).searchParams
-        : new URLSearchParams(),
+  const sIMS = Object.assign(Object.create(null), {
+    moduleScript: globalThis?.document?.currentScript,
+    isWorker: "undefined" !== typeof WorkerGlobalScope,
+    location: globalThis?.location,
+    urlParams: globalThis?.location?.href
+      ? new URL(globalThis.location.href).searchParams
+      : new URLSearchParams(),
 
-      wasmFilename: "sqlite3.wasm",
-    },
-  ));
+    wasmFilename: "sqlite3.wasm",
+  });
+  globalThis.sqlite3InitModuleState = sIMS;
   sIMS.debugModule = sIMS.urlParams.has("sqlite3.debugModule")
     ? (...args) => console.warn("sqlite3.debugModule:", ...args)
     : () => {};
 
+  const getPathArgument = (key) => {
+    const s = sIMS.urlParams.get(key);
+
+    if (!s) return s;
+    if (s.indexOf(":") >= 0 || s.indexOf("//") >= 0 || s.indexOf("\\") >= 0) {
+      console.warn(
+        "Rejecting path string",
+        key,
+        "because it does not look",
+        "like a local path:",
+        s,
+      );
+      return null;
+    }
+    return s;
+  };
   if (sIMS.urlParams.has("sqlite3.dir")) {
-    sIMS.sqlite3Dir = sIMS.urlParams.get("sqlite3.dir") + "/";
-  } else if (sIMS.moduleScript) {
+    const s = getPathArgument("sqlite3.dir");
+    if (s) {
+      sIMS.sqlite3Dir = s + (s[s.length - 1] === "/" ? "" : "/");
+    }
+  } else if (sIMS.moduleScript?.src) {
     const li = sIMS.moduleScript.src.split("/");
     li.pop();
     sIMS.sqlite3Dir = li.join("/") + "/";
   }
 
-  const sIM = (globalThis.sqlite3InitModule = function ff(...args) {
+  const sIM = (sqlite3InitModule = function ff(...args) {
     return originalInit(...args)
       .then((EmscriptenModule) => {
         sIMS.debugModule("sqlite3InitModule() sIMS =", sIMS);
@@ -13726,7 +14179,6 @@ const toExportForESM = (function () {
           !!ff.__isUnderTest,
         );
         sIMS.debugModule("sqlite3InitModule() sqlite3 =", s);
-
         return s;
       })
       .catch((e) => {
@@ -13734,15 +14186,11 @@ const toExportForESM = (function () {
         throw e;
       });
   });
-  sIM.ready = originalInit.ready;
-
-  if (sIMS.moduleScript) {
-    let src = sIMS.moduleScript.src.split("/");
+  if (sIMS.moduleScript?.src) {
+    const src = sIMS.moduleScript.src.split("/");
     src.pop();
     sIMS.scriptDir = src.join("/") + "/";
   }
   sIMS.debugModule("extern-post-js.c-pp.js sqlite3InitModuleState =", sIMS);
   return sIM;
 })();
-sqlite3InitModule = toExportForESM;
-export default sqlite3InitModule;
