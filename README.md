@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/npm/v/web-sqlite-js.svg" alt="NPM Version" />
   </a>
   <a href="https://github.com/wuchuheng/web-sqlite-js/blob/main/LICENSE" target="_blank">
-    <img src="https://img.shields.io/github/license/wuchuheng/web-sqlite-js.svg" alt="License" />
+    <img src="https://img.shields.io/badge/license-MITNC--1.0-blue.svg" alt="MIT + NO CLAUDE (MITNC-1.0)" />
   </a>
   <a href="https://bundlephobia.com/package/web-sqlite-js" target="_blank">
     <img src="https://img.shields.io/bundlephobia/minzip/web-sqlite-js.svg" alt="Bundle Size" />
@@ -334,6 +334,12 @@ to `vitepress-docs/.env` if needed and configure SSH access. Verify
 existing non-hidden files there before extracting the archive.
 Run `npm run docs:deploy:self-hosted`. Configure both isolation headers on
 your web server.
+
+## License
+
+The source and documentation in this repository use [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). This source-available license includes restrictions on Anthropic and related parties. Third-party components retain their own licenses.
+
+The published 2.4.0-beta.1 package includes its [original MIT license](https://github.com/wuchuheng/web-sqlite-js/blob/bf14542898e37f1da81e0d2b6d3e934681c292e9/LICENSE).
 
 ## Star History
 

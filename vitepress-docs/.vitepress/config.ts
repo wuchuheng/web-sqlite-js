@@ -1,11 +1,19 @@
 import { defineConfig } from "vitepress";
-import { existsSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildCdnExample, cdnExample } from "./cdn-example";
 import { withPwa } from "@vite-pwa/vitepress";
 import { pwaOptions } from "./pwa";
 import { isolationHeaders } from "./preview";
 import { appDescription, appName, pageMetadata, siteUrl } from "./seo";
+
+const licenses = new Map([
+  ["/LICENSE.txt", resolve(__dirname, "../../LICENSE")],
+  [
+    "/web-sqlite-js.LICENSE.txt",
+    resolve(__dirname, "../../node_modules/web-sqlite-js/LICENSE"),
+  ],
+]);
 
 // https://vitepress.dev/reference/site-config
 export default withPwa(
@@ -22,7 +30,12 @@ export default withPwa(
           url: item.url.replace(/\.html$/, ""),
         })),
     },
-    buildEnd: ({ outDir }) => buildCdnExample(outDir),
+    buildEnd: ({ outDir }) => {
+      buildCdnExample(outDir);
+      for (const [route, source] of licenses) {
+        copyFileSync(source, resolve(outDir, route.slice(1)));
+      }
+    },
     srcExclude: ["api-examples.md", "markdown-examples.md"],
     markdown: {
       config(md) {
@@ -89,7 +102,14 @@ export default withPwa(
           configureServer: (server) => {
             server.middlewares.use((req, res, next) => {
               res.setHeaders(new Headers(isolationHeaders));
-              if (req.url?.split("?")[0] === "/examples/cdn.html") {
+              const route = req.url?.split("?")[0] ?? "";
+              const license = licenses.get(route);
+              if (license) {
+                res.setHeader("Content-Type", "text/plain; charset=utf-8");
+                res.end(readFileSync(license));
+                return;
+              }
+              if (route === "/examples/cdn.html") {
                 res.setHeader("Content-Type", "text/html; charset=utf-8");
                 res.end(readFileSync(cdnExample));
                 return;
@@ -155,7 +175,8 @@ export default withPwa(
       ],
 
       footer: {
-        message: "Released under the MIT License.",
+        message:
+          'Source and docs · <a href="/LICENSE.txt">MIT + NO CLAUDE</a> · Playground dependency · <a href="/web-sqlite-js.LICENSE.txt">MIT</a>',
         copyright: "Copyright © 2025-present wuchuheng",
       },
     },

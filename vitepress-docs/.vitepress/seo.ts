@@ -43,7 +43,8 @@ export const pageMetadata: UserConfig["transformPageData"] = (page) => {
           sameAs: "https://www.npmjs.com/package/web-sqlite-js",
           programmingLanguage: "TypeScript",
           runtimePlatform: "Web browser",
-          license: "https://opensource.org/license/mit/",
+          license:
+            "https://github.com/wuchuheng/web-sqlite-js/blob/main/LICENSE",
         },
       }),
     ]);

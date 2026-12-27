@@ -20,4 +20,4 @@ Rows in persistent tables survive reloads on the same origin in the same browser
 ## Project
 
 - [npm package](https://www.npmjs.com/package/web-sqlite-js)
-- [Source code](https://github.com/wuchuheng/web-sqlite-js)
+- [Source code](https://github.com/wuchuheng/web-sqlite-js) and [MIT + NO CLAUDE license](https://github.com/wuchuheng/web-sqlite-js/blob/main/LICENSE). The published 2.4.0-beta.1 package retains its MIT license.
