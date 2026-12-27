@@ -14,6 +14,18 @@ The [unpacked extension](https://github.com/wuchuheng/web-sqlite-js-devtools#rea
 
 The [library beta](https://github.com/wuchuheng/web-sqlite-js/blob/main/specs/DEVTOOLS_BETA.md) adds automatic refresh after a write commits, column names for empty results, version history and isolated seed previews. Try it in a test app. On the stable Playground, refresh the table manually after an application write. The store build may have a different layout.
 
+## Create, preview or roll back a change {#version-tools}
+
+The unpacked 2.0 beta extension needs a page running **web-sqlite-js 2.4.0-beta.0 or later** for version history and seed previews. Select the intended database first. The controls operate on the same connection as the application.
+
+| In the extension                        | What happens                                                                                                                                                          |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Migration → New development version** | Enter a higher version, migration SQL and optionally a seed. Review and confirm to switch the app to a persistent `dev` copy.                                         |
+| **Seed → Preview seed**                 | Test only the supplied SQL on a temporary copy of the current version. Success or failure leaves the app and history unchanged.                                       |
+| **Migration → Roll back**               | Available when the current version is `dev`. Select a target, review the versions to be removed and confirm. All newer development copies and their data are deleted. |
+
+A `release` comes from the app's `openDB` configuration. Testing a `dev` copy does not publish it. See [how the two modes work](/releases#release-and-dev) and [how to ship a tested change](/releases#ship-a-migration).
+
 ## Inspect a table
 
 1. Install **Web Sqlite DevTools** from the [Chrome Web Store](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh).

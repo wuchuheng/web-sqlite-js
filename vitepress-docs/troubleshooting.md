@@ -69,6 +69,8 @@ Clearing site data removes local databases. Save a backup of any data you can st
 
 ## A migration failed {#migrations}
 
+- **Development version is active** — Reopen using the previous release list. [Save any needed data and roll back the development copy](/releases#ship-a-migration) before adding the new release.
+- **0.0.0 is reserved** — From 2.4.0-beta.1, choose a first version of `0.0.1` or higher. [Check the new storage location](/releases#version-files) if you expected data from an earlier build.
 - **Missing release config** — Restore previously shipped entries in the `releases` array.
 - **Migration or seed SQL mismatch** — Restore the original statements, then append a new version for your changes.
 - **Invalid or duplicate version** — Use unique, increasing versions such as `1.0.0` and `1.1.0`.

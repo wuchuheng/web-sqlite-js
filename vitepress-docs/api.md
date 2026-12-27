@@ -8,17 +8,18 @@ Use [Quick Start](/getting-started) to configure your app. Then pick a task belo
 
 ## Method index {#dbinterface}
 
-| Task                                | Method                                                |
-| ----------------------------------- | ----------------------------------------------------- |
-| Open a database                     | [`openDB`](#opendb-filename-options)                  |
-| Change a table or its rows          | [`db.exec`](#db-exec-sql-params)                      |
-| Get rows                            | [`db.query`](#db-query-t-sql-params)                  |
-| Commit multiple operations together | [`db.transaction`](#db-transaction-fn)                |
-| Release the connection              | [`db.close`](#db-close)                               |
-| Discover open databases             | [`window.sqlite`](#window-sqlite)                     |
-| Listen to log events                | [`db.onLog`](#db-onlog-callback)                      |
-| Try a schema change                 | [`db.devTool.release`](#db-devtool-release-config)    |
-| Remove development versions         | [`db.devTool.rollback`](#db-devtool-rollback-version) |
+| Task                                        | Method                                                                    |
+| ------------------------------------------- | ------------------------------------------------------------------------- |
+| Open a database                             | [`openDB`](#opendb-filename-options)                                      |
+| Change a table or its rows                  | [`db.exec`](#db-exec-sql-params)                                          |
+| Get rows                                    | [`db.query`](#db-query-t-sql-params)                                      |
+| Commit multiple operations together         | [`db.transaction`](#db-transaction-fn)                                    |
+| Release the connection                      | [`db.close`](#db-close)                                                   |
+| Discover open databases                     | [`window.sqlite`](#window-sqlite)                                         |
+| Listen to log events                        | [`db.onLog`](#db-onlog-callback)                                          |
+| Inspect versions or test a seed in the beta | [`db.devTool.getInfo`, `getReleases` and `previewSeed`](#beta-inspection) |
+| Try a schema change                         | [`db.devTool.release`](#db-devtool-release-config)                        |
+| Remove development versions                 | [`db.devTool.rollback`](#db-devtool-rollback-version)                     |
 
 ## openDB {#opendb-filename-options}
 
@@ -26,11 +27,11 @@ Open or create a database in the browser's [private file system](/storage).
 
 `openDB(filename: string, options?: OpenDBOptions): Promise<DBInterface>`
 
-| Parameter                                                                          | Meaning                                                                  |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| <span id="filename-string"></span>`filename`                                       | Required nonempty database name. The library adds `.sqlite3` if missing. |
-| <span id="options-releases-releaseconfig-debug-boolean"></span>`options.releases?` | [ReleaseConfig](#releaseconfig) array, in ascending version order.       |
-| `options.debug?`                                                                   | Boolean. Set to `true` for [console SQL logs](/debugging).               |
+| Parameter                                                                          | Meaning                                                                                                                                  |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| <span id="filename-string"></span>`filename`                                       | Required database name. One trailing `.sqlite3` is optional. The [storage layout](/releases#opfs-layout) depends on the library version. |
+| <span id="options-releases-releaseconfig-debug-boolean"></span>`options.releases?` | [ReleaseConfig](#releaseconfig) array, in ascending version order.                                                                       |
+| `options.debug?`                                                                   | Boolean. Set to `true` for [console SQL logs](/debugging).                                                                               |
 
 **Returns** a promise for a connection to the active database. The default and named `openDB` exports refer to the same function.
 
@@ -218,15 +219,31 @@ See [logging and filtering](/debugging#logging).
 
 ## db.devTool {#db-devtool}
 
-Use these methods to try a schema change on a **disposable copy**. They work independently of the [DevTools extension](/devtools).
+`db.devTool.release()` creates a **persistent development copy**. The app starts using that copy immediately. To apply a formal release, supply `options.releases` to `openDB`. See [release and dev modes](/releases#release-and-dev). The methods work independently of the [extension](/devtools).
+
+### Inspect versions and preview a seed in the 2.4 beta {#beta-inspection}
+
+These methods require `2.4.0-beta.0` or later. The Playground runs `2.3.1`. In a beta app, use your open connection.
+
+```js
+const { version, mode } = await db.devTool.getInfo();
+console.log(version, mode);
+console.table(await db.devTool.getReleases());
+await db.devTool.previewSeed("SELECT 1");
+```
+
+- `getInfo()` returns the active `version` and `mode`, the OPFS directory name in `filename`, `libraryVersion` and `sqliteVersion`.
+- `getReleases()` returns the history in creation order. Each entry includes `version`, `mode`, `migrationSQL` and `seedSQL`. The initial entry has empty migration SQL and a null seed. Older records can lack SQL text.
+- `previewSeed(sql)` resolves with no value on success and rejects on failure. It runs only the supplied SQL on an in-memory copy of the current database. The copy is discarded in either case. External attachments, `VACUUM INTO` and `PRAGMA` are blocked.
+- In the beta, pass an optional second argument `expectedVersion` to `release` or `rollback` to reject a stale confirmation if another operation switched versions.
+
+### db.devTool.release {#db-devtool-release-config}
 
 ::: warning Use the migration example for these two snippets
 Start with the [migration module](/releases#usage) at `1.1.0` with no development versions. Paste both snippets below in order inside that module's `try` block, then run it once. Keep the same connection open through rollback. Rolling back **deletes all newer development copies and their data**.
 :::
 
-### db.devTool.release {#db-devtool-release-config}
-
-Create a development copy, run the migration and switch to the copy.
+Create a development copy, run the migration and optional seed, then switch to the copy. The beta restores the development copy on reopen. On 2.3.1, roll back before closing.
 
 `release(input: ReleaseConfig): Promise<void>`
 
@@ -253,9 +270,9 @@ Reopen a previous version and **delete all newer development copies and their da
 
 `rollback(version: string): Promise<void>`
 
-| Parameter | Meaning                                                                                                               |
-| --------- | --------------------------------------------------------------------------------------------------------------------- |
-| `version` | Existing target version at or above the latest release. Use `"default"` only if no numbered release has been applied. |
+| Parameter | Meaning                                                                                                                                                                                |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version` | Existing target version at or above the latest release. For a database with no app releases, the base target is `"default"` in 2.3.1 and 2.4.0-beta.0 and `"0.0.0"` from 2.4.0-beta.1. |
 
 **Returns** a promise that resolves with no value after switching to the target.
 
@@ -274,11 +291,11 @@ console.log(await db.query("SELECT role FROM users")); // [{ role: "reader" }]
 
 Each entry in `options.releases` describes one [database migration](/releases).
 
-| Field          | Type               | Meaning                                                                               |
-| -------------- | ------------------ | ------------------------------------------------------------------------------------- |
-| `version`      | `string`           | Three numbers with no leading zeros, such as `1.1.0`. The name `default` is reserved. |
-| `migrationSQL` | `string`           | Nonempty SQL to apply to the previous version.                                        |
-| `seedSQL?`     | `string` or `null` | Optional SQL to populate data after the migration.                                    |
+| Field          | Type               | Meaning                                                                                                                |
+| -------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `version`      | `string`           | Three numbers with no leading zeros, such as `1.1.0`. From 2.4.0-beta.1, `0.0.0` is reserved for the initial database. |
+| `migrationSQL` | `string`           | Nonempty SQL to apply to the previous version.                                                                         |
+| `seedSQL?`     | `string` or `null` | Optional SQL to populate data after the migration.                                                                     |
 
 ## SQL parameters {#sql-parameters}
 

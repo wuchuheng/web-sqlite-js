@@ -216,6 +216,14 @@ The library checks the recorded SQL for previous releases before applying a new 
 
 See [Database migrations](https://web-sqlite-js.wuchuheng.com/releases) for a worked example and rollback limits.
 
+### Release and development versions
+
+The app declares formal migrations in `openDB(name, { releases })`. Calling `db.devTool.release(config)` creates a **local development copy** and immediately switches the app to it. Both modes accept writes. In the 2.4 beta the development copy stays active after reopening. On 2.3.1, roll back before closing.
+
+To ship the change, save your SQL and any test rows you need. Roll back to the latest formal release, close the connection and append the configuration to the app's release list. Rollback permanently deletes newer development copies. The app applies the migration again from the last formal release.
+
+**Storage change in 2.4.0-beta.1.** `openDB("notes")` starts with `notes/versions/0.0.0.sqlite3` and uses `notes/metadata.sqlite3` for history. The library reserves `0.0.0`. Use `0.0.1` or higher for your first migration. The old `notes.sqlite3/` directory remains separate. There is no automatic data transfer. Back up existing databases before switching.
+
 ### How It Works
 
 1. **Version Tracking**: Each release has a semantic version (e.g., "1.0.0")

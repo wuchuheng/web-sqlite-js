@@ -8,7 +8,9 @@ After you close a database, you can open it again and read the rows you saved. T
 
 ## Where the data lives
 
-In [Quick Start](/getting-started#usage), `openDB("quick-start")` creates or opens a directory called `quick-start.sqlite3/` in the browser's [origin private file system (OPFS)](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system). The initial database file is `default.sqlite3`. [Database migrations](/releases#opfs-layout) create additional files for new versions.
+With the **2.3.1** dependency used in [Quick Start](/getting-started#usage), `openDB("quick-start")` creates or opens a directory called `quick-start.sqlite3/` in the browser's [origin private file system (OPFS)](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system). The initial database file is `default.sqlite3`. [Database migrations](/releases#opfs-layout) create additional files for new versions.
+
+From **2.4.0-beta.1**, the base file is `quick-start/versions/0.0.0.sqlite3`. The old directory stays on disk and its rows are not imported automatically. [Check your layout before upgrading](/releases#version-files).
 
 An **origin** includes the protocol, host and port. If you save Alice on `http://localhost:5173`, reopen that exact address to find her. A preview on `http://localhost:4173` uses separate storage even though the database name is the same.
 

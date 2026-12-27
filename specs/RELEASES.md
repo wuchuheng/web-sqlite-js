@@ -1,6 +1,14 @@
 # Specification: Release Versioning (OPFS-based)
 
-## Overview
+## Current behavior in 2.4.0-beta.1
+
+Use the [current data layout](DEVTOOLS_BETA.md#storage-boundary) and [migration guide](../vitepress-docs/releases.md). The application defines `release` entries. `db.devTool.release` creates a local `dev` copy. Both persist, and the newest recorded copy receives application writes. The only temporary operation is `previewSeed`. Rollback can remove only later development copies.
+
+The implementation stores SQL inside `<name>/metadata.sqlite3` and database files inside `<name>/versions/`. It reserves `0.0.0`. The original proposal below documents the earlier design and does not describe the current file format.
+
+---
+
+## Original proposal
 
 Introduce a release/version system for `web-sqlite-js` that manages SQLite files in OPFS with a metadata database (`release.sqlite3`). Versions can be:
 

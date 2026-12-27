@@ -6,6 +6,12 @@ The application and the extension share the connection in `window.sqlite[name]`.
 
 Use a test app with cross-origin isolation enabled. Install the library with `npm install web-sqlite-js@beta`, then [build and load the DevTools extension](https://github.com/wuchuheng/web-sqlite-js-devtools#readme). Open the SQLite panel after the application calls `openDB`. To return to the stable library, install `web-sqlite-js@latest`.
 
+### Storage boundary
+
+The 2.4.0-beta.1 build opens `<name>/metadata.sqlite3` and `<name>/versions/<version>.sqlite3` (or `<version>.dev.sqlite3`). `getInfo().filename` is the directory name. Both migration entry points reserve `0.0.0` for the initial database. The initial history row has mode `release`. A database with only this row has zero user migrations.
+
+The 2.3.1 and 2.4.0-beta.0 directory `<name>.sqlite3/` is independent and is never automatically migrated. Test with a fresh database or back up the old one first. Reinstalling a different package version does not move rows between formats.
+
 ## Observe writes
 
 ```ts

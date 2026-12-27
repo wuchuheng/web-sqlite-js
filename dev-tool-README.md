@@ -389,16 +389,18 @@ db.onLog((log) => {
 
 ### Get Release History
 
+On the 2.4 beta, use the live connection to read the current mode and the ordered history.
+
 ```typescript
-const dbRecord = window.__web_sqlite.databases["myapp.sqlite3"];
-
-// Get all versions
-const versions = Array.from(dbRecord.migrationSQL.keys()).sort();
-console.log("Versions:", versions);
-
-// Get current version (query metadata DB via internal API)
-// Note: This requires internal access to metadata DB
+const db = window.sqlite?.["myapp"];
+if (!db) throw new Error("Open myapp first");
+console.log(await db.devTool.getInfo());
+console.table(await db.devTool.getReleases());
 ```
+
+The app's `releases` list creates formal `release` versions. A tool calls `db.devTool.release(config)` to create and activate a persistent `dev` copy. A migration can include `seedSQL`, which runs after `migrationSQL`. To try only a seed without switching versions, use `await db.devTool.previewSeed(sql)`. It always discards its in-memory copy.
+
+On a test database currently at the formal release `1.0.0`, use the following example. Rolling back permanently deletes newer development versions and their rows.
 
 ### Dev Tooling
 
@@ -536,35 +538,20 @@ try {
 
 ---
 
-## OPFS Structure (v2.1.0+)
+## OPFS structure in 2.4.0-beta.1
 
-### Flat File Structure
-
-```
-OPFS Root
-└── myapp.sqlite3/
-    ├── release.sqlite3          # Metadata DB
-    ├── default.sqlite3          # Initial empty database (version "default")
-    ├── 0.0.0.sqlite3           # Version 0.0.0 database
-    ├── 0.0.1.sqlite3           # Version 0.0.1 database
-    ├── 1.0.0.sqlite3           # Version 1.0.0 database (release)
-    ├── 1.0.1.dev.sqlite3       # Dev version with .dev suffix
-    └── {version}.sqlite3       # Other versions
+```text
+myapp/
+  metadata.sqlite3
+  versions/
+    0.0.0.sqlite3
+    1.0.0.sqlite3
+    1.0.1.dev.sqlite3
 ```
 
-**Note**: `default.sqlite3` is the system-generated base version and is always present. User-provided versions must follow semver format (`x.y.z`).
+`0.0.0` is reserved for the initial file. Derive the active filename from the reported version and mode. Keep the metadata file separate from the application data.
 
-### Migration from v2.0.0
-
-If the library detects a v2.0.0 nested structure, it automatically migrates to v2.1.0 flat structure:
-
-1. Creates backup of existing structure
-2. Converts to flat file naming
-3. Reads SQL files into memory Maps
-4. Deletes nested directories
-5. Restores from backup on failure
-
----
+2.3.1 and 2.4.0-beta.0 use `myapp.sqlite3/` with `release.sqlite3`, `default.sqlite3` and sibling version files. The new library leaves that directory untouched. There is no automatic migration.
 
 ## Additional Resources
 

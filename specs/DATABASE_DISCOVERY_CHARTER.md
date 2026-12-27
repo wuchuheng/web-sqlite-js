@@ -24,13 +24,13 @@ The last close leaves an empty collection. Reopening a database fires only `web-
 
 ### Names and storage
 
-| Input to `openDB()`            | Public key and `detail.dbName` | Console lookup                 | Existing OPFS directory |
-| ------------------------------ | ------------------------------ | ------------------------------ | ----------------------- |
-| `"users"` or `"users.sqlite3"` | `"users"`                      | `window.sqlite["users"]`       | `users.sqlite3/`        |
-| `"orders.eu"`                  | `"orders.eu"`                  | `window.sqlite["orders.eu"]`   | `orders.eu.sqlite3/`    |
-| `"foo.sqlite3.sqlite3"`        | `"foo.sqlite3"`                | `window.sqlite["foo.sqlite3"]` | `foo.sqlite3.sqlite3/`  |
+| Input to `openDB()`            | Public key and `detail.dbName` | Console lookup                 | OPFS directory in 2.4.0-beta.1 |
+| ------------------------------ | ------------------------------ | ------------------------------ | ------------------------------ |
+| `"users"` or `"users.sqlite3"` | `"users"`                      | `window.sqlite["users"]`       | `users/`                       |
+| `"orders.eu"`                  | `"orders.eu"`                  | `window.sqlite["orders.eu"]`   | `orders.eu/`                   |
+| `"foo.sqlite3.sqlite3"`        | `"foo.sqlite3"`                | `window.sqlite["foo.sqlite3"]` | `foo.sqlite3/`                 |
 
-Reserve the [normalized registry name](../src/registry/database-registry.ts) and remove exactly one terminal `.sqlite3` for the public key. Preserve internal dots and case. Both spellings of `users` share one reservation and one key. Keep the [OPFS layout](../src/release/opfs-utils.ts) intact, including `users.sqlite3/default.sqlite3`. Closing a connection leaves its data on disk.
+Reserve the [normalized registry name](../src/registry/database-registry.ts) and remove exactly one terminal `.sqlite3` for the public key. Preserve internal dots and case. Both spellings of `users` share one reservation and one key. In 2.4.0-beta.1 the [OPFS directory](../src/release/opfs-utils.ts) matches that key. Reject an empty key such as a suffix-only `.sqlite3`. The initial file is `users/versions/0.0.0.sqlite3`. A populated directory from a different layout cannot be claimed as a new database. Closing a connection leaves its data on disk.
 
 On a fresh page, `window.sqlite` is initially undefined. Once installed, the read-only getter returns a shallow-frozen snapshot with a null prototype. Names such as `constructor`, `__proto__` and `addEventListener` are ordinary keys. Missing entries return `undefined`. A saved snapshot retains its old keys, so read `window.sqlite` again after each event. Freezing protects membership only. Any page script with a connection can execute SQL and close it.
 
