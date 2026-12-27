@@ -515,4 +515,22 @@ onUnmounted(() => {
     gap: 24px;
   }
 }
+
+/* Let the homepage reflow below VitePress's default 320px minimum. */
+@media (max-width: 319px) {
+  :global(body:has(.VPHome)) {
+    min-width: 0;
+  }
+}
+@media (max-width: 269px) {
+  :global(body:has(.VPHome) .VPNavBar .wrapper) {
+    padding-inline: 4px;
+  }
+  :global(body:has(.VPHome) .VPNavBarTitle .title) {
+    font-size: 14px;
+  }
+  .main-flow :deep(.worker span) {
+    font-size: 15px;
+  }
+}
 </style>

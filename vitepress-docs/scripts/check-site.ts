@@ -401,16 +401,39 @@ try {
     await phone.getByRole("button", { name: "Replay demo" }).waitFor();
     await phone.getByRole("button", { name: "Run SQL" }).tap();
     await phone.locator("#playground").getByText("Done").waitFor();
-    await phone.setViewportSize({ width: 320, height: 780 });
-    assert.ok(
-      await phone
-        .locator(".install .copy")
-        .evaluate(
-          (button) =>
-            document.documentElement.scrollWidth <= innerWidth &&
-            button.getBoundingClientRect().right <= innerWidth,
-        ),
-      "The install command must fit a narrow screen",
+    const command = "npm install web-sqlite-js";
+    const install = phone.locator(".install");
+    const copy = install.getByRole("button", { name: "Copy install command" });
+    assert.equal(await install.locator("code").innerText(), command);
+    for (const width of [320, 280, 240]) {
+      await phone.setViewportSize({ width, height: 780 });
+      assert.ok(
+        await install.evaluate((block, width) => {
+          const code = block.querySelector("code")!;
+          const button = block.querySelector("button")!.getBoundingClientRect();
+          return (
+            document.documentElement.scrollWidth <= width &&
+            block.getBoundingClientRect().left >= 0 &&
+            code.getBoundingClientRect().right <= button.left &&
+            button.right <= width &&
+            [block, block.querySelector("pre")!, code].every(
+              (el) =>
+                el.scrollWidth <= el.clientWidth &&
+                el.scrollHeight <= el.clientHeight,
+            )
+          );
+        }, width),
+        `The full install command and copy button must fit at ${width}px`,
+      );
+    }
+    await phone
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await copy.press("Enter");
+    await install.locator("button.copied").waitFor();
+    assert.equal(
+      await phone.evaluate(() => navigator.clipboard.readText()),
+      command,
     );
     await phone.setViewportSize({ width: 390, height: 844 });
     await phone.goto("/transactions.html");

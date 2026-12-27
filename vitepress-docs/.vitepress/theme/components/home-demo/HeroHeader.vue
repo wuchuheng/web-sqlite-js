@@ -52,7 +52,7 @@
             title="Copy install command"
           ></button>
           <span aria-hidden="true">$</span>
-          <pre><code>npm install web-sqlite-js@2.4.0-beta.1</code></pre>
+          <pre><code>npm install web-sqlite-js</code></pre>
         </div>
       </div>
     </div>
@@ -150,12 +150,18 @@ i {
   transform: translate(-1px, -1px);
 }
 
+.actions .vp-doc {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .vp-doc .install {
   margin: 0;
   background: var(--vp-c-bg-alt);
-  height: 46px;
+  min-height: 46px;
   display: flex;
   align-items: center;
+  overflow: visible;
   border-radius: 8px;
   border: 1px solid var(--vp-c-default-1);
   font: 14px var(--vp-font-family-mono);
@@ -168,18 +174,25 @@ i {
 }
 
 .vp-doc .install pre {
+  min-width: 0;
   padding: 0;
+  overflow: visible;
 }
 
 .vp-doc .install code {
-  padding: 0 48px 0 8px;
+  width: auto;
+  padding: 0 6px 0 8px;
   font-size: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .vp-doc .install button.copy {
+  position: relative;
+  inset: auto;
+  flex: none;
+  order: 1;
   opacity: 1;
-  top: 2px;
-  right: 2px;
   border: none;
   background-color: transparent;
 }
@@ -233,17 +246,12 @@ i {
     padding: 4px 18px;
   }
   .vp-doc .install {
-    height: 36px;
-    font-size: clamp(11px, 4vw - 2px, 13px);
+    min-height: 40px;
     background: none;
     border: 0;
   }
   .vp-doc .install code {
-    padding: 0 41px 0 0;
-  }
-  .vp-doc .install button.copy {
-    top: -2px;
-    right: 0;
+    padding: 0;
   }
   .install span {
     display: none;

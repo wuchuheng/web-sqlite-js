@@ -12,7 +12,6 @@ export function buildCdnExample(outDir: string) {
     "README.md",
     "vitepress-docs/getting-started.md",
     "samples/cdn.html",
-    "vitepress-docs/.vitepress/theme/components/home-demo/HeroHeader.vue",
     "vitepress-docs/public/llms.txt",
   ]) {
     const source = readFileSync(resolve(root, file), "utf8");

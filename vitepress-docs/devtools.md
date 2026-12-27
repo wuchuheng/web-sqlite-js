@@ -10,11 +10,13 @@ The extension is optional. You can also inspect a connection in the page console
 
 ## Try the 2.0 beta
 
-This walkthrough uses the [unpacked Web SQLite DevTools 2.0.0-beta.3](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) with the [Playground](/#playground), which runs `web-sqlite-js@2.4.0-beta.1`. The [Chrome Web Store build](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) may have different controls. Enable one copy of the extension at a time. The launcher uses `build/` and the Vite development server writes to `build-dev/`.
+This walkthrough uses the [unpacked Web SQLite DevTools 2.0.0-beta.4](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) with the [Playground](/#playground), which runs `web-sqlite-js@2.4.0-beta.1`. The [Chrome Web Store build](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) may have different controls. Enable one copy of the extension at a time. The launcher uses `build/` and the Vite development server writes to `build-dev/`.
 
 If you run `./start-chromuim.sh` from the extension checkout, Chromium opens the practice page directly. If it reuses an existing process for that profile, reload the extension in `chrome://extensions`, then close and reopen DevTools. Opening **SQLite** tries to restore a missing page connection once. If the connection is still missing, check site access and reload the inspected page.
 
 Open **Settings** with **Ctrl+/** or **⌘+/**. **About** shows the extension version. Use the sun or moon button to switch themes. The panel remembers your choice.
+
+**Open databases** shows each connection's current version and the size of its active SQLite file. The creation time comes from the initial version in the local release history. Historical copies and metadata are excluded from the size.
 
 ## Inspect a table
 
@@ -41,6 +43,8 @@ Choose **Format** to indent the selected SQL or the whole script when nothing is
 ## Create, preview or roll back a change {#version-tools}
 
 To inspect a real migration, open the [automatic demo](/#playground), choose **Pause**, then select **local-playback → Migrations → 1.0.0** in the SQLite panel. **Migration SQL** creates the users table. **Seed SQL** supplies the sample rows. Switch to **Config** to copy the recorded `ReleaseConfig`. Selecting an older entry leaves the **Current** marker on the live version.
+
+The **Created** time beside a version's file path shows when this browser recorded that version. Hover for the exact UTC timestamp. The panel reads these times from a read-only copy of the metadata file. A dash means the time is unavailable, for example when the file exceeds the 32 MiB preview limit.
 
 ![Migration and seed SQL for local-playback version 1.0.0](/web-sqlite-migrations.png)
 
