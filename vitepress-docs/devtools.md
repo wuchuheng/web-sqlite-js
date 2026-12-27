@@ -10,7 +10,7 @@ The extension is optional. You can also inspect a connection in the page console
 
 ## Try the 2.0 beta
 
-This walkthrough uses the [unpacked Web SQLite DevTools 2.0.0-beta.2](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) with the [Playground](/#playground), which runs `web-sqlite-js@2.4.0-beta.1`. The [Chrome Web Store build](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) may have different controls. Enable one copy of the extension at a time. The launcher uses `build/` and the Vite development server writes to `build-dev/`.
+This walkthrough uses the [unpacked Web SQLite DevTools 2.0.0-beta.3](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) with the [Playground](/#playground), which runs `web-sqlite-js@2.4.0-beta.1`. The [Chrome Web Store build](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) may have different controls. Enable one copy of the extension at a time. The launcher uses `build/` and the Vite development server writes to `build-dev/`.
 
 If you run `./start-chromuim.sh` from the extension checkout, Chromium opens the practice page directly. If it reuses an existing process for that profile, reload the extension in `chrome://extensions`, then close and reopen DevTools. Opening **SQLite** tries to restore a missing page connection once. If the connection is still missing, check site access and reload the inspected page.
 
@@ -34,11 +34,26 @@ Use **Query** to check your own result. Press **Ctrl+Enter** or **⌘+Enter** to
 SELECT id, username, email FROM users WHERE username = 'Sam';
 ```
 
-**Query runs on the application's connection.** Writes affect its data. Open **Log** to see SQL activity and bound values. Use **All versions** to filter by migration version. **Open in editor** loads the selected statement for review without running it.
+Choose **Format** to indent the selected SQL or the whole script when nothing is selected. Formatting leaves the database untouched. Press **Ctrl+Z** or **⌘+Z** to undo the edit.
+
+**Query runs on the application's connection.** Writes affect its data. Open **Log** to see highlighted SQL. Expand an entry to inspect the full statement and any bound values. Use **All versions** to filter by migration version. **Open in editor** loads the selected statement for review without running it.
 
 ## Create, preview or roll back a change {#version-tools}
 
-Open **Migrations** on a test database. A new practice database starts at `0.0.0` in `release` mode, with zero app migrations. Select a later migration to read or copy its **SQL** and optional seed. Switch to **Config** to copy the corresponding `ReleaseConfig`. Selecting an older entry leaves the **Current** marker on the live version.
+To inspect a real migration, open the [automatic demo](/#playground), choose **Pause**, then select **local-playback → Migrations → 1.0.0** in the SQLite panel. **Migration SQL** creates the users table. **Seed SQL** supplies the sample rows. Switch to **Config** to copy the recorded `ReleaseConfig`. Selecting an older entry leaves the **Current** marker on the live version.
+
+![Migration and seed SQL for local-playback version 1.0.0](/web-sqlite-migrations.png)
+
+You can also read a specific version's original statements in the page console while automatic playback is paused.
+
+```js
+const playback = window.sqlite["local-playback"];
+const versions = await playback.devTool.getReleases();
+const migration = versions.find((entry) => entry.version === "1.0.0");
+console.log(migration?.migrationSQL, migration?.seedSQL);
+```
+
+Choose **Try it live** to switch to the practice database, `local-demo`. It starts at `0.0.0` with zero migrations. Ordinary SQL can create tables and insert rows without recording a migration. To see the current table definition, open **Tables → users → DDL**.
 
 Use the **Development tools** wrench in **Migrations** to work with the active database.
 
@@ -72,7 +87,7 @@ Open **OPFS** for the selected database. In a new practice database, expand `ver
 
 Click a SQLite filename or choose **Preview data** in **Migrations** to open a **read-only copy**. Browse **Tables** or run a SELECT in the preview's **Query** tab. The preview's **Log** contains queries from that preview session only. Close and reopen the preview to see later changes. SQLite previews support files up to **32 MiB**. For larger files, choose **Download** to inspect the file locally.
 
-**Pause writes before downloading.** A download during a write may be incomplete. The panel's **Export** and the Playground's **Download database** save the current database as `local-demo-<version>.sqlite3`. **Download** beside an OPFS file saves that file under its original name. Keep a separate backup of any metadata or older versions you need.
+**Pause writes before downloading.** A download during a write may be incomplete. The panel's **Export** and the Playground's **Download database** save the current database as `<name>-<version>.sqlite3`, for example `local-playback-1.0.0.sqlite3`. **Download** beside an OPFS file saves that file under its original name. Keep a separate backup of any metadata or older versions you need.
 
 ## Follow the connection lifecycle {#run-a-query}
 

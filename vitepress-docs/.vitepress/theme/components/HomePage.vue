@@ -1,6 +1,12 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { activeFile, runDatabaseWork } from "./home-demo/database-work";
+import {
+  activeFile,
+  createUsers,
+  openDemoDatabase,
+  runDatabaseWork,
+  seedUsers,
+} from "./home-demo/database-work";
 import SqlConsole from "./home-demo/SqlConsole.vue";
 import WorkerConnector from "./home-demo/WorkerConnector.vue";
 import ResultTable from "./home-demo/ResultTable.vue";
@@ -85,9 +91,7 @@ const setupUsers = (session, resetFile) =>
     );
     if (existing.length && !resetFile) return;
     if (!existing.length) {
-      await tx.exec(
-        "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, email TEXT)",
-      );
+      await tx.exec(createUsers);
     } else {
       // A trigger or cascading foreign key could change other practice tables.
       const linked = await tx.query(`
@@ -103,9 +107,7 @@ const setupUsers = (session, resetFile) =>
         );
       await tx.exec("DELETE FROM main.users");
     }
-    await tx.exec(
-      "INSERT INTO main.users (id, username, email) VALUES (1, 'foo', 'foo@domain.com'), (2, 'bar', 'bar@domain.com')",
-    );
+    await tx.exec(seedUsers);
   });
 
 // Refresh external changes with reads only. Never rerun the user's editor text.
@@ -219,10 +221,9 @@ const reopen = () => {
       session.unsubscribe?.();
       await session.db.close();
       session.db = null;
-      const { openDB } = await import("web-sqlite-js");
       await new Promise((resolve) => setTimeout(resolve, 850));
       if (session !== active) return;
-      session.db = await openDB(session.name);
+      session.db = await openDemoDatabase(session.name);
       if (session !== active) return;
       observeChanges(session);
       const rows = await session.db.query(SELECT_USERS);
@@ -301,11 +302,13 @@ const switchMode = (usePractice) => {
       if (session !== active) return;
       if (!navigator.storage?.getDirectory)
         throw new Error("OPFS is unavailable in this browser.");
-      const { openDB } = await import("web-sqlite-js");
+      session.db = await openDemoDatabase(session.name);
       if (session !== active) return;
-      session.db = await openDB(session.name);
-      if (session !== active) return;
-      await setupUsers(session);
+      if (usePractice) await setupUsers(session);
+      else {
+        const info = await session.db.devTool.getInfo();
+        if (session === active && info.mode === "dev") paused.value = true;
+      }
       if (session !== active) return;
       observeChanges(session);
       const rows = await session.db.query(SELECT_USERS);
@@ -322,7 +325,18 @@ const switchMode = (usePractice) => {
         // Continue from the row on disk so a reload never repeats the INSERT.
         const saved = rows.find((row) => row.id === 3);
         if (saved) {
-          step.value = saved.username === "Andy" ? 1 : 2;
+          if (saved.username === "Andy" && saved.email === "andy@example.com")
+            step.value = 1;
+          else if (
+            saved.username === "Alex" &&
+            saved.email === "alex@example.com"
+          )
+            step.value = 2;
+          else {
+            errorMsg.value =
+              "Playback stopped to protect an existing user with ID 3.";
+            return;
+          }
           sqlInput.value = SELECT_USERS;
           stage.value = "restored";
         } else nextStatement();

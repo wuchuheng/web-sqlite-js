@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { chromium, type Page } from "playwright";
+import { fileURLToPath } from "node:url";
+import { chromium, type Browser, type Page } from "playwright";
 import type {} from "web-sqlite-js";
 import { preview } from "vite";
 
@@ -192,6 +193,89 @@ async function checkDevelopmentCopy(page: Page) {
   await demo.getByRole("cell", { name: "Marker", exact: true }).waitFor();
 }
 
+async function checkPlaybackRelease(page: Page) {
+  await checkActiveFile(page, "local-playback", "1.0.0");
+  const history = await page.evaluate(() =>
+    window.sqlite!["local-playback"]!.devTool.getReleases(),
+  );
+  assert.deepEqual(
+    history.map((row) => row.version),
+    ["0.0.0", "1.0.0"],
+  );
+  assert.match(history[1].migrationSQL, /CREATE TABLE IF NOT EXISTS users/);
+  assert.match(
+    history[1].seedSQL ?? "",
+    /INSERT INTO main.users[\s\S]*'foo'[\s\S]*'bar'/,
+  );
+}
+
+async function checkExistingPlayback(browser: Browser, baseURL: string) {
+  const library = fileURLToPath(import.meta.resolve("web-sqlite-js"));
+  for (const scenario of ["legacy", "dev", "conflict"]) {
+    const page = await browser.newPage({ baseURL, serviceWorkers: "block" });
+    page.setDefaultTimeout(5000);
+    await page.route("/sqlite.js", (route) => route.fulfill({ path: library }));
+    // Prepare OPFS before the homepage gets a chance to open the database.
+    await page.goto("/storage.html");
+    await page.evaluate(async (scenario) => {
+      const path = "/sqlite.js";
+      const { openDB } = (await import(path)) as typeof import("web-sqlite-js");
+      const db = await openDB(
+        "local-playback",
+        scenario === "conflict"
+          ? {
+              releases: [
+                { version: "1.0.0", migrationSQL: "CREATE TABLE other(id)" },
+              ],
+            }
+          : undefined,
+      );
+      await db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, email TEXT);
+        INSERT INTO users VALUES (3, 'Keep', 'keep@example.com');`);
+      if (scenario === "dev")
+        await db.devTool.release({
+          version: "0.0.1",
+          migrationSQL: "UPDATE users SET id=4, username='Experiment'",
+        });
+      await db.close();
+    }, scenario);
+    await page.goto("/#playground");
+    const demo = page.locator("#playground");
+    if (scenario === "conflict") {
+      await demo
+        .getByRole("alert")
+        .filter({ hasText: /mismatch/i })
+        .waitFor();
+      assert.equal(
+        await page.evaluate(() => window.sqlite?.["local-playback"]),
+        undefined,
+      );
+    } else {
+      const dev = scenario === "dev";
+      if (dev) {
+        await demo.getByRole("button", { name: "Resume" }).waitFor();
+        await checkActiveFile(page, "local-playback", "0.0.1", "dev");
+      } else {
+        await demo.getByRole("alert").filter({ hasText: "ID 3" }).waitFor();
+        await checkPlaybackRelease(page);
+      }
+      assert.deepEqual(
+        await page.evaluate(() =>
+          window.sqlite!["local-playback"]!.query("SELECT * FROM users"),
+        ),
+        [
+          {
+            id: dev ? 4 : 3,
+            username: dev ? "Experiment" : "Keep",
+            email: "keep@example.com",
+          },
+        ],
+      );
+    }
+    await page.close();
+  }
+}
+
 const server = await preview({
   configFile: ".vitepress/preview.ts",
   preview: { host: "127.0.0.1", port: 0 },
@@ -209,6 +293,7 @@ try {
     crawler.setDefaultTimeout(5000);
     await checkMetadata(crawler);
     await crawler.close();
+    await checkExistingPlayback(browser, server.resolvedUrls!.local[0]);
     const page = await browser.newPage({
       baseURL: server.resolvedUrls!.local[0],
       viewport: { width: 1440, height: 900 },
@@ -234,6 +319,9 @@ try {
     const practice = demo.getByRole("button", { name: "Try it live" });
     const replay = demo.getByRole("button", { name: "Replay demo" });
     await pause.click();
+    await demo.getByRole("cell", { name: "foo", exact: true }).waitFor();
+    await demo.getByRole("cell", { name: "bar", exact: true }).waitFor();
+    await checkPlaybackRelease(page);
     await demo.getByRole("button", { name: "Resume" }).click();
     await demo.getByText("Andy", { exact: true }).waitFor();
     await page.reload();
@@ -248,7 +336,7 @@ try {
       .waitFor({ state: "detached" });
     assert.equal(await demo.locator("tbody tr").count(), 2);
     assert.ok(await page.evaluate(() => window.crossOriginIsolated));
-    await checkActiveFile(page, "local-playback");
+    await checkPlaybackRelease(page);
     // This browser context is disposable. Simulate a previous Playground install.
     await page.evaluate(async () => {
       const root = await navigator.storage.getDirectory();
@@ -302,11 +390,12 @@ try {
       ["local-playback"],
     );
     await Promise.all([checkPlayback(page), checkPlayback(phone)]);
+    await checkPlaybackRelease(page);
     const [download] = await Promise.all([
       phone.waitForEvent("download"),
       phone.getByRole("button", { name: "Download database" }).tap(),
     ]);
-    assert.equal(download.suggestedFilename(), "local-playback-0.0.0.sqlite3");
+    assert.equal(download.suggestedFilename(), "local-playback-1.0.0.sqlite3");
     assert.equal(await download.failure(), null);
     await phone.emulateMedia({ reducedMotion: "reduce" });
     await phone.getByRole("button", { name: "Replay demo" }).waitFor();
