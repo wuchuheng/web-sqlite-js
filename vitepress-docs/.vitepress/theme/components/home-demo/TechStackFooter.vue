@@ -92,7 +92,7 @@ function watchVideo() {
           <img
             src="/web-sqlite-devtools.png"
             width="1320"
-            height="420"
+            height="590"
             loading="lazy"
             alt="SQLite panel showing three rows in the users table"
           />

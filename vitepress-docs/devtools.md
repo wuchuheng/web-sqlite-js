@@ -10,12 +10,16 @@ The extension is optional. You can also inspect a connection in the page console
 
 ## Try the 2.0 beta
 
-This walkthrough uses the [unpacked Web SQLite DevTools 2.0 beta](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) with the [Playground](/#playground), which runs `web-sqlite-js@2.4.0-beta.1`. The [Chrome Web Store build](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) may have different controls. Enable one copy of the extension at a time and reload any page that was open during installation.
+This walkthrough uses the [unpacked Web SQLite DevTools 2.0.0-beta.2](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) with the [Playground](/#playground), which runs `web-sqlite-js@2.4.0-beta.1`. The [Chrome Web Store build](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) may have different controls. Enable one copy of the extension at a time and reload any page that was open during installation.
+
+If you run `./start-chromuim.sh` from the extension checkout, Chromium opens the practice page directly. If it reuses an existing process for that profile, reload the extension in `chrome://extensions`, reload the inspected page, then close and reopen DevTools.
+
+Open **Settings** with **Ctrl+/** or **⌘+/**. **About** shows the extension version. Use the sun or moon button to switch themes. The panel remembers your choice.
 
 ## Inspect a table
 
 1. In the [Playground](/#playground), choose **Try it live**. If you already see **Replay demo**, you are in practice mode.
-2. Open Chrome DevTools, choose **SQLite** and select `local-demo`. Open **Tables** and select **users**. Keep the connection selected to follow its log.
+2. Open Chrome DevTools, choose **SQLite** and select `local-demo`. Check **Current migration** in the header and the library and SQLite versions in the footer. Open **Tables** and select **users**. In a narrow panel, use the database and object pickers at the top.
 3. In the Playground, enter the statement below if needed and choose **Run SQL** once. After the write commits, look for Sam in the SQLite panel. The ID and row count depend on your previous inserts.
 
 ```sql
@@ -30,19 +34,21 @@ Use **Query** to check your own result. Press **Ctrl+Enter** or **⌘+Enter** to
 SELECT id, username, email FROM users WHERE username = 'Sam';
 ```
 
-**Query runs on the application's connection.** Writes affect its data. Open **Log** to see SQL activity and bound values. **Open in editor** loads the selected statement for review without running it.
+**Query runs on the application's connection.** Writes affect its data. Open **Log** to see SQL activity and bound values. Use **All versions** to filter by migration version. **Open in editor** loads the selected statement for review without running it.
 
 ## Create, preview or roll back a change {#version-tools}
 
-Choose a test database first. In **Migration**, check the current version and history. A new practice database starts at `0.0.0` in `release` mode, with no app migrations.
+Open **Migrations** on a test database. A new practice database starts at `0.0.0` in `release` mode, with zero app migrations. Select a later migration to read or copy its **SQL** and optional seed. Switch to **Config** to copy the corresponding `ReleaseConfig`. Selecting an older entry leaves the **Current** marker on the live version.
 
-| In the extension                        | What happens                                                                                                                                                |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Migration → New development version** | Enter a higher version, migration SQL and optionally a seed. Choose **Review changes** and confirm to switch the app to a persistent `dev` copy.            |
-| **Seed → Preview seed**                 | Test only the supplied SQL on an in-memory copy of the current database. The preview skips the draft in Migration and leaves the app and history unchanged. |
-| **Migration → Roll back**               | When the current version is `dev`, choose a target, select **Review rollback** and confirm. This deletes every newer development copy and its data.         |
+Use the **Development tools** wrench in **Migrations** to work with the active database.
 
-For example, in **Seed**, preview `UPDATE users SET username = 'Test' WHERE username = 'Sam'`. Run the query above again. Sam should still be there.
+| Action           | What happens                                                                                                                                                                        |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **New version**  | Enter a higher version, migration SQL and optionally a seed. Choose **Review changes**, then **Create and switch** to move the app to a persistent `dev` copy.                      |
+| **Seed preview** | Choose **Preview seed** to run only the supplied SQL on an in-memory copy of the current database. The preview skips your migration draft and leaves the app and history unchanged. |
+| **Roll back**    | When the current version is `dev`, choose a target, select **Review rollback** and then **Confirm rollback**. This deletes every newer development copy and its data.               |
+
+For example, in **Seed preview**, try `UPDATE users SET username = 'Test' WHERE username = 'Sam'`. Run the query above again. Sam should still be there.
 
 A development copy stays active across reloads. To ship a tested change, return to the latest formal release and add the migration to the app's `releases` list. See [how the two modes work](/releases#release-and-dev) and [how to ship a tested change](/releases#ship-a-migration).
 
@@ -62,9 +68,11 @@ On a fresh practice database, `getInfo()` reports `filename: "local-demo"` and `
 
 ## Find the active file
 
-Open **OPFS** for the selected database. In a new practice database, expand `versions/` to find `0.0.0.sqlite3` marked **Current data**. After you create development version `0.0.1`, the marker moves to `0.0.1.dev.sqlite3`. The separate `metadata.sqlite3` file stores version history.
+Open **OPFS** for the selected database. In a new practice database, expand `versions/` to find `0.0.0.sqlite3` marked **Current**. After you create development version `0.0.1`, the marker moves to `0.0.1.dev.sqlite3`. The separate `metadata.sqlite3` file, marked **System**, stores version history.
 
-Pause writes before downloading a file. The download button beside a file saves that individual file. The Playground’s **Download database** button saves the current database as `local-demo-<version>.sqlite3`. Keep a separate backup of any history or older copies you need.
+Click a SQLite filename or choose **Preview data** in **Migrations** to open a **read-only copy**. Browse **Tables** or run a SELECT in the preview's **Query** tab. The preview's **Log** contains queries from that preview session only. Close and reopen the preview to see later changes. SQLite previews support files up to **32 MiB**. For larger files, choose **Download** to inspect the file locally.
+
+**Pause writes before downloading.** A download during a write may be incomplete. The panel's **Export** and the Playground's **Download database** save the current database as `local-demo-<version>.sqlite3`. **Download** beside an OPFS file saves that file under its original name. Keep a separate backup of any metadata or older versions you need.
 
 ## Follow the connection lifecycle {#run-a-query}
 
