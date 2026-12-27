@@ -12,14 +12,14 @@ import type { LogDispatcher } from "./logs/log-dispatcher";
  * Default timeout for a single worker round-trip. If the worker never
  * responds (e.g. its main thread is blocked on the SharedArrayBuffer OPFS
  * protocol), the call rejects with this message instead of hanging forever.
- * Must be larger than the sqlite3.mjs opRun watchdog wait (3000ms) so a
- * wedged proxy fails loudly at the library boundary, and smaller than the
- * extension-level request timeout (5000ms in the Dianzhi extension).
+ * Must outlast the sqlite3.mjs opRun watchdog (3000ms).
  */
 export const DEFAULT_BRIDGE_TIMEOUT_MS = 5_000;
+export const INSPECTION_TIMEOUT_MS = 60_000;
 
 export type WorkerBridgeOptions = {
   notifyChange?: () => void;
+  onFatal?: () => void;
   /**
    * Per-message timeout in milliseconds. Defaults to DEFAULT_BRIDGE_TIMEOUT_MS.
    */
@@ -72,7 +72,7 @@ export type WorkerBridge = {
   /**
    * Terminates the worker and rejects all pending promises.
    */
-  terminate: () => void;
+  terminate: (reason?: Error) => void;
 };
 
 export const createWorkerBridge = (
@@ -81,12 +81,29 @@ export const createWorkerBridge = (
 ): WorkerBridge => {
   const worker = (options.workerFactory ?? (() => new Sqlite3Worker()))();
   const idMapPromise: Map<number, Task<unknown>> = new Map();
-  const timeoutMs = options.timeoutMs ?? DEFAULT_BRIDGE_TIMEOUT_MS;
+  let stopped: Error | undefined;
+
+  const terminate = (reason = new Error("Worker terminated")) => {
+    if (stopped) return;
+    stopped = reason;
+    worker.terminate();
+    for (const task of idMapPromise.values()) task.reject(reason);
+    idMapPromise.clear();
+  };
+  const fail = (reason: Error) => {
+    if (stopped) return;
+    terminate(reason);
+    options.onFatal?.();
+  };
+  worker.onerror = (event) =>
+    fail(new Error(event.message || "SQLite worker failed"));
+  worker.onmessageerror = () =>
+    fail(new Error("Could not deserialize SQLite worker reply"));
 
   worker.onmessage = (event: MessageEvent<SqliteResMsg<unknown>>) => {
+    if (stopped) return;
     const { id, success, error, payload, logs } = event.data;
     const task = idMapPromise.get(id);
-    if (event.data.changed) options.notifyChange?.();
 
     if (!task) {
       // A response for a request we no longer track (already timed out or
@@ -106,6 +123,9 @@ export const createWorkerBridge = (
       return;
     }
 
+    idMapPromise.delete(id);
+    if (event.data.changed) options.notifyChange?.();
+
     // Dispatch logs to registered callbacks
     if (logs && logs.length > 0) {
       for (const log of logs) {
@@ -119,11 +139,10 @@ export const createWorkerBridge = (
       newError.stack = error!.stack;
 
       task.reject(newError);
+      if (event.data.fatal) fail(newError);
+    } else {
+      task.resolve(payload);
     }
-
-    task.resolve(payload);
-
-    idMapPromise.delete(id);
   };
 
   /**
@@ -147,6 +166,12 @@ export const createWorkerBridge = (
     event: SqliteEvent,
     payload?: TReq,
   ): Promise<TRes> => {
+    if (stopped) return Promise.reject(stopped);
+    const timeoutMs =
+      options.timeoutMs ??
+      (event === SqliteEvent.INSPECT
+        ? INSPECTION_TIMEOUT_MS
+        : DEFAULT_BRIDGE_TIMEOUT_MS);
     const id = getLatestMsgId();
     const msg: SqliteReqMsg<TReq> = {
       id,
@@ -158,12 +183,11 @@ export const createWorkerBridge = (
       const timer = setTimeout(() => {
         const task = idMapPromise.get(id);
         if (!task) return;
-        idMapPromise.delete(id);
         const reason = new Error(
           `SQLite worker did not respond within ${timeoutMs}ms (event: ${event}). ` +
-            "The worker may be wedged; treat the database as unavailable.",
+            "Reopen the database and verify the outcome of any pending writes.",
         );
-        task.reject(reason);
+        fail(reason);
         logDispatcher.dispatch({
           level: "error" as const,
           data: { message: reason.message, event, id },
@@ -175,13 +199,20 @@ export const createWorkerBridge = (
         resolve: (value: unknown) => {
           clearTimeout(timer);
           resolve(value as TRes);
+          if (event === SqliteEvent.CLOSE)
+            terminate(new Error("Database is not open"));
         },
         reject: (reason) => {
           clearTimeout(timer);
           reject(reason);
         },
       });
-      worker.postMessage(msg);
+      try {
+        worker.postMessage(msg);
+      } catch (error) {
+        idMapPromise.get(id)?.reject(error);
+        idMapPromise.delete(id);
+      }
     });
   };
 
@@ -202,17 +233,6 @@ export const createWorkerBridge = (
     return sendMsg<PrepareResponse, PrepareRequest>(SqliteEvent.PREPARE, {
       sql,
     });
-  };
-
-  /**
-   * Terminate the worker.
-   */
-  const terminate = () => {
-    worker.terminate();
-    idMapPromise.forEach((task) => {
-      task.reject(new Error("Worker terminated"));
-    });
-    idMapPromise.clear();
   };
 
   return {

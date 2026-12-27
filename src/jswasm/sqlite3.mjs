@@ -37,6 +37,12 @@
 // web-sqlite-js embeds both assets so the worker never needs a base URL.
 import { wasmBase64 } from "./wasm-asset.js";
 import { opfsProxyContent } from "./opfs-proxy-asset.js";
+import {
+  failOpfs,
+  opfsFailure,
+  readFileSize,
+  waitForResult,
+} from "./opfs-response.ts";
 
 async function sqlite3InitModule(moduleArg = {}) {
   var moduleRtn;
@@ -10656,6 +10662,8 @@ async function sqlite3InitModule(moduleArg = {}) {
 
               if (saveSql) saveSql.push(capi.sqlite3_sql(pStmt).trim());
               stmt = new Stmt(this, pStmt, BindTypes);
+              // Short statements can finish before SQLite's progress callback.
+              opt.beforeStatement?.();
               if (bind && stmt.parameterCount) {
                 stmt.bind(bind);
                 bind = null;
@@ -12354,6 +12362,7 @@ async function sqlite3InitModule(moduleArg = {}) {
         const metrics = opfsVfs.metrics.counters;
 
         const opRun = (opfsVfs.opRun = (op, ...args) => {
+          if (opfsFailure) return capi.SQLITE_IOERR;
           const opNdx =
             state.opIds[op] || toss(opfsVfs.vfsName + ": Invalid op ID:", op);
           state.s11n.serialize(...args);
@@ -12361,15 +12370,19 @@ async function sqlite3InitModule(moduleArg = {}) {
           Atomics.store(state.sabOPView, state.opIds.whichOp, opNdx);
           Atomics.notify(state.sabOPView, state.opIds.whichOp);
           const t = performance.now();
-          // A lost proxy reply must fail before the Worker bridge's 5s timeout.
-          Atomics.wait(state.sabOPView, state.opIds.rc, -1, 3000);
-          const rc = Atomics.load(state.sabOPView, state.opIds.rc);
-          metrics[op].wait += performance.now() - t;
-          if (rc && state.asyncS11nExceptions) {
-            const err = state.s11n.deserialize();
-            if (err) error(op + "() async error:", ...err);
+          try {
+            const rc = waitForResult(state.sabOPView, state.opIds.rc, t);
+            if (rc && state.asyncS11nExceptions) {
+              const err = state.s11n.deserialize();
+              if (err) error(op + "() async error:", ...err);
+            }
+            return rc;
+          } catch (e) {
+            failOpfs(op, e, opfsVfs.worker);
+            return capi.SQLITE_IOERR;
+          } finally {
+            metrics[op].wait += performance.now() - t;
           }
-          return rc;
         });
 
         const opTimer = Object.create(null);
@@ -12413,10 +12426,10 @@ async function sqlite3InitModule(moduleArg = {}) {
             let rc = opRun("xFileSize", pFile);
             if (0 == rc) {
               try {
-                const sz = state.s11n.deserialize()[0];
+                const sz = readFileSize(state.s11n.deserialize());
                 wasm.poke(pSz64, sz, "i64");
               } catch (e) {
-                error("Unexpected error reading xFileSize() result:", e);
+                failOpfs("xFileSize", e, opfsVfs.worker);
                 rc = state.sq3Codes.SQLITE_IOERR;
               }
             }
@@ -12452,6 +12465,7 @@ async function sqlite3InitModule(moduleArg = {}) {
             return rc;
           },
           xWrite: function (pFile, pSrc, n, offset64) {
+            if (opfsFailure) return capi.SQLITE_IOERR;
             mTimeStart("xWrite");
             const f = __openFiles[pFile];
             let rc;
@@ -12475,7 +12489,7 @@ async function sqlite3InitModule(moduleArg = {}) {
             const rc = opRun("xAccess", wasm.cstrToJs(zName));
             wasm.poke(pOut, rc ? 0 : 1, "i32");
             mTimeEnd();
-            return 0;
+            return opfsFailure ? capi.SQLITE_IOERR : 0;
           },
           xCurrentTime: function (pVfs, pOut) {
             wasm.poke(

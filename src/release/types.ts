@@ -42,4 +42,6 @@ export type ReleaseManagerDeps = {
   logDispatcher: LogDispatcher;
   onChange: DBInterface["onChange"];
   notifyChange: () => void;
+  /** Aborted if the live worker fails while a snapshot is open. */
+  failureSignal?: AbortSignal;
 };

@@ -170,6 +170,8 @@ export type SqlValue = null | number | string | bigint | Uint8Array;
  * Options object accepted by `DB.exec(...)`.
  */
 export interface ExecOptions<TRow = unknown> {
+  /** Called after preparing each statement, before executing it. */
+  beforeStatement?: () => void;
   /** SQL to execute. */
   sql?: SqlInput | readonly SqlInput[];
 
@@ -367,6 +369,9 @@ export interface Sqlite3Wasm {
 
   /** Scoped allocator stack control (exact shape is build-dependent). */
   scopedAllocPush: () => unknown;
+  scopedAllocCString: (sql: string) => number;
+  scopedAlloc: (bytes: number) => number;
+  peekPtr: (address: number) => number;
 
   /** Pops a previously pushed scoped allocation frame. */
   scopedAllocPop: (frame: unknown) => void;
@@ -382,6 +387,38 @@ export interface Sqlite3Wasm {
  * `unknown` index signature for the rest.
  */
 export interface Sqlite3Capi {
+  sqlite3_progress_handler(
+    db: Sqlite3DB,
+    interval: number,
+    callback: (() => number) | 0,
+    context: number,
+  ): void;
+  sqlite3_malloc(size: number): number;
+  sqlite3_free(pointer: number): void;
+  sqlite3_deserialize(
+    db: Sqlite3DB,
+    schema: string,
+    pointer: number,
+    size: bigint,
+    capacity: bigint,
+    flags: number,
+  ): number;
+  sqlite3_prepare_v3(
+    db: Sqlite3DB,
+    sql: number,
+    bytes: number,
+    flags: number,
+    statement: number,
+    tail: number,
+  ): number;
+  sqlite3_finalize(statement: number): number;
+  sqlite3_column_type(statement: Sqlite3Stmt, column: number): number;
+  sqlite3_column_bytes(statement: Sqlite3Stmt, column: number): number;
+  readonly SQLITE_INTERRUPT: number;
+  readonly SQLITE_SELECT: number;
+  readonly SQLITE_READ: number;
+  readonly SQLITE_FUNCTION: number;
+  readonly SQLITE_RECURSIVE: number;
   sqlite3_backup_init(
     dest: Sqlite3DB,
     destName: string,

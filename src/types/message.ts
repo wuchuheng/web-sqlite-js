@@ -1,3 +1,5 @@
+import type { ExecParams } from "./DB";
+
 /**
  * SqliteEvent enum used at runtime and in types.
  * Provides string constants for worker message events.
@@ -14,12 +16,20 @@ export enum SqliteEvent {
   /** Execute query and return rows */
   QUERY = "query",
   INSPECT = "inspect",
+  CURSOR_OPEN = "cursor-open",
+  CURSOR_FETCH = "cursor-fetch",
+  CURSOR_CLOSE = "cursor-close",
   PREVIEW_SEED = "preview-seed",
   /** Normalize SQL using SQLite prepare (F-003) */
   PREPARE = "prepare",
 }
 
 export type DbTarget = "active" | "meta";
+
+export type InspectRequest = ExecParams & { cancellation?: Int32Array };
+export type CursorRequest = Pick<ExecParams, "sql" | "bind"> & {
+  snapshot: File;
+};
 
 export type WorkerOpenDBOptions = {
   debug?: boolean;
@@ -55,6 +65,7 @@ export type WorkerLogEntry = {
 export type SqliteResMsg<T> = {
   id: number;
   success: boolean;
+  fatal?: boolean;
   error?: Error;
   payload?: T;
   logs?: WorkerLogEntry[];

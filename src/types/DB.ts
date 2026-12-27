@@ -103,6 +103,12 @@ export interface PreparedStatement {
 /** Primary DB interface used by client code. */
 export interface DBInterface {
   /**
+   * Copy committed main database bytes into a standalone SQLite File.
+   * Call outside transaction callbacks. No download or upload is started.
+   */
+  export(options?: { signal?: AbortSignal }): Promise<File>;
+
+  /**
    * Execute a SQL script (one or more statements) without returning rows.
    * Intended for migrations, schema setup, or bulk SQL execution.
    *
@@ -194,7 +200,7 @@ export type transactionCallback<T> = (tx: Transaction) => Promise<T>;
 
 /**
  * Transaction interface passed to transaction callbacks.
- * All operations execute within the same transaction.
+ * Await each operation inside the callback. Calls after it settles reject.
  */
 export interface Transaction {
   /**
@@ -235,9 +241,39 @@ export type InspectionResult = {
   truncated: boolean;
 };
 
+/** Cancel a live script, or the full lifetime of a snapshot cursor. */
+export type InspectionOptions = { signal?: AbortSignal };
+
+/** A short batch may have more rows. Check done before requesting another. */
+export type InspectionBatch = {
+  rows: SqlValue[][];
+  done: boolean;
+  /** Worker fetch time, in milliseconds. */
+  duration: number;
+};
+
+/** A forward-only read of a snapshot of the active main database. */
+export type InspectionCursor = {
+  readonly columns: string[];
+  /** Defaults to 500 rows, with a 1,000 row and 2 MiB payload ceiling. */
+  fetch(limit?: number): Promise<InspectionBatch>;
+  /** Idempotent. Exhaustion and five idle minutes also close the cursor. */
+  close(): Promise<void>;
+};
+
 export type DevTool = {
-  /** Run a script once and inspect up to 10,000 rows. Writes affect this connection. */
-  execute(sql: string, params?: SQLParams): Promise<InspectionResult>;
+  /** Run once and inspect up to 10,000 rows or 8 MiB of values. Writes affect this connection. */
+  execute(
+    sql: string,
+    params?: SQLParams,
+    options?: InspectionOptions,
+  ): Promise<InspectionResult>;
+  /** Prepare one read-only statement on an independent snapshot. */
+  openCursor(
+    sql: string,
+    params?: SQLParams,
+    options?: InspectionOptions,
+  ): Promise<InspectionCursor>;
   /** Report the actual active version and SQLite runtime. */
   getInfo(): Promise<DatabaseInfo>;
   /** Read the ordered release history, including development versions. */

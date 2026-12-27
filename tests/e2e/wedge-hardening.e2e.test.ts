@@ -73,3 +73,44 @@ describe("OPFS wedge hardening", () => {
     await b.close();
   });
 });
+
+it("keeps both databases intact across an archive seed larger than 32 MiB", async () => {
+  const sibling = await openDB("sibling-" + crypto.randomUUID());
+  const archive = "archive-" + crypto.randomUUID();
+  const options = {
+    releases: [
+      {
+        version: "1.0.0",
+        migrationSQL:
+          "CREATE TABLE events(id INTEGER PRIMARY KEY, label TEXT); CREATE TABLE chunks(data BLOB);",
+        seedSQL:
+          "INSERT INTO events VALUES(1,'archive-only'); WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<513) INSERT INTO chunks SELECT zeroblob(65536) FROM seq;",
+      },
+    ],
+  };
+  try {
+    await sibling.exec(
+      "CREATE TABLE events(id); INSERT INTO events VALUES(42)",
+    );
+    await (await openDB(archive, options)).close();
+    const reopened = await openDB(archive, options);
+    try {
+      expect(await reopened.query("PRAGMA integrity_check")).toEqual([
+        { integrity_check: "ok" },
+      ]);
+      expect(
+        await reopened.query(
+          "SELECT count(*) AS n, sum(length(data)) AS bytes FROM chunks",
+        ),
+      ).toEqual([{ n: 513, bytes: 513 * 65536 }]);
+      expect(await reopened.query("SELECT label FROM events")).toEqual([
+        { label: "archive-only" },
+      ]);
+      expect(await sibling.query("SELECT * FROM events")).toEqual([{ id: 42 }]);
+    } finally {
+      await reopened.close();
+    }
+  } finally {
+    await sibling.close();
+  }
+});

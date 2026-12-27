@@ -11,6 +11,9 @@ export type {
   DatabaseInfo,
   ReleaseInfo,
   InspectionResult,
+  InspectionOptions,
+  InspectionBatch,
+  InspectionCursor,
 } from "./types/DB.js";
 
 /**
@@ -48,7 +51,11 @@ export const openDB = async (
         }
       }
     };
-    bridge = createWorkerBridge(logDispatcher, { notifyChange });
+    const failure = new AbortController();
+    bridge = createWorkerBridge(logDispatcher, {
+      notifyChange,
+      onFatal: () => failure.abort(),
+    });
     const record = await openReleaseDB({
       filename,
       options,
@@ -57,7 +64,17 @@ export const openDB = async (
       logDispatcher,
       onChange,
       notifyChange,
+      failureSignal: failure.signal,
     });
+    failure.signal.throwIfAborted();
+    failure.signal.addEventListener(
+      "abort",
+      () => {
+        if (DatabaseRegistry.get(filename) === record)
+          DatabaseRegistry.unregister(filename);
+      },
+      { once: true },
+    );
     DatabaseRegistry.register(filename, record);
     logDispatcher.dispatch({
       level: "info",

@@ -103,3 +103,64 @@ test("local commit invalidation is distinct from log streaming and ignores rolle
     await db.close();
   }
 });
+
+test("live results respect the 8 MiB value budget without replaying or failing writes", async () => {
+  const db = await openDB("inspection-limit-" + crypto.randomUUID());
+  try {
+    const run = db.devTool.execute;
+    const boundary = await run(
+      "SELECT '浏览器' AS label, zeroblob(8388599) AS bytes",
+    );
+    expect(boundary.truncated).toBe(false);
+    expect(boundary.rows[0][1]).toHaveLength(8388599);
+    const mixed = await run(
+      "WITH vals(n) AS (VALUES(1),(2),(3)) SELECT n, zeroblob(4194300) FROM vals",
+    );
+    expect(mixed.truncated).toBe(true);
+    expect(mixed.rows).toHaveLength(1);
+    expect(mixed.rows[0][0]).toBe(1);
+    const huge = await run("SELECT zeroblob(104857600) AS payload");
+    expect(huge).toMatchObject({
+      columns: ["payload"],
+      rows: [],
+      truncated: true,
+    });
+    await db.exec("CREATE TABLE audit(id)");
+    let changes = 0;
+    db.onChange(() => changes++);
+    const write = await run(
+      "INSERT INTO audit VALUES(1) RETURNING zeroblob(8388609) AS huge; INSERT INTO audit VALUES(2)",
+    );
+    expect(write).toMatchObject({
+      columns: ["huge"],
+      rows: [],
+      truncated: true,
+      changes: 2,
+    });
+    expect(changes).toBe(1);
+    expect(await db.query("SELECT * FROM audit")).toEqual([
+      { id: 1 },
+      { id: 2 },
+    ]);
+  } finally {
+    await db.close();
+  }
+});
+
+test("the live budget accommodates 10,000 rows of 96 numeric cells", async () => {
+  const db = await openDB("inspection-wide-" + crypto.randomUUID());
+  try {
+    const fields = Array.from({ length: 96 }, (_, i) => "id+" + i).join(",");
+    const result = await db.devTool.execute(
+      "WITH RECURSIVE events(id) AS (VALUES(1) UNION ALL SELECT id+1 FROM events WHERE id<10000) SELECT " +
+        fields +
+        " FROM events",
+    );
+    expect(result.truncated).toBe(false);
+    expect(result.rows).toHaveLength(10000);
+    expect(result.rows[9999]).toHaveLength(96);
+    expect(result.rows[9999][95]).toBe(10095);
+  } finally {
+    await db.close();
+  }
+});

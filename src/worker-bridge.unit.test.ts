@@ -157,3 +157,27 @@ describe("createWorkerBridge message robustness", () => {
     ).resolves.toBeUndefined();
   });
 });
+
+it("quarantines a timed-out worker and drops a late reply without reporting a commit", async () => {
+  const worker = new FakeWorker({ responseDelayMs: 100 });
+  let failures = 0;
+  let changes = 0;
+  const bridge = createWorkerBridge(createLogDispatcher(), {
+    timeoutMs: 15,
+    workerFactory: () => worker as unknown as Worker,
+    onFatal: () => failures++,
+    notifyChange: () => changes++,
+  });
+  const onmessage = worker.onmessage!;
+  const first = bridge.sendMsg(SqliteEvent.EXECUTE);
+  const queued = bridge.sendMsg(SqliteEvent.QUERY);
+  await Promise.all([
+    expect(first).rejects.toThrow(/15ms/),
+    expect(queued).rejects.toThrow(/15ms/),
+  ]);
+  onmessage({ data: { id: 1, success: true, changed: true } } as MessageEvent);
+  await expect(bridge.sendMsg(SqliteEvent.QUERY)).rejects.toThrow(/15ms/);
+  expect(changes).toBe(0);
+  expect(failures).toBe(1);
+  expect(worker.onmessage).toBeNull();
+});

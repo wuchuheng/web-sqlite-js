@@ -1,5 +1,8 @@
 import { version as libraryVersion } from "../../package.json";
+import { cancelled } from "../inspection/cancel";
+import { snapshotSession } from "../inspection/session";
 import {
+  type InspectRequest,
   OpenDBArgs,
   PrepareRequest,
   PrepareResponse,
@@ -34,6 +37,7 @@ import {
 import { validateAndHashReleases } from "./hash-utils";
 import {
   copyFileHandle,
+  copySnapshot,
   openVersionsDirectory,
   versionFilename,
 } from "./opfs-utils";
@@ -61,6 +65,7 @@ export const openReleaseDB = async ({
   logDispatcher,
   onChange,
   notifyChange,
+  failureSignal,
 }: ReleaseManagerDeps): Promise<DatabaseRecord> => {
   const releaseConfigs = await validateAndHashReleases(options?.releases);
   const hasReleaseConfig = releaseConfigs.length > 0;
@@ -506,12 +511,23 @@ export const openReleaseDB = async ({
       const execInTransaction = (sql: string, params?: SQLParams) =>
         _exec(sql, params, "active", { transactionId });
       await execInTransaction("BEGIN");
+      // Scoped methods bypass the mutex. Never let them join a later transaction.
+      let active = true;
+      const assertActive = () => {
+        if (!active) throw new Error("Transaction is no longer active");
+      };
       try {
         const result = await fn({
-          exec: execInTransaction,
-          query: <U = unknown>(sql: string, params?: SQLParams) =>
-            _query<U>(sql, params, "active", transactionId),
+          exec: async (sql, params) => {
+            assertActive();
+            return execInTransaction(sql, params);
+          },
+          query: async <U = unknown>(sql: string, params?: SQLParams) => {
+            assertActive();
+            return _query<U>(sql, params, "active", transactionId);
+          },
         });
+        active = false;
         await execInTransaction("COMMIT");
 
         // Emit application log for transaction commit
@@ -522,6 +538,7 @@ export const openReleaseDB = async ({
 
         return result;
       } catch (error) {
+        active = false;
         await execInTransaction("ROLLBACK");
 
         // Emit application log for transaction rollback
@@ -535,10 +552,56 @@ export const openReleaseDB = async ({
     });
   };
 
+  const exportDatabase: DBInterface["export"] = async ({ signal } = {}) => {
+    signal?.throwIfAborted();
+    return runMutex(async () => {
+      signal?.throwIfAborted();
+      if (DatabaseRegistry.get(filename)?.db !== db)
+        throw new Error("Database is closed");
+      // BEGIN must succeed before we take responsibility for ending the transaction.
+      await migrationExec("BEGIN");
+      let snapshot: File;
+      try {
+        await _query("SELECT count(*) FROM main.sqlite_schema");
+        const [mode] = await _query<{ journal_mode: string }>(
+          "PRAGMA main.journal_mode",
+        );
+        if (
+          !["delete", "persist", "truncate", "memory"].includes(
+            mode?.journal_mode,
+          )
+        ) {
+          throw new Error("Cannot export a database with this journal mode");
+        }
+        const file = versionFilename(latestRow.version, latestRow.mode);
+        const paths = await _query<{ name: string; file: string }>(
+          "PRAGMA database_list",
+        );
+        const path = paths.find((row) => row.name === "main")?.file;
+        if (path?.replace(/^\//, "") !== `${name}/versions/${file}`) {
+          throw new Error("Cannot verify the active SQLite file");
+        }
+        const handle = await versions.getFileHandle(file);
+        snapshot = await copySnapshot(
+          await handle.getFile(),
+          `${name}-${latestRow.version}.sqlite3`,
+          signal,
+        );
+      } finally {
+        await migrationExec("ROLLBACK");
+      }
+      signal?.throwIfAborted();
+      return snapshot;
+    });
+  };
+
+  const cursors = snapshotSession(exportDatabase, logDispatcher);
+  failureSignal?.addEventListener("abort", cursors.invalidate, { once: true });
   const close = async (): Promise<void> => {
     return runMutex(async () => {
       // A stale handle cannot close a replacement registered under the same name.
       if (DatabaseRegistry.get(filename)?.db !== db) return;
+      cursors.invalidate();
       await sendMsg(SqliteEvent.CLOSE);
       DatabaseRegistry.unregister(filename);
       logDispatcher.dispatch({
@@ -584,6 +647,7 @@ export const openReleaseDB = async ({
       seedSQLMap.set(config.version, config.normalizedSeedSQL ?? "");
       originalMigrationSQLMap.set(config.version, config.originalMigrationSQL);
       originalSeedSQLMap.set(config.version, config.originalSeedSQL);
+      cursors.invalidate();
       notifyChange();
     });
   };
@@ -624,6 +688,7 @@ export const openReleaseDB = async ({
       }
 
       latestRow = target;
+      cursors.invalidate();
       for (const row of toRemove) {
         migrationSQLMap.delete(row.version);
         seedSQLMap.delete(row.version);
@@ -652,14 +717,37 @@ export const openReleaseDB = async ({
   const devTool: DevTool = {
     release: devToolRelease,
     rollback: devToolRollback,
-    execute: (sql, params) =>
-      runMutex(() =>
-        sendMsg<InspectionResult, ExecParams>(SqliteEvent.INSPECT, {
-          sql,
-          bind: params,
-          target: "active",
-        }),
-      ),
+    openCursor: cursors.openCursor,
+    execute: async (sql, bind, { signal } = {}) => {
+      if (signal?.aborted) throw cancelled();
+      const activation = latestRow;
+      return runMutex(async () => {
+        if (signal?.aborted) throw cancelled();
+        if (
+          DatabaseRegistry.get(filename)?.db !== db ||
+          activation !== latestRow
+        ) {
+          throw new Error("The inspected database changed before execution.");
+        }
+        const cancellation = signal
+          ? new Int32Array(new SharedArrayBuffer(4))
+          : undefined;
+        const abort = () => Atomics.store(cancellation!, 0, 1);
+        signal?.addEventListener("abort", abort, { once: true });
+        try {
+          return await sendMsg<InspectionResult, InspectRequest>(
+            SqliteEvent.INSPECT,
+            {
+              sql,
+              bind,
+              cancellation,
+            },
+          );
+        } finally {
+          signal?.removeEventListener("abort", abort);
+        }
+      });
+    },
     previewSeed: (sql) =>
       runMutex(() =>
         sendMsg<void, ExecParams>(SqliteEvent.PREVIEW_SEED, {
@@ -700,6 +788,7 @@ export const openReleaseDB = async ({
   };
 
   const db: DBInterface = {
+    export: exportDatabase,
     exec,
     query,
     transaction,

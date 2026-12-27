@@ -5,8 +5,27 @@ export const copyFileHandle = async (
 ): Promise<void> => {
   const file = await source.getFile();
   const writable = await target.createWritable();
-  await writable.write(await file.arrayBuffer());
-  await writable.close();
+  await file.stream().pipeTo(writable);
+};
+
+/** Copy bytes while the caller holds the SQLite read lock. OPFS slices alone can expire. */
+export const copySnapshot = async (
+  source: File,
+  name: string,
+  signal?: AbortSignal,
+) => {
+  const parts: Blob[] = [];
+  const chunk = 1024 * 1024;
+  for (let start = 0; start < source.size; start += chunk) {
+    signal?.throwIfAborted();
+    parts.push(
+      new Blob([await source.slice(start, start + chunk).arrayBuffer()]),
+    );
+  }
+  signal?.throwIfAborted();
+  return new File(parts, name.replace(/[<>:"/\\|?*\p{Cc}]/gu, "_"), {
+    type: "application/vnd.sqlite3",
+  });
 };
 
 export const versionFilename = (

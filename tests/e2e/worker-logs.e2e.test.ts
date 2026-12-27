@@ -134,3 +134,20 @@ describe("Worker Log Forwarding (TASK-209)", () => {
     await db.close();
   });
 });
+
+it("logging preserves successful transaction results for integer and binary parameters", async () => {
+  const db = await openDB("debug-bound-values", { debug: true });
+  try {
+    const id = 9223372036854775807n;
+    const body = new Uint8Array([0, 255]);
+    await db.exec("CREATE TABLE items(id INTEGER PRIMARY KEY, body BLOB)");
+    await db.transaction(async (tx) => {
+      await tx.exec("INSERT INTO items VALUES(?,?)", [id, body]);
+    });
+    expect(await db.query("SELECT * FROM items WHERE id=?", [id])).toEqual([
+      { id, body },
+    ]);
+  } finally {
+    await db.close();
+  }
+});

@@ -1,8 +1,14 @@
 // sqlite3.worker.ts
 import sqlite3InitModule, { Sqlite3, Sqlite3DB } from "./jswasm/sqlite3";
+import { opfsFailure } from "./jswasm/opfs-response";
+import { prepareSnapshot } from "./inspection/snapshot";
+import { cancelled } from "./inspection/cancel";
+import { rowBytes } from "./inspection/row-bytes";
 import type { ExecParams, InspectionResult, SqlValue } from "./types/DB";
 import { previewSeed } from "./release/preview-seed";
 import {
+  type CursorRequest,
+  type InspectRequest,
   OpenDBArgs,
   PrepareRequest,
   PrepareResponse,
@@ -18,6 +24,8 @@ let activeDb: Sqlite3DB | null = null;
 let activeFilename: string | undefined;
 let metaDb: Sqlite3DB | null = null;
 let sqlite3: Sqlite3 | null = null;
+let cursor: Awaited<ReturnType<typeof prepareSnapshot>> | undefined;
+let cleanupFailure: Error | undefined;
 let isDebug = false;
 // Commit hooks cannot re-enter SQLite. Coalesce them into the worker reply.
 let committed = false;
@@ -127,7 +135,10 @@ const handleOpen = async (payload: OpenDBArgs) => {
 };
 
 /** SQLite parses the script and runs it once, even for WITH and RETURNING. */
-function inspect(db: Sqlite3DB, { sql, bind }: ExecParams): InspectionResult {
+function inspect(
+  db: Sqlite3DB,
+  { sql, bind, cancellation }: InspectRequest,
+): InspectionResult {
   const capi = sqlite3!.capi;
   if (!capi.sqlite3_get_autocommit(db)) {
     throw new Error(
@@ -137,21 +148,32 @@ function inspect(db: Sqlite3DB, { sql, bind }: ExecParams): InspectionResult {
   const start = performance.now();
   const columns: string[] = [];
   const rows: SqlValue[][] = [];
+  let remainingBytes = 8 * 1024 * 1024;
   let truncated = false;
   const before = Number(db.changes(true, true));
   const previousId = db.selectValue("SELECT last_insert_rowid()");
+  const interrupted = () => (cancellation ? Atomics.load(cancellation, 0) : 0);
+  const beforeStatement = () => {
+    if (interrupted()) throw cancelled();
+  };
+  beforeStatement();
+  if (cancellation) capi.sqlite3_progress_handler(db, 1000, interrupted, 0);
   try {
     db.exec({
       sql,
       bind,
+      beforeStatement,
       columnNames: columns,
-      rowMode: "array",
-      callback(row) {
-        if (rows.length === 10000) {
+      // Let SQLite keep oversized values on its side of the WASM boundary.
+      rowMode: "stmt",
+      callback(_, stmt) {
+        const size = rowBytes(capi, stmt, remainingBytes);
+        if (rows.length === 10000 || size > remainingBytes) {
           truncated = true;
           return false;
         }
-        rows.push(row as SqlValue[]);
+        remainingBytes -= size;
+        rows.push(stmt.get([]));
       },
     });
     if (!capi.sqlite3_get_autocommit(db)) {
@@ -159,9 +181,27 @@ function inspect(db: Sqlite3DB, { sql, bind }: ExecParams): InspectionResult {
         "The SQL console rolled back an unfinished transaction. Run BEGIN and COMMIT together.",
       );
     }
+  } catch (error) {
+    if (
+      interrupted() &&
+      error instanceof Error &&
+      "resultCode" in error &&
+      error.resultCode === capi.SQLITE_INTERRUPT
+    )
+      throw cancelled();
+    throw error;
   } finally {
+    if (cancellation) capi.sqlite3_progress_handler(db, 0, 0, 0);
     // A failed or incomplete console script must never capture subsequent app writes.
-    if (!capi.sqlite3_get_autocommit(db)) db.exec("ROLLBACK");
+    if (!capi.sqlite3_get_autocommit(db)) {
+      try {
+        db.exec("ROLLBACK");
+      } catch (error) {
+        cleanupFailure = new Error(
+          `Inspection rollback failed. Reopen and verify the database. ${String(error)}`,
+        );
+      }
+    }
   }
   const changes = Number(db.changes(true, true)) - before;
   const lastId = db.selectValue("SELECT last_insert_rowid()");
@@ -286,7 +326,12 @@ const handleMessage = async (
   committed = false;
 
   try {
-    if (sqlite3 === null && event !== SqliteEvent.OPEN) {
+    if (opfsFailure || cleanupFailure) throw opfsFailure ?? cleanupFailure;
+    if (
+      sqlite3 === null &&
+      event !== SqliteEvent.OPEN &&
+      event !== SqliteEvent.CURSOR_OPEN
+    ) {
       throw new Error("Database is not open");
     }
 
@@ -295,6 +340,31 @@ const handleMessage = async (
     switch (event) {
       case SqliteEvent.OPEN:
         await handleOpen(payload as OpenDBArgs);
+        break;
+
+      case SqliteEvent.CURSOR_OPEN: {
+        if (sqlite3) throw new Error("A snapshot requires a private worker.");
+        Object.assign(globalThis, {
+          sqlite3ApiConfig: { disable: { vfs: { opfs: true } } },
+        });
+        sqlite3 = await sqlite3InitModule();
+        cursor = await prepareSnapshot(sqlite3, payload as CursorRequest);
+        result = cursor.columns;
+        break;
+      }
+      case SqliteEvent.CURSOR_FETCH: {
+        if (!cursor) throw new Error("The snapshot cursor is closed.");
+        const batch = cursor.fetch(payload as number);
+        if (batch.done) {
+          cursor.close();
+          cursor = undefined;
+        }
+        result = batch;
+        break;
+      }
+      case SqliteEvent.CURSOR_CLOSE:
+        cursor?.close();
+        cursor = undefined;
         break;
 
       case SqliteEvent.EXECUTE:
@@ -316,6 +386,7 @@ const handleMessage = async (
         throw new Error(`Unknown event: ${event}`);
     }
 
+    if (opfsFailure || cleanupFailure) throw opfsFailure ?? cleanupFailure;
     // Include logs in response
     const res: SqliteResMsg<unknown> = {
       id,
@@ -326,12 +397,16 @@ const handleMessage = async (
     };
     self.postMessage(res);
   } catch (err) {
-    const errorObj = err instanceof Error ? err : new Error(String(err));
+    const fatal = opfsFailure ?? cleanupFailure;
+    const errorObj =
+      fatal ?? (err instanceof Error ? err : new Error(String(err)));
+    cursor?.close();
+    cursor = undefined;
 
     // Error-level logs must be visible even when debug logging is disabled,
     // so a failed operation leaves evidence in the worker console.
     const errorLog = workerLogs.find((entry) => entry.level === "error");
-    if (!isDebug && errorLog) {
+    if (!isDebug && errorLog && errorObj.name !== "AbortError") {
       console.error("[web-sqlite-js] worker error:", errorObj.message);
     }
 
@@ -339,6 +414,7 @@ const handleMessage = async (
     const res: SqliteResMsg<void> = {
       id,
       success: false,
+      fatal: !!fatal,
       error: {
         name: errorObj.name,
         message: errorObj.message,

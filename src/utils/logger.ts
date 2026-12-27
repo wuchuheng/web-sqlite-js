@@ -104,9 +104,10 @@ export const configureLogger = (isDebug: boolean) => {
 
         // Now, append duration. It should be default style, not sqlNormalTextStyle.
         // So, explicitly reset to defaultStyle before the duration text.
-        formatString += `%c %s`; // This %c will get defaultStyle, and %s will get duration text.
-        const bindArgs = bind ? ` ${JSON.stringify(bind)}` : "";
-        logArgs.push(defaultStyle, bindArgs, `(${duration.toFixed(2)}ms)`);
+        formatString += bind ? "%c %o %s" : "%c %s";
+        logArgs.push(defaultStyle);
+        if (bind) logArgs.push(bind);
+        logArgs.push(`(${duration.toFixed(2)}ms)`);
 
         originalInfo.apply(console, [formatString, ...logArgs]);
         return;

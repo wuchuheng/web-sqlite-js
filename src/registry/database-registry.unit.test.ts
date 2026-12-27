@@ -12,6 +12,7 @@ import type { DBInterface, DatabaseRecord } from "../types/DB";
  */
 const createMockDB = (_name: string): DatabaseRecord => {
   const db: DBInterface = {
+    export: async () => new File([], _name),
     exec: async () => ({ changes: 0, lastInsertRowid: 0 }),
     query: async () => [],
     transaction: async <T>() => undefined as T,
@@ -21,6 +22,11 @@ const createMockDB = (_name: string): DatabaseRecord => {
       // Placeholder cancel function
     },
     devTool: {
+      openCursor: async () => ({
+        columns: [],
+        fetch: async () => ({ rows: [], done: true, duration: 0 }),
+        close: async () => undefined,
+      }),
       execute: async () => ({
         columns: [],
         rows: [],

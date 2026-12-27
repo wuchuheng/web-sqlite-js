@@ -87,3 +87,29 @@ test("the bundled VFS and migration copies use the same literal OPFS name", asyn
     await db.close();
   }
 });
+
+test("the production worker keeps snapshot reads independent and live writes bounded", async () => {
+  const db = await openDB("inspection-bundle-" + crypto.randomUUID());
+  try {
+    await db.exec("CREATE TABLE events(id); INSERT INTO events VALUES(1)");
+    const cursor = await db.devTool.openCursor("SELECT * FROM events");
+    const live = await db.devTool.execute(
+      "INSERT INTO events VALUES(2) RETURNING zeroblob(9000000) AS large",
+      undefined,
+      { signal: new AbortController().signal },
+    );
+    expect(live).toMatchObject({
+      columns: ["large"],
+      rows: [],
+      changes: 1,
+      truncated: true,
+    });
+    expect(await cursor.fetch()).toMatchObject({ rows: [[1]], done: true });
+    expect(await db.query("SELECT * FROM events ORDER BY id")).toEqual([
+      { id: 1 },
+      { id: 2 },
+    ]);
+  } finally {
+    await db.close();
+  }
+});

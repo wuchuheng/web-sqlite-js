@@ -282,12 +282,12 @@ const initS11n = function(){
   };
 
 
-  const getSyncHandle = async (fh, opName, baseWaitTime, maxTries = 6)=>{
+  // Four attempts spend at most 1800ms in backoff before the 3s VFS deadline.
+  const getSyncHandle = async (fh, opName, baseWaitTime, maxTries = 4)=>{
     if(!fh.syncHandle){
       const t = performance.now();
       log("Acquiring sync handle for",fh.filenameAbs);
       const msBase = baseWaitTime ?? (state.asyncIdleWaitTime * 2);
-      maxTries ??= 6;
       let i = 1, ms = msBase;
       for(; true; ms = msBase * ++i){
         try {
@@ -732,6 +732,9 @@ const initS11n = function(){
 
         await hnd(...args);
       }catch(e){
+        // Never let an exception escape without waking a pending caller.
+        flagAsyncShutdown = true;
+        storeAndNotify('proxy failure', -2);
         error('in waitLoop():', e);
       }
     }
