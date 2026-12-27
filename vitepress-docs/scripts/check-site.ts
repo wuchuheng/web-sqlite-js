@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { chromium, type Page } from "playwright";
 import type {} from "web-sqlite-js";
 import { preview } from "vite";
 
+import site from "../package.json" with { type: "json" };
 import { checkExamples } from "./check-examples";
 
 async function checkMetadata(page: Page) {
@@ -41,6 +43,19 @@ async function checkMetadata(page: Page) {
   const site = JSON.parse(info);
   assert.equal(site.name, "Web SQLite");
   assert.equal(site.mainEntity.name, "web-sqlite-js");
+  assert.equal(
+    site.mainEntity.license,
+    site.mainEntity.codeRepository + "/blob/main/LICENSE",
+  );
+  for (const [url, source] of [
+    ["/LICENSE.txt", "../LICENSE"],
+    ["/web-sqlite-js.LICENSE.txt", "../node_modules/web-sqlite-js/LICENSE"],
+  ]) {
+    assert.deepEqual(
+      await (await page.request.get(url)).body(),
+      await readFile(source),
+    );
+  }
 }
 
 async function checkPlayback(page: Page) {
@@ -94,6 +109,87 @@ async function checkPlayback(page: Page) {
     "select",
   ]);
   assert.equal(await demo.locator("tbody tr").count(), 2);
+}
+
+async function checkActiveFile(
+  page: Page,
+  name: string,
+  version = "0.0.0",
+  mode = "release",
+) {
+  const filename = `${version}${mode === "dev" ? ".dev" : ""}.sqlite3`;
+  const current = await page.evaluate(async (name) => {
+    const db = window.sqlite?.[name];
+    if (!db) throw new Error(`Missing connection for ${name}`);
+    const info = await db.devTool.getInfo();
+    const [main] = await db.query<{ file: string }>(
+      "SELECT file FROM pragma_database_list WHERE name = 'main'",
+    );
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle(name);
+    await directory.getFileHandle("metadata.sqlite3");
+    const versions = await directory.getDirectoryHandle("versions");
+    await versions.getFileHandle("0.0.0.sqlite3");
+    return { info, path: main.file.replace(/^\//, "") };
+  }, name);
+  assert.equal(current.info.libraryVersion, site.dependencies["web-sqlite-js"]);
+  assert.equal(current.info.filename, name);
+  assert.equal(current.info.version, version);
+  assert.equal(current.info.mode, mode);
+  assert.equal(current.path, `${name}/versions/${filename}`);
+  await page
+    .locator("#playground .filename")
+    .filter({ hasText: filename })
+    .waitFor();
+}
+
+async function checkDevelopmentCopy(page: Page) {
+  const demo = page.locator("#playground");
+  await page.evaluate(() =>
+    window.sqlite!["local-demo"]!.devTool.release(
+      {
+        version: "0.0.1",
+        migrationSQL: "ALTER TABLE users ADD COLUMN note TEXT",
+        seedSQL: "UPDATE users SET username='Preview' WHERE id=3",
+      },
+      "0.0.0",
+    ),
+  );
+  await checkActiveFile(page, "local-demo", "0.0.1", "dev");
+  await demo.getByRole("cell", { name: "Preview", exact: true }).waitFor();
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    demo.getByRole("button", { name: "Download database" }).click(),
+  ]);
+  assert.equal(download.suggestedFilename(), "local-demo-0.0.1.sqlite3");
+  const expected = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("local-demo");
+    const versions = await directory.getDirectoryHandle("versions");
+    const handle = await versions.getFileHandle("0.0.1.dev.sqlite3");
+    return Array.from(
+      new Uint8Array(await (await handle.getFile()).arrayBuffer()),
+    );
+  });
+  assert.deepEqual(
+    await readFile(await download.path()),
+    Buffer.from(expected),
+  );
+
+  // Reset only the current development copy. Rollback should restore the marker.
+  page.once("dialog", (dialog) => dialog.accept());
+  await demo.getByRole("button", { name: "Reset users table" }).click();
+  await demo
+    .getByRole("cell", { name: "Preview", exact: true })
+    .waitFor({ state: "detached" });
+  await demo.locator("button.run:enabled").waitFor();
+  assert.equal(await demo.locator("tbody tr").count(), 2);
+  await page.evaluate(() =>
+    window.sqlite!["local-demo"]!.devTool.rollback("0.0.0", "0.0.1"),
+  );
+  await checkActiveFile(page, "local-demo");
+  await demo.getByRole("cell", { name: "Marker", exact: true }).waitFor();
 }
 
 const server = await preview({
@@ -152,7 +248,20 @@ try {
       .waitFor({ state: "detached" });
     assert.equal(await demo.locator("tbody tr").count(), 2);
     assert.ok(await page.evaluate(() => window.crossOriginIsolated));
-    await demo.getByText(/default\.sqlite3/).waitFor();
+    await checkActiveFile(page, "local-playback");
+    // This browser context is disposable. Simulate a previous Playground install.
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const legacy = await root.getDirectoryHandle("local-demo.sqlite3", {
+        create: true,
+      });
+      const handle = await legacy.getFileHandle("default.sqlite3", {
+        create: true,
+      });
+      const writable = await handle.createWritable();
+      await writable.write("previous practice data");
+      await writable.close();
+    });
     await practice.click();
     await replay.waitFor();
     assert.equal(new URL(page.url()).hash, "#practice");
@@ -173,6 +282,8 @@ try {
     await query("CREATE TABLE keep(value); INSERT INTO keep VALUES (42)");
     await page.reload();
     await demo.getByText("Marker").waitFor();
+    await checkActiveFile(page, "local-demo");
+    await checkDevelopmentCopy(page);
 
     // The playback loop writes to ID 3. It must never change practice data.
     const phone = await browser.newPage({
@@ -195,7 +306,7 @@ try {
       phone.waitForEvent("download"),
       phone.getByRole("button", { name: "Download database" }).tap(),
     ]);
-    assert.equal(download.suggestedFilename(), "default.sqlite3");
+    assert.equal(download.suggestedFilename(), "local-playback-0.0.0.sqlite3");
     assert.equal(await download.failure(), null);
     await phone.emulateMedia({ reducedMotion: "reduce" });
     await phone.getByRole("button", { name: "Replay demo" }).waitFor();
@@ -203,9 +314,13 @@ try {
     await phone.locator("#playground").getByText("Done").waitFor();
     await phone.setViewportSize({ width: 320, height: 780 });
     assert.ok(
-      await phone.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
+      await phone
+        .locator(".install .copy")
+        .evaluate(
+          (button) =>
+            document.documentElement.scrollWidth <= innerWidth &&
+            button.getBoundingClientRect().right <= innerWidth,
+        ),
       "The install command must fit a narrow screen",
     );
     await phone.setViewportSize({ width: 390, height: 844 });
@@ -228,6 +343,13 @@ try {
     await demo.getByText("Marker").waitFor({ state: "detached" });
     await query("SELECT value FROM keep");
     await demo.getByRole("cell", { name: "42" }).waitFor();
+    const legacyData = await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const legacy = await root.getDirectoryHandle("local-demo.sqlite3");
+      const handle = await legacy.getFileHandle("default.sqlite3");
+      return (await handle.getFile()).text();
+    });
+    assert.equal(legacyData, "previous practice data");
 
     await page.getByRole("link", { name: "Get Started", exact: true }).click();
     await page.locator("#setup-http-headers").waitFor();
@@ -305,7 +427,7 @@ try {
     await checkExamples(browser, server.resolvedUrls!.local[0]);
     assert.deepEqual(errors, []);
     console.log(
-      "Passed static metadata, isolation, persistence, stable playback, mobile preview, reset, navigation, search and code examples.",
+      "Passed static metadata, isolation, persistence, version switching, downloads, playback, mobile preview, reset, navigation, search and code examples.",
     );
   } finally {
     await browser.close();

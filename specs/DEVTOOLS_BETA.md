@@ -4,7 +4,7 @@ The application and the extension share the connection in `window.sqlite[name]`.
 
 ## Try the beta
 
-Use a test app with cross-origin isolation enabled. Install the library with `npm install web-sqlite-js@beta`, then [build and load the DevTools extension](https://github.com/wuchuheng/web-sqlite-js-devtools#readme). Open the SQLite panel after the application calls `openDB`. To return to the stable library, install `web-sqlite-js@latest`.
+[Load the DevTools extension](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) and open the [practice database](https://web-sqlite-js.wuchuheng.com/#practice). Select `local-demo` in the SQLite panel. To reproduce this setup in your own app, enable cross-origin isolation and run `npm install web-sqlite-js@2.4.0-beta.1`.
 
 ### Storage boundary
 
@@ -53,4 +53,4 @@ Pass the version displayed during review as the optional last argument to `relea
 
 ## Distribution
 
-Keep the demo on the stable npm dependency. Test the beta in a separate app. Run `npm run package:publish:beta` from a beta revision and check `npm view web-sqlite-js dist-tags`. Increment the prerelease number for each subsequent publication. Use `npm run package:publish` only for a stable version.
+Pin the Playground and install examples to the same published npm version. Verify the installed version with `await window.sqlite["local-demo"].devTool.getInfo()` in practice mode. Run `npm run package:publish:beta` from a beta revision and check `npm view web-sqlite-js dist-tags`. Increment the prerelease number for each subsequent publication. Use `npm run package:publish` only for a stable version.

@@ -72,6 +72,14 @@ export async function checkExamples(browser: Browser, baseURL: string) {
     await check("getting-started#usage", [
       [{ ...alice, id: 1, email: "alice@example.com" }],
     ]);
+    // Inspect the files without reopening the database or inserting Alice again.
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const directory = await root.getDirectoryHandle("quick-start");
+      await directory.getFileHandle("metadata.sqlite3");
+      const versions = await directory.getDirectoryHandle("versions");
+      await versions.getFileHandle("0.0.0.sqlite3");
+    });
     await check("storage#check-persistence", [[alice]]);
     await check("examples#save-a-note-and-mark-it-complete", [
       [{ body: "Send the invoice" }],

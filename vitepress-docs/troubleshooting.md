@@ -41,11 +41,12 @@ The expected result is a `FileSystemDirectoryHandle` for the site's private stor
 - **`getDirectory` is missing** — This browser environment does not expose OPFS. Try a different browser or profile. Changing the response headers alone cannot add a missing storage API.
 - **The call fails** — Check site storage permissions and test with a regular browser profile.
 - **The directory opens but the database fails** — The worker still needs a handle to the file. Close other tabs using that database and retry. Check the [worker requirements](/browser-compatibility#required-web-apis).
+- **The directory is already in use or incomplete** — Check the name and [directory layout](/releases#opfs-layout). The library removes one trailing `.sqlite3`, so `users.sqlite3.sqlite3` can point at an older `users.sqlite3/` directory. Preserve the existing files and choose a fresh name for a test.
 - **There is a quota error** — Check [browser storage limits](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria). Each new migration makes a full copy, so an upgrade may need more space than an ordinary write.
 
 ## Database is already open {#duplicate-open}
 
-`DatabaseAlreadyOpenError` means this window is opening, using or closing a connection with that name. In 2.3.1, check [`window.sqlite`](/api#window-sqlite) for open connections. If an open is still pending, share its promise. Await `db.close()` before reopening. A name with or without `.sqlite3` refers to the same database. If a component creates the connection, check that a re-render or hot reload is not starting another open.
+`DatabaseAlreadyOpenError` means this window is opening, using or closing a connection with that name. Check [`window.sqlite`](/api#window-sqlite) for open connections. If an open is still pending, share its promise. Await `db.close()` before reopening. A name with or without `.sqlite3` refers to the same database. If a component creates the connection, check that a re-render or hot reload is not starting another open.
 
 ## SQLite worker did not respond {#worker-timeout}
 
@@ -60,8 +61,9 @@ If the callback stalls without a worker timeout, check [how it uses the connecti
 ## My data is missing {#missing-data}
 
 1. Run `location.origin` and compare it with the original session. A Vite dev app on port 5173 and a preview on port 4173 use [separate storage](/storage).
-2. Check the browser profile and exact database name. Opening a new name creates a new database. On this site, **Try it live** opens the [practice database](/#practice) (`local-demo.sqlite3`). **Replay demo** switches to a separate file (`local-playback.sqlite3`).
-3. If you recently changed the schema, check which [version](/releases#opfs-layout) you opened. [Inspect the table](/devtools) before running more writes. An empty DevTools panel can simply mean the connection closed.
+2. Check the browser profile and exact database name. Opening a new name creates a new database. On this site, **Try it live** opens the [practice database](/#practice) (`local-demo`). **Replay demo** switches to a separate database (`local-playback`).
+3. If you upgraded to `2.4.0-beta.1` from 2.3.1 or 2.4.0-beta.0, the [new layout](/releases#version-files) opens a separate directory. Use the original app and library to access the old rows.
+4. Check the active [version and mode](/api#beta-inspection) with `await db.devTool.getInfo()`. A development copy stays active after a reload. [Inspect the table](/devtools) before running more writes. An empty DevTools panel can simply mean the connection closed.
 
 ::: warning Keep the original files
 Clearing site data removes local databases. Save a backup of any data you can still access before changing storage settings.
@@ -70,7 +72,7 @@ Clearing site data removes local databases. Save a backup of any data you can st
 ## A migration failed {#migrations}
 
 - **Development version is active** — Reopen using the previous release list. [Save any needed data and roll back the development copy](/releases#ship-a-migration) before adding the new release.
-- **0.0.0 is reserved** — From 2.4.0-beta.1, choose a first version of `0.0.1` or higher. [Check the new storage location](/releases#version-files) if you expected data from an earlier build.
+- **0.0.0 is reserved** — Choose a first version of `0.0.1` or higher. [Check the new storage location](/releases#version-files) if you expected data from an earlier build.
 - **Missing release config** — Restore previously shipped entries in the `releases` array.
 - **Migration or seed SQL mismatch** — Restore the original statements, then append a new version for your changes.
 - **Invalid or duplicate version** — Use unique, increasing versions such as `1.0.0` and `1.1.0`.

@@ -52,7 +52,7 @@
             title="Copy install command"
           ></button>
           <span aria-hidden="true">$</span>
-          <pre><code>npm install web-sqlite-js@2.3.1</code></pre>
+          <pre><code>npm install web-sqlite-js@2.4.0-beta.1</code></pre>
         </div>
       </div>
     </div>
@@ -226,6 +226,7 @@ i {
   }
   .actions {
     flex-direction: column;
+    max-width: none;
     gap: 13px;
   }
   .start {
@@ -233,17 +234,16 @@ i {
   }
   .vp-doc .install {
     height: 36px;
+    font-size: clamp(11px, 4vw - 2px, 13px);
     background: none;
     border: 0;
   }
+  .vp-doc .install code {
+    padding: 0 41px 0 0;
+  }
   .vp-doc .install button.copy {
     top: -2px;
-  }
-}
-
-@media (max-width: 355px) {
-  .vp-doc .install {
-    font-size: 12px;
+    right: 0;
   }
   .install span {
     display: none;

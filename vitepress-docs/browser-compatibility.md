@@ -32,11 +32,15 @@ If every check passes, [write a row](/getting-started#usage), then [read it back
 
 ## Which browser should I use? {#minimum-browser-versions}
 
-**What we tested** — Chromium 143 ran the 2.3.1 Playground and verified the active connection through [`window.sqlite`](/api#window-sqlite). With `web-sqlite-js@2.3.0` on localhost and both headers enabled, Chromium 159 saved a bound insert across a reload and rolled back a failed transaction. In the built Playground, Chromium 143 and Firefox 144 also saved a new row across a reload.
+Test the current version of Chrome, Edge, Firefox or Safari on the devices you support. A version number alone cannot confirm availability. Browser policies can restrict storage, and your app's build determines the worker format. Include your actual production bundle in the test, especially if it loads [module workers](https://developer.mozilla.org/en-US/docs/Web/API/Worker/Worker).
 
-Our Playwright WebKit 26.0 environment reported `crossOriginIsolated = true` but did not expose `navigator.storage.getDirectory`. Check [file access](/troubleshooting#storage) on your device before relying on local storage.
+The [Playground](/#practice) and [Quick Start](/getting-started#usage) use `web-sqlite-js@2.4.0-beta.1`. On the practice page, insert a row, reload and check that the row is still there. To confirm which library and SQLite versions ran, open the console on that page.
 
-**Recommended** — Test the current version of Chrome, Edge, Firefox or Safari on the devices you support. A version number alone cannot confirm availability. The app's build determines the worker format, and browser policies can restrict storage. Include your actual production bundle in the test, especially if it loads [module workers](https://developer.mozilla.org/en-US/docs/Web/API/Worker/Worker).
+```js
+console.table(await window.sqlite["local-demo"].devTool.getInfo());
+```
+
+We tested `2.4.0-beta.1` locally with Playwright. Chromium 143 and Firefox 144 both reopened a development copy after a reload and rolled back to the previous release. In our WebKit 26.0 environment, `crossOriginIsolated` was true but `navigator.storage.getDirectory` was missing. Check [file access](/troubleshooting#storage) on your target device even if the isolation checks pass.
 
 ## SharedArrayBuffer and page requirements {#important-security-requirements}
 

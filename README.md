@@ -53,16 +53,18 @@ Web SQLite (`web-sqlite-js`) is a JavaScript and TypeScript library for running 
 
 ## Quick start
 
-Install the same release as the Playground in a browser app with a bundler.
+The Playground and these examples use **2.4.0-beta.1**. This beta stores databases in a [new directory](#release-and-development-versions). Back up data from earlier versions before switching. The old files stay in place and are not imported automatically.
+
+Install the beta in a browser app with a bundler.
 
 ```bash
-npm install web-sqlite-js@2.3.1
+npm install web-sqlite-js@2.4.0-beta.1
 ```
 
 For plain HTML, use the [CDN example](https://web-sqlite-js.wuchuheng.com/examples/cdn.html) or put the [usage example](#usage) in a module script and replace its import with this one.
 
 ```js
-import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.3.1/dist/index.js";
+import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.4.0-beta.1/dist/index.js";
 ```
 
 Both approaches require a secure context (HTTPS or localhost) and the following response headers.
@@ -241,7 +243,7 @@ To ship the change, save your SQL and any test rows you need. Roll back to the l
 
 ## Inspect an open database
 
-With version 2.3.1, the console and [Chrome DevTools](https://web-sqlite-js.wuchuheng.com/devtools) can use the same live connection as your app. Open the [practice database](https://web-sqlite-js.wuchuheng.com/#practice), wait for the table to load and run this in the page console.
+The console and [Chrome DevTools](https://web-sqlite-js.wuchuheng.com/devtools) can use the same live connection as your app. Open the [practice database](https://web-sqlite-js.wuchuheng.com/#practice), wait for the table to load and run this in the page console.
 
 ```js
 console.log(Object.keys(window.sqlite));
@@ -253,9 +255,10 @@ The key omits the final `.sqlite3`. Opening the same name twice in one window fa
 
 ### DevTools beta
 
-The Playground uses the stable release. To try the inspection API in a test app, follow the [beta setup guide](https://github.com/wuchuheng/web-sqlite-js/blob/main/specs/DEVTOOLS_BETA.md). It covers commit notifications, ordered SQL results, version history and seed previews.
+Try the [inspection API](https://github.com/wuchuheng/web-sqlite-js/blob/main/specs/DEVTOOLS_BETA.md) in the practice database. Use the connection from the console example above to inspect the current migration and run a query.
 
 ```ts
+console.log(await db.devTool.getInfo());
 const result = await db.devTool.execute("SELECT 1 AS ok");
 console.log(result.columns, result.rows); // ["ok"], [[1]]
 ```

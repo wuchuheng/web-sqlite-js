@@ -67,7 +67,7 @@ graph TB
 
 ## Quick Start
 
-With web-sqlite-js 2.3.1, read the current window's connections in the console or through DevTools. Both `openDB("users")` and `openDB("users.sqlite3")` use the key `users`. Only one of them can be open at a time in the same window. Each iframe has its own collection.
+With web-sqlite-js 2.4.0-beta.1, read the current window's connections in the console or through DevTools. Both `openDB("users")` and `openDB("users.sqlite3")` use the key `users`. Only one of them can be open at a time in the same window. Each iframe has its own collection.
 
 ```js
 const db = window.sqlite?.["users"];

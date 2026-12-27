@@ -6,11 +6,13 @@ description: Apply versioned SQLite schema migrations in the browser, preserve e
 
 Your app already stores usernames. A new feature needs a role for every user, including people who ran the old app. A **migration** changes the table while keeping their rows.
 
-Pass the complete history in `openDB`'s `releases` option. Each browser applies the versions it needs the next time your app opens that database. These version numbers describe your schema and are independent of the version of the npm package.
+Pass the complete history in `openDB`'s `releases` option. Each browser applies the versions it needs the next time your app opens that database. These version numbers describe your schema and are independent of the npm package version.
+
+This guide uses `web-sqlite-js@2.4.0-beta.1`. If your app already stores data with an earlier build, [check the new storage layout](#version-files) before upgrading.
 
 ## What do release and dev mean? {#release-and-dev}
 
-The version number identifies a step in one database's history. **Mode** tells you how that step was created. **Current** tells you which file the app is reading and writing. Both modes can be current, and both allow normal SQL writes.
+Each database starts at **`0.0.0`** in `release` mode. You can write rows before adding your first migration. **Mode** tells you how a version was created. **Current** marks the one file the app is reading and writing.
 
 |              | `release`                                                                    | `dev`                                                                                    |
 | ------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -19,12 +21,12 @@ The version number identifies a step in one database's history. **Mode** tells y
 | Example file | `1.1.0.sqlite3`                                                              | `1.2.0.dev.sqlite3`                                                                      |
 | Rollback     | The latest formal release is the earliest allowed rollback target.           | Returning to an earlier version deletes the newer development copies and their rows.     |
 
-The name `db.devTool.release()` can be surprising. It creates a **development copy** and immediately switches the app to it. The app's `releases` array defines formal migrations. Keep the SQL in shipped entries unchanged, even as the app continues to edit the rows.
+Calling `db.devTool.release()` immediately switches the app to the **development copy**. Closing the database and reopening it with the same configuration restores that copy, including its writes. To switch back, [roll back](#dev-versions).
 
 Each migration has a required `migrationSQL` and an optional `seedSQL`. On a new version, SQLite runs the migration first, then the seed in the same transaction. The seed describes initial writes. The rows in a version file can also include data written later by the app.
 
 ::: tip Only want to test a seed?
-In the [2.4 beta](/api#beta-inspection), `db.devTool.previewSeed(sql)` runs the supplied SQL on a temporary in-memory copy of the **current** database. It discards the copy, leaves the active version unchanged and creates no history entry. It does not run a pending migration first.
+[`db.devTool.previewSeed(sql)`](/api#beta-inspection) runs the supplied SQL on a temporary in-memory copy of the **current** database. It discards the copy, leaves the active version unchanged and creates no history entry. It does not run a pending migration first.
 :::
 
 ## Upgrade a table {#usage}
@@ -33,7 +35,7 @@ In the [2.4 beta](/api#beta-inspection), `db.devTool.previewSeed(sql)` runs the 
 
 After [Quick Start](/getting-started), replace the entry module with the example below. It opens a separate database called `migration-example`, so your Quick Start table stays untouched.
 
-![The base database is copied to version 1.0.0 with Alice, then to version 1.1.0 with her new role. A separate release.sqlite3 file tracks the versions.](/diagrams/migrations.svg)
+![Version 0.0.0 is copied to 1.0.0 with Alice, then to 1.1.0 with her new role. A separate metadata.sqlite3 file tracks the versions.](/diagrams/migrations.svg)
 
 Follow Alice across the copies. The first migration creates the table, its seed inserts Alice and the second migration gives her the default role `reader`.
 
@@ -75,7 +77,7 @@ Expected result on the first open and after a reload.
 
 ## Validation rules
 
-- Use three numbers separated by dots, with no leading zeros. The base identifier is `default` in 2.3.1 and 2.4.0-beta.0. Starting in 2.4.0-beta.1, `0.0.0` is reserved. Use `0.0.1` or higher for your first migration.
+- Use three numbers separated by dots, with no leading zeros. Both the app and DevTools reserve `0.0.0` for the base database. Use `0.0.1` or higher for your first migration.
 - Keep versions unique and in strictly increasing order. Add new migrations at the end.
 - Keep earlier entries and their SQL unchanged. If the default role changes in a future app version, append a new migration. Changing an old seed would leave people who already ran it with different data.
 
@@ -93,43 +95,33 @@ A file from an earlier step in the same batch can remain on disk even though its
 
 ### OPFS layout {#opfs-layout}
 
-The example creates these files in [browser storage](/storage) with **2.3.1** or **2.4.0-beta.0**.
-
-```text
-migration-example.sqlite3/
-  release.sqlite3   # Version metadata
-  default.sqlite3   # Base database
-  1.0.0.sqlite3     # Original schema
-  1.1.0.sqlite3     # Schema with the role column
-```
-
-The app now reads and writes `1.1.0.sqlite3`. `release.sqlite3` holds the version history. Allow for the space required by each full copy when migrating a large database.
-
-### New storage layout in 2.4.0-beta.1 {#version-files}
-
-::: warning Breaking change for existing databases
-The new layout opens a **separate database** for the same name. It leaves the old `migration-example.sqlite3/` directory untouched. There is no automatic file migration or data import. Back up important data using the original library before switching. Opening the new database with the same migrations recreates the schema and seed data only.
-:::
-
-`openDB("migration-example")` and `openDB("migration-example.sqlite3")` both use this layout.
+`openDB("migration-example")` and `openDB("migration-example.sqlite3")` use the same directory in [browser storage](/storage). The example creates four files.
 
 ```text
 migration-example/
-  metadata.sqlite3
+  metadata.sqlite3     # Version history and locks
   versions/
-    0.0.0.sqlite3
-    1.0.0.sqlite3
-    1.1.0.sqlite3
+    0.0.0.sqlite3      # Initial database
+    1.0.0.sqlite3      # Original schema and Alice
+    1.1.0.sqlite3      # Current database with the role column
 ```
 
-`0.0.0` is the built-in starting point. You can store rows in it before creating your first migration. The library records it with mode `release` and no migration or seed SQL. Both the app and DevTools must choose a higher version for a new migration. If an older app explicitly used `0.0.0` as a user migration, update the configuration for the new layout before opening it.
+Allow space for a full copy at each step. To see which version is active, call [`await db.devTool.getInfo()`](/api#beta-inspection).
+
+### Upgrading to 2.4.0-beta.1 {#version-files}
+
+::: warning Breaking storage change
+Versions 2.3.1 and 2.4.0-beta.0 stored this database under `migration-example.sqlite3/`. The new layout leaves that directory untouched and opens a **separate database**. Back up your data with the original library before switching. Running the same migrations recreates the schema and seed data only. Transfer other rows separately.
+:::
+
+If an earlier app used `0.0.0` for a migration, assign that step a higher version in the new layout and keep the sequence strictly increasing. The initial version was previously called `default`.
 
 ## Development versions {#dev-versions}
 
 Want to try a `color` column before shipping it? Use a disposable database with exactly the two releases from [Upgrade a table](#usage). Put the following snippet after the query inside that example's `try` block.
 
 ::: warning Rollback deletes development data
-Use a test database. On **2.3.1**, complete the example on one connection. Reopening with a development version active can open an empty file. **2.4.0-beta.0 and later** reopen the active development copy, including its writes. Rolling back to `1.1.0` removes every newer development copy **including any rows you added to those copies**. You cannot roll back below the latest published database release.
+Rolling back to `1.1.0` removes every newer development copy **including any rows you added to those copies**. You can return to an earlier development copy or the latest formal release. If you have no app migrations yet, roll back to `0.0.0`.
 :::
 
 ```js
@@ -151,9 +143,9 @@ The first query sees `blue` because [`release`](/api#db-devtool-release-config) 
 
 ### Ship a change tested in dev {#ship-a-migration}
 
-Suppose the latest formal release is `1.1.0` and you are testing `1.2.0`. The 2.4 beta blocks an upgrade while a development copy is active, even when the incoming release has the same version number as the development copy.
+Suppose the latest formal release is `1.1.0` and you are testing `1.2.0`. While a development copy is active, `openDB` rejects new formal releases, even one with the same version number as the development copy.
 
-1. Save the migration SQL, optional seed and any development data you need. In the beta, inspect the current version and its history with [`getInfo()` and `getReleases()`](/api#beta-inspection).
+1. Save the migration SQL, optional seed and any development data you need. Inspect the current version and its history with [`getInfo()` and `getReleases()`](/api#beta-inspection).
 2. If necessary, reopen with the previous release list. Call `await db.devTool.rollback("1.1.0")` on the test database. This removes the development copy. Then call `await db.close()`.
 3. Append the tested `1.2.0` configuration to the app's complete `releases` list and reopen. The library builds the formal copy from `1.1.0`. Rows written only to the development copy do not transfer.
 4. Test both an upgrade from a populated `1.1.0` and a fresh installation before shipping.

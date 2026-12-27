@@ -36,7 +36,9 @@ function chooseSetup(event) {
 
 # Quick Start {#getting-started}
 
-Save a row in your browser and read it back after a reload. These examples use the same Web SQLite 2.3.1 release as the [Playground](/#playground).
+Save a row in your browser and read it back after a reload. These examples and the [Playground](/#playground) use **Web SQLite 2.4.0-beta.1**.
+
+**Upgrading an existing app?** Back up your data first. This beta uses a [new OPFS directory](/storage) and leaves older databases in their original directories. It does not import those rows automatically.
 
 <label class="setup-picker">
   <span>Your setup</span>
@@ -62,23 +64,23 @@ Create an empty folder with an `index.html` file. The example in step 3 loads We
 ::: code-group
 
 ```bash [npm]
-npm install web-sqlite-js@2.3.1
+npm install web-sqlite-js@2.4.0-beta.1
 ```
 
 ```bash [pnpm]
-pnpm add web-sqlite-js@2.3.1
+pnpm add web-sqlite-js@2.4.0-beta.1
 ```
 
 ```bash [yarn]
-yarn add web-sqlite-js@2.3.1
+yarn add web-sqlite-js@2.4.0-beta.1
 ```
 
 ```bash [bun]
-bun add web-sqlite-js@2.3.1
+bun add web-sqlite-js@2.4.0-beta.1
 ```
 
 ```bash [deno]
-deno add npm:web-sqlite-js@2.3.1
+deno add npm:web-sqlite-js@2.4.0-beta.1
 ```
 
 :::
@@ -207,7 +209,7 @@ Save this as `index.html`, then open the localhost URL from step 2. Opening the 
 <script type="importmap">
   {
     "imports": {
-      "web-sqlite-js": "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.3.1/dist/index.js"
+      "web-sqlite-js": "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.4.0-beta.1/dist/index.js"
     }
   }
 </script>

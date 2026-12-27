@@ -71,10 +71,10 @@ function watchVideo() {
         </p>
         <a
           class="link"
-          href="https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh"
+          href="https://github.com/wuchuheng/web-sqlite-js-devtools#load-the-extension"
           target="_blank"
           rel="noopener noreferrer"
-          >Install the extension
+          >Load the DevTools beta
           <svg
             aria-hidden="true"
             width="16"
@@ -90,15 +90,16 @@ function watchVideo() {
       <div class="preview">
         <ImagePreviewer>
           <img
-            src="/web-sqlite-devtools.webp"
-            width="1028"
-            height="268"
+            src="/web-sqlite-devtools.png"
+            width="1320"
+            height="420"
             loading="lazy"
             alt="SQLite panel showing three rows in the users table"
           />
         </ImagePreviewer>
         <button type="button" @click="watchVideo">
-          <i class="fa-solid fa-play" aria-hidden="true"></i> Watch video · 0:32
+          <i class="fa-solid fa-play" aria-hidden="true"></i> Watch earlier demo
+          · 0:32
         </button>
       </div>
       <dialog

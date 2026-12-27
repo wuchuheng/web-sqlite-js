@@ -4,7 +4,7 @@ description: Trace SQL queries, inspect bound parameters and subscribe to databa
 
 # Debugging and logging
 
-If a query returns unexpected rows, start with [debug mode](#debug-mode) to inspect the SQL and its parameters. If your app needs to react to an event, [subscribe to logs](#logging). To browse the table itself, open [Web SQLite DevTools](/devtools).
+If a query returns unexpected rows, start with [debug mode](#debug-mode) to inspect the SQL and its parameters. To trace statements, [subscribe to logs](#logging). To refresh a view after a commit, use [`db.onChange`](/api#db-onchange-callback). To browse the table itself, open [Web SQLite DevTools](/devtools).
 
 ::: warning Protect private data
 SQL and bound values can contain personal information. Use test data for debugging and review what you send to a logging service.
@@ -60,6 +60,12 @@ await db.query("SELECT 2");
 ```
 
 You should see a `debug` entry for `SELECT 1`. Calling `unsubscribe()` removes this listener immediately, so `SELECT 2` no longer reaches it. With `debug: true`, the worker can still print both statements.
+
+### Trace a statement
+
+In `web-sqlite-js@2.4.0-beta.1`, SQL log entries include `sql`, `duration` in milliseconds and a `source`. The worker labels application statements `app`, console executions and seed previews `devtools`, and metadata operations `internal`. Look for `bind` when the statement uses parameters and `error` when execution fails.
+
+Statements in the same [`db.transaction`](/api#db-transaction-fn) share a numeric `transactionId` on that connection. In [DevTools](/devtools), use the **Log** filters to follow a transaction or find slow statements.
 
 ### Filter by log level
 

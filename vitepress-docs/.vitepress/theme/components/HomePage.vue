@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { runDatabaseWork } from "./home-demo/database-work";
+import { activeFile, runDatabaseWork } from "./home-demo/database-work";
 import SqlConsole from "./home-demo/SqlConsole.vue";
 import WorkerConnector from "./home-demo/WorkerConnector.vue";
 import ResultTable from "./home-demo/ResultTable.vue";
@@ -73,12 +73,17 @@ const refreshSchema = async (session) => {
   if (active === session) schema.value = names;
 };
 
-const setupUsers = (db, reset = false) =>
-  db.transaction(async (tx) => {
+const setupUsers = (session, resetFile) =>
+  session.db.transaction(async (tx) => {
+    const { filename } = await activeFile(tx, session.name);
+    if (resetFile && filename !== resetFile)
+      throw new Error(
+        "The active version changed. Review it before resetting.",
+      );
     const existing = await tx.query(
       "SELECT 1 FROM sqlite_master WHERE type='table' AND name='users' COLLATE NOCASE",
     );
-    if (existing.length && !reset) return;
+    if (existing.length && !resetFile) return;
     if (!existing.length) {
       await tx.exec(
         "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, email TEXT)",
@@ -96,24 +101,49 @@ const setupUsers = (db, reset = false) =>
         throw new Error(
           "Reset stopped. The users table has triggers or related tables.",
         );
-      await tx.exec("DELETE FROM users");
+      await tx.exec("DELETE FROM main.users");
     }
     await tx.exec(
-      "INSERT INTO users (id, username, email) VALUES (1, 'foo', 'foo@domain.com'), (2, 'bar', 'bar@domain.com')",
+      "INSERT INTO main.users (id, username, email) VALUES (1, 'foo', 'foo@domain.com'), (2, 'bar', 'bar@domain.com')",
     );
   });
+
+// Refresh external changes with reads only. Never rerun the user's editor text.
+const observeChanges = (session) => {
+  const db = session.db;
+  session.unsubscribe = db.onChange(() => {
+    if (session !== active || isProcessing.value || session.refreshQueued)
+      return;
+    session.refreshQueued = true;
+    void runDatabaseWork(async () => {
+      session.refreshQueued = false;
+      if (session !== active || session.db !== db) return;
+      await opfsRef.value?.refresh(db);
+      await refreshSchema(session);
+      if (session !== active || !session.showUsers) return;
+      const rows = schema.value.users?.includes("id")
+        ? await db.query(SELECT_USERS)
+        : [];
+      if (session === active) resultTable.value = rows;
+    }).catch((error) => {
+      if (session === active && session.db === db)
+        errorMsg.value = error.message;
+    });
+  });
+};
 
 const disconnect = () => {
   const previous = active;
   active = null;
   if (previous) {
+    previous.unsubscribe?.();
     runDatabaseWork(() => previous.db?.close()).catch((error) => {
       console.error("Could not close the example database", error);
     });
   }
 };
 
-const execute = async (session, sql, reset = false) => {
+const execute = async (session, sql, resetFile) => {
   if (
     session !== active ||
     !sql ||
@@ -129,13 +159,14 @@ const execute = async (session, sql, reset = false) => {
     try {
       const read = /^SELECT\b/i.test(sql);
       let changed = 0;
-      if (reset) await setupUsers(db, true);
+      if (resetFile) await setupUsers(session, resetFile);
       else if (!read) changed = Number((await db.exec(sql)).changes ?? 0);
       const rows = await db.query(read ? sql : SELECT_USERS);
       if (session !== active) return;
+      session.showUsers = !read || sql === SELECT_USERS;
       changes.value = changed;
       resultTable.value = rows;
-      if (practice.value && (!read || reset)) await refreshSchema(session);
+      if (practice.value && (!read || resetFile)) await refreshSchema(session);
     } catch (error) {
       if (session === active) errorMsg.value = error.message;
     } finally {
@@ -185,6 +216,7 @@ const reopen = () => {
   void runDatabaseWork(async () => {
     try {
       if (session !== active) return;
+      session.unsubscribe?.();
       await session.db.close();
       session.db = null;
       const { openDB } = await import("web-sqlite-js");
@@ -192,6 +224,7 @@ const reopen = () => {
       if (session !== active) return;
       session.db = await openDB(session.name);
       if (session !== active) return;
+      observeChanges(session);
       const rows = await session.db.query(SELECT_USERS);
       if (session !== active) return;
       resultTable.value = rows;
@@ -255,7 +288,7 @@ const switchMode = (usePractice) => {
   step.value = 0;
   stage.value = "opening";
   paused.value = reducedMotion.value;
-  const session = { name: dbName.value };
+  const session = { name: dbName.value, showUsers: true };
   active = session;
   status.value = "opening";
   resultTable.value = [];
@@ -272,7 +305,9 @@ const switchMode = (usePractice) => {
       if (session !== active) return;
       session.db = await openDB(session.name);
       if (session !== active) return;
-      await setupUsers(session.db);
+      await setupUsers(session);
+      if (session !== active) return;
+      observeChanges(session);
       const rows = await session.db.query(SELECT_USERS);
       await refreshSchema(session);
       if (session !== active) return;
@@ -316,12 +351,12 @@ const replay = () => {
   paused.value = false;
 };
 
-const resetUsers = async () => {
+const resetUsers = async (filename) => {
   if (busy.value || status.value !== "ready") return;
   const target = practice.value ? "practice" : "demo";
   if (
     !window.confirm(
-      `Replace all rows in the ${target} users table (${dbName.value}) with the two sample rows?`,
+      `Replace all rows in the ${target} users table (${dbName.value}/versions/${filename}) with the two sample rows?`,
     )
   )
     return;
@@ -329,7 +364,7 @@ const resetUsers = async () => {
   stage.value = "resetting";
   step.value = 0;
   sqlInput.value = SELECT_USERS;
-  await execute(session, SELECT_USERS, true);
+  await execute(session, SELECT_USERS, filename);
   if (session === active) stage.value = errorMsg.value ? "failed" : "saved";
 };
 

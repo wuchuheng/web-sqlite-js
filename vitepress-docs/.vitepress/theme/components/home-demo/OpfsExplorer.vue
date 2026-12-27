@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
+import { activeFile } from "./database-work";
 
 const props = defineProps({
   status: String,
@@ -11,14 +12,8 @@ const props = defineProps({
 defineEmits(["reset"]);
 const icon = ref(null);
 const isDownloading = ref(false);
-const sqliteHandle = ref(null);
-const fileMeta = ref({
-  name: "File unavailable",
-  size: null,
-});
+const fileMeta = ref(null);
 const statusText = ref("");
-
-const dbDirName = computed(() => `${props.dbName}.sqlite3`);
 
 const formatBytes = (bytes) => {
   if (typeof bytes !== "number" || Number.isNaN(bytes)) return "n/a";
@@ -34,43 +29,47 @@ const formatBytes = (bytes) => {
 
 const displayFilename = computed(() => {
   if (props.status === "opening") return "Checking file…";
+  if (!fileMeta.value) return "File unavailable";
   const { name, size } = fileMeta.value;
-  return size === null ? name : `${name} · ${formatBytes(size)} · OPFS`;
+  return `${name} · ${formatBytes(size)} · OPFS`;
 });
 
-// Read the active file from SQLite so an older or unfinished migration
-// cannot make the download point at the wrong database.
+const readFile = async (db) => {
+  const { filename, version } = await activeFile(db, props.dbName);
+  const root = await navigator.storage.getDirectory();
+  const directory = await root.getDirectoryHandle(props.dbName);
+  const versions = await directory.getDirectoryHandle("versions");
+  const handle = await versions.getFileHandle(filename);
+  return { file: await handle.getFile(), version };
+};
+
 const refresh = async (db) => {
   try {
-    const [main] = await db.query(
-      "SELECT file FROM pragma_database_list WHERE name = 'main'",
-    );
-    const root = await navigator.storage.getDirectory();
-    const dir = await root.getDirectoryHandle(dbDirName.value);
-    const handle = await dir.getFileHandle(main.file.split("/").pop());
-    const file = await handle.getFile();
-    sqliteHandle.value = handle;
+    const { file } = await readFile(db);
     fileMeta.value = { name: file.name, size: file.size };
     statusText.value = "";
   } catch {
-    sqliteHandle.value = null;
-    fileMeta.value = { name: "File unavailable", size: null };
+    fileMeta.value = null;
     statusText.value = "Unable to read file details from OPFS.";
   }
 };
 
 const downloadDb = async () => {
-  if (!sqliteHandle.value || isDownloading.value) return;
+  const db = window.sqlite?.[props.dbName];
+  if (!db || isDownloading.value) return;
   isDownloading.value = true;
   statusText.value = "";
   try {
-    const file = await sqliteHandle.value.getFile();
+    const { file, version } = await readFile(db);
+    const current = await activeFile(db, props.dbName);
+    if (window.sqlite?.[props.dbName] !== db || current.filename !== file.name)
+      throw new Error("The active version changed. Download again.");
     const url = URL.createObjectURL(file);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = file.name;
+    anchor.download = `${props.dbName}-${version}.sqlite3`;
     anchor.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (err) {
     statusText.value = err?.message || "Download failed.";
   } finally {
@@ -122,8 +121,8 @@ defineExpose({ refresh, pulse });
           class="reset"
           title="Reset users table"
           aria-label="Reset users table"
-          :disabled="busy || status !== 'ready'"
-          @click="$emit('reset')"
+          :disabled="busy || status !== 'ready' || !fileMeta"
+          @click="$emit('reset', fileMeta.name)"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 4v6h6M3.5 10A9 9 0 1 1 4 16" />
@@ -134,7 +133,7 @@ defineExpose({ refresh, pulse });
           type="button"
           title="Download database"
           aria-label="Download database"
-          :disabled="!sqliteHandle || isDownloading"
+          :disabled="busy || status !== 'ready' || !fileMeta || isDownloading"
           @click="downloadDb"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
@@ -153,7 +152,7 @@ defineExpose({ refresh, pulse });
           <path d="M14 25l5 5 10-11" stroke="#196648" stroke-width="3" />
         </svg>
         <strong>{{
-          sqliteHandle ? "Saved in this browser" : "Browser storage"
+          fileMeta ? "Saved in this browser" : "Browser storage"
         }}</strong>
       </div>
       <div class="persistent">

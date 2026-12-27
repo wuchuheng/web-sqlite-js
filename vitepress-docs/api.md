@@ -4,22 +4,24 @@ description: Look up web-sqlite-js methods for opening a browser database, bindi
 
 # API Reference
 
-Use [Quick Start](/getting-started) to configure your app. Then pick a task below. The [first example](#opendb-filename-options) opens a database, creates a table and closes the connection.
+This reference covers `web-sqlite-js@2.4.0-beta.1`, the version used in [Quick Start](/getting-started) and the [Playground](/#playground). The [first example](#opendb-filename-options) opens a database, creates a table and closes the connection.
 
 ## Method index {#dbinterface}
 
-| Task                                        | Method                                                                    |
-| ------------------------------------------- | ------------------------------------------------------------------------- |
-| Open a database                             | [`openDB`](#opendb-filename-options)                                      |
-| Change a table or its rows                  | [`db.exec`](#db-exec-sql-params)                                          |
-| Get rows                                    | [`db.query`](#db-query-t-sql-params)                                      |
-| Commit multiple operations together         | [`db.transaction`](#db-transaction-fn)                                    |
-| Release the connection                      | [`db.close`](#db-close)                                                   |
-| Discover open databases                     | [`window.sqlite`](#window-sqlite)                                         |
-| Listen to log events                        | [`db.onLog`](#db-onlog-callback)                                          |
-| Inspect versions or test a seed in the beta | [`db.devTool.getInfo`, `getReleases` and `previewSeed`](#beta-inspection) |
-| Try a schema change                         | [`db.devTool.release`](#db-devtool-release-config)                        |
-| Remove development versions                 | [`db.devTool.rollback`](#db-devtool-rollback-version)                     |
+| Task                                     | Method                                                                    |
+| ---------------------------------------- | ------------------------------------------------------------------------- |
+| Open a database                          | [`openDB`](#opendb-filename-options)                                      |
+| Change a table or its rows               | [`db.exec`](#db-exec-sql-params)                                          |
+| Get rows                                 | [`db.query`](#db-query-t-sql-params)                                      |
+| Commit multiple operations together      | [`db.transaction`](#db-transaction-fn)                                    |
+| Release the connection                   | [`db.close`](#db-close)                                                   |
+| Discover open databases                  | [`window.sqlite`](#window-sqlite)                                         |
+| Listen to log events                     | [`db.onLog`](#db-onlog-callback)                                          |
+| Refresh after commits or version changes | [`db.onChange`](#db-onchange-callback)                                    |
+| Inspect ordered columns and rows         | [`db.devTool.execute`](#db-devtool-execute)                               |
+| Inspect versions or test a seed          | [`db.devTool.getInfo`, `getReleases` and `previewSeed`](#beta-inspection) |
+| Try a schema change                      | [`db.devTool.release`](#db-devtool-release-config)                        |
+| Remove development versions              | [`db.devTool.rollback`](#db-devtool-rollback-version)                     |
 
 ## openDB {#opendb-filename-options}
 
@@ -27,11 +29,13 @@ Open or create a database in the browser's [private file system](/storage).
 
 `openDB(filename: string, options?: OpenDBOptions): Promise<DBInterface>`
 
-| Parameter                                                                          | Meaning                                                                                                                                  |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| <span id="filename-string"></span>`filename`                                       | Required database name. One trailing `.sqlite3` is optional. The [storage layout](/releases#opfs-layout) depends on the library version. |
-| <span id="options-releases-releaseconfig-debug-boolean"></span>`options.releases?` | [ReleaseConfig](#releaseconfig) array, in ascending version order.                                                                       |
-| `options.debug?`                                                                   | Boolean. Set to `true` for [console SQL logs](/debugging).                                                                               |
+| Parameter                                                                          | Meaning                                                                                                                                                     |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <span id="filename-string"></span>`filename`                                       | Required database name. The library trims whitespace and removes one trailing `.sqlite3`. The resulting name must be a valid, nonempty OPFS directory name. |
+| <span id="options-releases-releaseconfig-debug-boolean"></span>`options.releases?` | [ReleaseConfig](#releaseconfig) array, in ascending version order.                                                                                          |
+| `options.debug?`                                                                   | Boolean. Set to `true` for [console SQL logs](/debugging).                                                                                                  |
+
+A new database starts at version `0.0.0`. For example, `openDB("users.sqlite3")` opens `users/versions/0.0.0.sqlite3` on first use. If you are upgrading from 2.3.1 or 2.4.0-beta.0, [the storage layout has changed](/releases#version-files). Existing rows stay in the old directory.
 
 **Returns** a promise for a connection to the active database. The default and named `openDB` exports refer to the same function.
 
@@ -59,7 +63,7 @@ The first run and a reload both print `[{ id: 1, username: "Alice" }]`. If your 
 
 ## window.sqlite {#window-sqlite}
 
-From version 2.3.1, read the current window's connections in the console or through [DevTools](/devtools). Both `openDB("users")` and `openDB("users.sqlite3")` use the key `users`. Only one of them can be open at a time in the same window. Each iframe has its own collection.
+Read the current window's connections in the console or through [DevTools](/devtools). Both `openDB("users")` and `openDB("users.sqlite3")` use the key `users`. Only one of them can be open at a time in the same window. Each iframe has its own collection.
 
 ```js
 const db = window.sqlite?.["users"];
@@ -217,25 +221,58 @@ try {
 
 See [logging and filtering](/debugging#logging).
 
+## db.onChange {#db-onchange-callback}
+
+`onChange(callback: () => void): () => void`
+
+Subscribe to commits and version switches on this connection. Use a notification to read fresh data. Several commits in a single SQL call can produce one notification. A read, a rolled-back transaction or a seed preview leaves the view unchanged.
+
+```js
+const stop = db.onChange(() => {
+  void db.query("SELECT count(*) AS n FROM users").then(console.table);
+});
+// Call stop() when the view unmounts.
+```
+
+The callback receives no row details. Avoid writes inside it because another commit can trigger it again. If you close and reopen the database, subscribe to the new connection. To follow opens and closes in the current window, use the [lifecycle events](#window-sqlite).
+
 ## db.devTool {#db-devtool}
 
 `db.devTool.release()` creates a **persistent development copy**. The app starts using that copy immediately. To apply a formal release, supply `options.releases` to `openDB`. See [release and dev modes](/releases#release-and-dev). The methods work independently of the [extension](/devtools).
 
-### Inspect versions and preview a seed in the 2.4 beta {#beta-inspection}
+### db.devTool.execute {#db-devtool-execute}
 
-These methods require `2.4.0-beta.0` or later. The Playground runs `2.3.1`. In a beta app, use your open connection.
+`execute(sql: string, params?: SQLParams): Promise<InspectionResult>`
+
+Run a script once on the application's connection. The first result set keeps column order and duplicate aliases. Even an empty result includes the column names.
+
+```js
+const result = await db.devTool.execute("SELECT ? AS value, NULL AS value", [
+  7,
+]);
+console.log(result.columns); // ["value", "value"]
+console.log(result.rows); // [[7, null]]
+```
+
+- `rows` contains up to 10,000 rows. If `truncated` is true, narrow the query before exporting.
+- `duration` is in milliseconds. `changes` counts changes during the script, including trigger writes. A rollback does not undo that counter. `lastInsertRowid` appears when the connection's last insert ID changes.
+- **Writes affect the app.** Finish any open transaction first. Include `BEGIN` and `COMMIT` in the same call for atomic changes. The worker rolls back an unfinished transaction and rejects the call.
+
+### Inspect versions and preview a seed {#beta-inspection}
+
+Try this in the [example module](#opendb-filename-options) while `db` is open. The final query still returns Alice.
 
 ```js
 const { version, mode } = await db.devTool.getInfo();
-console.log(version, mode);
+console.log(version, mode); // 0.0.0 release
 console.table(await db.devTool.getReleases());
-await db.devTool.previewSeed("SELECT 1");
+await db.devTool.previewSeed("UPDATE users SET username = 'Sam' WHERE id = 1");
+console.log(await db.query("SELECT username FROM users WHERE id = 1"));
 ```
 
 - `getInfo()` returns the active `version` and `mode`, the OPFS directory name in `filename`, `libraryVersion` and `sqliteVersion`.
-- `getReleases()` returns the history in creation order. Each entry includes `version`, `mode`, `migrationSQL` and `seedSQL`. The initial entry has empty migration SQL and a null seed. Older records can lack SQL text.
-- `previewSeed(sql)` resolves with no value on success and rejects on failure. It runs only the supplied SQL on an in-memory copy of the current database. The copy is discarded in either case. External attachments, `VACUUM INTO` and `PRAGMA` are blocked.
-- In the beta, pass an optional second argument `expectedVersion` to `release` or `rollback` to reject a stale confirmation if another operation switched versions.
+- `getReleases()` returns the history in creation order. Each entry includes `version`, `mode`, `migrationSQL` and `seedSQL`. The initial `0.0.0` entry has mode `release`, empty migration SQL and a null seed.
+- `previewSeed(sql)` runs only the supplied SQL on an in-memory copy of the current main database. It discards the copy on success or failure. Temporary tables and pending migrations are outside this copy. The method resolves with no value on success. It rejects external attachments, `VACUUM INTO`, `PRAGMA` and unfinished transactions.
 
 ### db.devTool.release {#db-devtool-release-config}
 
@@ -243,13 +280,14 @@ await db.devTool.previewSeed("SELECT 1");
 Start with the [migration module](/releases#usage) at `1.1.0` with no development versions. Paste both snippets below in order inside that module's `try` block, then run it once. Keep the same connection open through rollback. Rolling back **deletes all newer development copies and their data**.
 :::
 
-Create a development copy, run the migration and optional seed, then switch to the copy. The beta restores the development copy on reopen. On 2.3.1, roll back before closing.
+Create a development copy, run the migration and optional seed, then switch to the copy. Reopening with the same configuration restores the development copy. [Roll back before shipping a new app migration](/releases#ship-a-migration).
 
-`release(input: ReleaseConfig): Promise<void>`
+`release(input: ReleaseConfig, expectedVersion?: string): Promise<void>`
 
-| Parameter | Meaning                                                                              |
-| --------- | ------------------------------------------------------------------------------------ |
-| `input`   | A [release configuration](#releaseconfig) with a version higher than the active one. |
+| Parameter          | Meaning                                                                                            |
+| ------------------ | -------------------------------------------------------------------------------------------------- |
+| `input`            | A [release configuration](#releaseconfig) with a version higher than the active one.               |
+| `expectedVersion?` | Version you reviewed before confirming. The request fails if the active version has since changed. |
 
 **Returns** a promise that resolves with no value after the new version becomes active.
 
@@ -268,15 +306,16 @@ The active copy is now `1.2.0.dev.sqlite3`. Continue immediately with the next s
 
 Reopen a previous version and **delete all newer development copies and their data**. See [development versions](/releases#dev-versions).
 
-`rollback(version: string): Promise<void>`
+`rollback(version: string, expectedVersion?: string): Promise<void>`
 
-| Parameter | Meaning                                                                                                                                                                                |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `version` | Existing target version at or above the latest release. For a database with no app releases, the base target is `"default"` in 2.3.1 and 2.4.0-beta.0 and `"0.0.0"` from 2.4.0-beta.1. |
+| Parameter          | Meaning                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `version`          | Existing target version at or above the latest release. Use `"0.0.0"` if the app has no formal migrations. |
+| `expectedVersion?` | Version you reviewed before confirming. The request fails if the active version has since changed.         |
 
 **Returns** a promise that resolves with no value after switching to the target.
 
-**Errors** include invalid or missing versions and attempts to roll back below the latest release.
+**Errors** include invalid or missing versions and attempts to roll back below the latest release. If cleanup fails after the switch, check `getInfo()` and `getReleases()` before retrying. The rollback may have committed before the error.
 
 ```js
 try {
@@ -291,11 +330,11 @@ console.log(await db.query("SELECT role FROM users")); // [{ role: "reader" }]
 
 Each entry in `options.releases` describes one [database migration](/releases).
 
-| Field          | Type               | Meaning                                                                                                                |
-| -------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `version`      | `string`           | Three numbers with no leading zeros, such as `1.1.0`. From 2.4.0-beta.1, `0.0.0` is reserved for the initial database. |
-| `migrationSQL` | `string`           | Nonempty SQL to apply to the previous version.                                                                         |
-| `seedSQL?`     | `string` or `null` | Optional SQL to populate data after the migration.                                                                     |
+| Field          | Type               | Meaning                                                                                             |
+| -------------- | ------------------ | --------------------------------------------------------------------------------------------------- |
+| `version`      | `string`           | Three numbers with no leading zeros, such as `1.1.0`. `0.0.0` is reserved for the initial database. |
+| `migrationSQL` | `string`           | Nonempty SQL to apply to the previous version.                                                      |
+| `seedSQL?`     | `string` or `null` | Optional SQL to populate data after the migration.                                                  |
 
 ## SQL parameters {#sql-parameters}
 

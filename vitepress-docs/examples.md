@@ -4,7 +4,7 @@ description: Try web-sqlite-js in the browser playground, load it from a CDN or 
 
 # Examples
 
-Choose where to run your first example.
+The Playground and Quick Start use `web-sqlite-js@2.4.0-beta.1`. Choose where to run your first example.
 
 | Where                                                                                 | What to try                                                                          |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -18,7 +18,7 @@ In the practice editor, use this statement if it is not already filled in. Choos
 INSERT INTO users (username, email) VALUES ('Sam', 'sam@example.com');
 ```
 
-The playground accepts SQL. The examples below use JavaScript to call SQLite from your app.
+The Playground accepts SQL. The examples below use JavaScript to call SQLite from your app.
 
 ## Save a note and mark it complete
 
@@ -69,4 +69,5 @@ Try changing only the query's bound value to `{ $done: 0 }`. The result is `[]` 
 | [Commit two writes](/transactions#commit)                        | Add Bob and his log entry together.               |
 | [Roll back two writes](/transactions#rollback)                   | Check that only Alice and her log remain.         |
 | [Add a column](/releases#usage)                                  | Upgrade a table without losing existing rows.     |
+| [Preview seed SQL](/devtools#version-tools)                      | Test an update while keeping Sam's original row.  |
 | [Trace SQL](/debugging)                                          | Read the time spent executing a statement.        |
