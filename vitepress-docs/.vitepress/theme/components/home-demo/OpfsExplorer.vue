@@ -60,14 +60,24 @@ const downloadDb = async () => {
   isDownloading.value = true;
   statusText.value = "";
   try {
-    const { file, version } = await readFile(db);
+    const snapshot = typeof db.export === "function";
+    const { file, version } = snapshot
+      ? { file: await db.export() }
+      : await readFile(db);
     const current = await activeFile(db, props.dbName);
-    if (window.sqlite?.[props.dbName] !== db || current.filename !== file.name)
+    if (
+      window.sqlite?.[props.dbName] !== db ||
+      (snapshot
+        ? file.name !== `${props.dbName}-${current.version}.sqlite3`
+        : current.filename !== file.name)
+    )
       throw new Error("The active version changed. Download again.");
     const url = URL.createObjectURL(file);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `${props.dbName}-${version}.sqlite3`;
+    anchor.download = snapshot
+      ? file.name
+      : `${props.dbName}-${version}.sqlite3`;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (err) {

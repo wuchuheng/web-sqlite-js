@@ -4,7 +4,7 @@ description: Look up web-sqlite-js methods for opening a browser database, bindi
 
 # API Reference
 
-This reference covers `web-sqlite-js@2.4.0-beta.1`, the version used in [Quick Start](/getting-started) and the [Playground](/#playground). The [first example](#opendb-filename-options) opens a database, creates a table and closes the connection.
+Entries marked **2.4.0-beta.2** require the newer build. The remaining examples cover `web-sqlite-js@2.4.0-beta.1`, the version used in [Quick Start](/getting-started) and the [Playground](/#playground). The [first example](#opendb-filename-options) opens a database, creates a table and closes the connection.
 
 ## Method index {#dbinterface}
 
@@ -14,6 +14,8 @@ This reference covers `web-sqlite-js@2.4.0-beta.1`, the version used in [Quick S
 | Change a table or its rows               | [`db.exec`](#db-exec-sql-params)                                          |
 | Get rows                                 | [`db.query`](#db-query-t-sql-params)                                      |
 | Commit multiple operations together      | [`db.transaction`](#db-transaction-fn)                                    |
+| Export the current SQLite database       | [`db.export`](#db-export)                                                 |
+| Read in batches                          | [`db.devTool.openCursor`](#db-devtool-open-cursor)                        |
 | Release the connection                   | [`db.close`](#db-close)                                                   |
 | Discover open databases                  | [`window.sqlite`](#window-sqlite)                                         |
 | Listen to log events                     | [`db.onLog`](#db-onlog-callback)                                          |
@@ -178,7 +180,35 @@ const name = await db.transaction(async (tx) => {
 console.log(name); // Alice
 ```
 
-Awaiting the outer `db.query` or `db.exec` inside this callback can [stall the transaction](/troubleshooting#why-does-my-transaction-hang). The outer connection waits for the callback to finish.
+Await each `tx` operation inside the callback. Since 2.4.0-beta.2, calling a saved transaction method after the callback finishes rejects with `Transaction is no longer active`. Awaiting the outer `db.query` or `db.exec` inside this callback can [stall the transaction](/troubleshooting#why-does-my-transaction-hang). The outer connection waits for the callback to finish.
+
+## Export a SQLite file {#db-export}
+
+**Available with 2.4.0-beta.2.** Call `db.export(options?: { signal?: AbortSignal }): Promise<File>` to take a snapshot of the active main database. It works directly in the application. No browser extension or download prompt is involved.
+
+```js
+import openDB from "web-sqlite-js";
+
+const db = await openDB("notes");
+try {
+  await db.exec("CREATE TABLE IF NOT EXISTS notes(body TEXT)");
+  const file = await db.export();
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.download = file.name; // notes-0.0.0.sqlite3
+  link.href = url;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+} finally {
+  await db.close();
+}
+```
+
+Use `file.stream().pipeTo(writable)` for an existing writable stream. Read `file.arrayBuffer()` only if a complete in-memory copy fits. The name includes the migration number, for example `notes-1.2.0.sqlite3`. The MIME type is `application/vnd.sqlite3`. A never-written database can be empty.
+
+- The connection queues the export with other operations. Call it after awaiting `db.transaction()`. Awaiting a second operation on the same connection inside a transaction callback would block that transaction. Finish any manual transaction first.
+- A SQLite read lock protects the copy. Writers may wait while bytes are captured. Later writes, rollback and closing the connection leave the returned File unchanged. A closed handle, unsupported journal mode such as WAL or OFF, or failed read rejects the operation. Pass `{ signal: controller.signal }` to cancel. The copy checks the signal between chunks.
+- The file contains only the current main database. Keep the metadata catalog, attached databases and historical files separately if needed. A physical copy can include free pages containing deleted data. Treat the whole file as sensitive.
 
 ## db.close {#db-close}
 
@@ -257,6 +287,33 @@ console.log(result.rows); // [[7, null]]
 - `rows` contains up to 10,000 rows. If `truncated` is true, narrow the query before exporting.
 - `duration` is in milliseconds. `changes` counts changes during the script, including trigger writes. A rollback does not undo that counter. `lastInsertRowid` appears when the connection's last insert ID changes.
 - **Writes affect the app.** Finish any open transaction first. Include `BEGIN` and `COMMIT` in the same call for atomic changes. The worker rolls back an unfinished transaction and rejects the call.
+
+### Stream one read-only query {#db-devtool-open-cursor}
+
+**Available with 2.4.0-beta.2.** `openCursor(sql, params?, { signal }?)` prepares one read-only statement on an independent snapshot of main. Use the returned column names and positional rows to preserve duplicate aliases.
+
+```js
+const controller = new AbortController();
+const cursor = await db.devTool.openCursor(
+  "SELECT id, username FROM users WHERE id >= ? ORDER BY id",
+  [1],
+  { signal: controller.signal },
+);
+try {
+  console.log(cursor.columns);
+  for (;;) {
+    const { rows, done } = await cursor.fetch(500);
+    console.table(rows);
+    if (done) break;
+  }
+} finally {
+  await cursor.close();
+}
+```
+
+A fetch returns up to 1,000 rows and 2 MiB of values. Check `done` even for a short batch. A larger single row rejects the read. Select smaller fields or use `length(blob_column)`. One cursor can be open per connection. It expires after five idle minutes. Close, rollback or a version switch ends inspection. The worker needs memory for the database image and any SQLite working data. This bounds result transfer and leaves later app writes out of the snapshot.
+
+To stop a live script use `db.devTool.execute(sql, params, { signal: controller.signal })` and call `controller.abort()`. An `AbortError` confirms cancellation. Previously committed statements can persist. Check the database before deciding whether to run a failed write again. Live inspection stops returning rows at 10,000 rows or 8 MiB of values. Live commands and individual snapshot requests time out after 60 seconds. Ordinary app worker requests retain their five-second deadline. Use transactions for bulk writes.
 
 ### Inspect versions and preview a seed {#beta-inspection}
 

@@ -114,6 +114,34 @@ Expected output on each run in a fresh project, including after a reload:
 [{ "id": 1, "username": "Alice", "email": "alice@example.com" }]
 ```
 
+## Export a SQLite file
+
+**Available with 2.4.0-beta.2.** Call `db.export(options?: { signal?: AbortSignal }): Promise<File>` to take a snapshot of the active main database. It works directly in the application. No browser extension or download prompt is involved.
+
+```js
+import openDB from "web-sqlite-js";
+
+const db = await openDB("notes");
+try {
+  await db.exec("CREATE TABLE IF NOT EXISTS notes(body TEXT)");
+  const file = await db.export();
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.download = file.name; // notes-0.0.0.sqlite3
+  link.href = url;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+} finally {
+  await db.close();
+}
+```
+
+Use `file.stream().pipeTo(writable)` for an existing writable stream. Read `file.arrayBuffer()` only if a complete in-memory copy fits. The name includes the migration number, for example `notes-1.2.0.sqlite3`. The MIME type is `application/vnd.sqlite3`. A never-written database can be empty.
+
+- The connection queues the export with other operations. Call it after awaiting `db.transaction()`. Awaiting a second operation on the same connection inside a transaction callback would block that transaction. Finish any manual transaction first.
+- A SQLite read lock protects the copy. Writers may wait while bytes are captured. Later writes, rollback and closing the connection leave the returned File unchanged. A closed handle, unsupported journal mode such as WAL or OFF, or failed read rejects the operation. Pass `{ signal: controller.signal }` to cancel. The copy checks the signal between chunks.
+- The file contains only the current main database. Keep the metadata catalog, attached databases and historical files separately if needed. A physical copy can include free pages containing deleted data. Treat the whole file as sensitive.
+
 ## Transactions
 
 The callback commits on success. Throw inside it to roll back both changes.
