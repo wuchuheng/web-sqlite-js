@@ -82,7 +82,9 @@ export const validateAndHashReleases = async (
       throw new Error("release.version must be a string");
     }
     if (version === DEFAULT_VERSION) {
-      throw new Error("default is reserved and cannot be used in releases");
+      throw new Error(
+        `${DEFAULT_VERSION} is reserved for the initial database`,
+      );
     }
     if (!VERSION_RE.test(version)) {
       throw new Error(`Invalid version format: ${version}`);

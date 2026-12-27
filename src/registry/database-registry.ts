@@ -40,7 +40,7 @@ export class DatabaseNotFoundError extends Error {
   }
 }
 
-const shortName = (name: string) => name.slice(0, -".sqlite3".length);
+export const shortName = (name: string) => name.slice(0, -".sqlite3".length);
 
 class DatabaseRegistryImpl {
   private readonly databases = new Map<string, DatabaseRecord>();

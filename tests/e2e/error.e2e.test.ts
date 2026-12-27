@@ -51,21 +51,44 @@ describe("error handling e2e tests", () => {
     ).rejects.toThrow();
   });
 
+  test("reserves 0.0.0 for the initial database in both release modes", async () => {
+    const name = crypto.randomUUID();
+    const reserved = {
+      version: "0.0.0",
+      migrationSQL: "CREATE TABLE unwanted(id INTEGER PRIMARY KEY)",
+    };
+    await expect(openDB(name, { releases: [reserved] })).rejects.toThrow(
+      /reserved/,
+    );
+    const db = await openDB(name);
+    try {
+      await expect(db.devTool.release(reserved)).rejects.toThrow(/reserved/);
+      expect(await db.devTool.getReleases()).toEqual([
+        { version: "0.0.0", mode: "release", migrationSQL: "", seedSQL: null },
+      ]);
+      expect(
+        await db.query("SELECT name FROM sqlite_schema WHERE type='table'"),
+      ).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
   test("should throw on non-increasing release versions", async () => {
     const filename = "error-release-order.sqlite3";
     await expect(
       openDB(filename, {
         releases: [
           {
-            version: "0.0.1",
+            version: "0.0.2",
             migrationSQL: "CREATE TABLE t (id INTEGER PRIMARY KEY);",
           },
           {
-            version: "0.0.0",
+            version: "0.0.1",
             migrationSQL: "CREATE TABLE t2 (id INTEGER PRIMARY KEY);",
           },
         ],
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/strictly increasing/);
   });
 });

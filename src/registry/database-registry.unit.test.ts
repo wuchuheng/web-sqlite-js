@@ -30,7 +30,7 @@ const createMockDB = (_name: string): DatabaseRecord => {
       }),
       getInfo: async () => ({
         filename: _name,
-        version: "default",
+        version: "0.0.0",
         mode: "release",
         sqliteVersion: "",
         libraryVersion: "",

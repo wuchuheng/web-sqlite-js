@@ -84,16 +84,22 @@ it("keeps the reservation until a worker confirms close", async () => {
   expect(changes).toHaveLength(2);
 });
 
-it("handles prototype keys, dots, suffix-only names and whitespace", async () => {
+it("rejects a suffix without a database name before publishing a connection", async () => {
+  await expect(openDB(".sqlite3")).rejects.toThrow(/non-empty/);
+  expect(changes).toEqual([]);
+  expect(Object.keys(window.sqlite!)).toEqual([]);
+});
+
+it("handles prototype keys, dots, repeated suffixes and whitespace", async () => {
   for (const [filename, key] of [
     ["__proto__", "__proto__"],
     ["constructor", "constructor"],
     ["foo.sqlite3.sqlite3", "foo.sqlite3"],
-    [".sqlite3", ""],
     [" x ", "x"],
   ]) {
     const db = await openDB(filename);
     expect(window.sqlite![key]).toBe(db);
+    expect((await db.devTool.getInfo()).filename).toBe(key);
     await db.close();
     expect(window.sqlite![key]).toBeUndefined();
   }

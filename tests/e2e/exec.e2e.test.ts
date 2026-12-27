@@ -1,9 +1,10 @@
 import { describe, test, expect } from "vitest";
 import openDB from "web-sqlite-js";
+import { versionDirectory } from "./opfs";
 
 describe("exec e2e tests", () => {
   test("should execute DDL and DML scripts", async () => {
-    const filename = "exec-phase1.sqlite3";
+    const filename = "exec-phase1";
     const db = await openDB(filename);
 
     // DDL: Create table
@@ -17,9 +18,8 @@ describe("exec e2e tests", () => {
     );
 
     // Validation: Check file size in OPFS
-    const root = await navigator.storage.getDirectory();
-    const dir = await root.getDirectoryHandle(filename);
-    const handle = await dir.getFileHandle("default.sqlite3");
+    const versions = await versionDirectory(filename);
+    const handle = await versions.getFileHandle("0.0.0.sqlite3");
     const file = await handle.getFile();
 
     // SQLite header is 100 bytes, plus pages. It should be significant.

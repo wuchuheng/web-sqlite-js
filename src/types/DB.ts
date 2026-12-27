@@ -42,7 +42,7 @@ export type ExecParams = {
  * Release configuration entry for versioned migrations.
  */
 export type ReleaseConfig = {
-  /** Semantic version string "x.x.x" (no leading zeros). */
+  /** Three numeric components without leading zeros. The initial 0.0.0 is reserved. */
   version: string;
   /** Migration SQL to apply for this version. */
   migrationSQL: string;
@@ -208,10 +208,13 @@ export interface Transaction {
   query<T = unknown>(sql: string, params?: SQLParams): Promise<T[]>;
 }
 
-/** Active release and runtime reported by the open connection. */
+/** Active database version and runtime reported by the open connection. */
 export type DatabaseInfo = {
+  /** OPFS directory name, with one optional .sqlite3 suffix removed from the input. */
   filename: string;
+  /** The initial version is 0.0.0, even before applying any migrations. */
   version: string;
+  /** The app defines releases. DevTools can activate local development copies. */
   mode: "release" | "dev";
   sqliteVersion: string;
   libraryVersion: string;
@@ -239,10 +242,11 @@ export type DevTool = {
   getInfo(): Promise<DatabaseInfo>;
   /** Read the ordered release history, including development versions. */
   getReleases(): Promise<ReleaseInfo[]>;
-  /** Test seed SQL against a disposable copy. */
+  /** Run only this seed on a disposable in-memory copy of the current version. */
   previewSeed(seedSQL: string): Promise<void>;
   /**
-   * Create a new dev version with migration and seed SQL.
+   * Create a persistent development copy and switch the application to it.
+   * To ship a formal migration, roll back and append it to openDB's releases.
    *
    * @param input - Release config with version, migration SQL, and optional seed SQL.
    * @param expectedVersion - Reject stale confirmations if the active version changed.
@@ -259,7 +263,8 @@ export type DevTool = {
   release(input: ReleaseConfig, expectedVersion?: string): Promise<void>;
 
   /**
-   * Roll back to a target version and remove dev versions above it.
+   * Permanently delete newer dev copies and switch to the target.
+   * The latest formal release is the earliest allowed target.
    * Supply expectedVersion to guard against an intervening release.
    */
   rollback(version: string, expectedVersion?: string): Promise<void>;

@@ -6,7 +6,11 @@ import {
   SqliteEvent,
   WorkerOpenDBOptions,
 } from "../types/message";
-import { DatabaseRegistry } from "../registry/database-registry";
+import {
+  DatabaseRegistry,
+  normalizeDatabaseName,
+  shortName,
+} from "../registry/database-registry";
 import type {
   DBInterface,
   SQLParams,
@@ -19,36 +23,27 @@ import type {
   LogEntry,
   DatabaseRecord,
 } from "../types/DB";
-import { detectStructure } from "../migration/migration-detector";
-import { migrateToV21 } from "../migration/auto-migrator";
 import {
   DEFAULT_VERSION,
   RELEASE_INDEX_SQL,
   RELEASE_LOCK_TABLE_SQL,
   RELEASE_TABLE_SQL,
   RELEASE_MIGRATION_F003_SQL,
+  VERSION_RE,
 } from "./constants";
 import { validateAndHashReleases } from "./hash-utils";
 import {
   copyFileHandle,
-  ensureDir,
-  ensureFile,
-  getDbPathForVersion,
-  getDbHandleForVersion,
+  openVersionsDirectory,
+  versionFilename,
 } from "./opfs-utils";
 import type {
   ReleaseConfigWithHash,
   ReleaseManagerDeps,
   ReleaseRow,
 } from "./types";
-import {
-  compareVersions,
-  getDevVersionFilename,
-  getLatestReleaseVersion,
-  normalizeFilename,
-} from "./version-utils";
+import { compareVersions, getLatestReleaseVersion } from "./version-utils";
 import { isLockError } from "./lock-utils";
-import { VERSION_RE } from "./constants";
 import { validateHashTier1, validateHashTier2 } from "./hash-utils-two-tier";
 import { HashMismatchError } from "./errors";
 
@@ -70,42 +65,25 @@ export const openReleaseDB = async ({
   const releaseConfigs = await validateAndHashReleases(options?.releases);
   const hasReleaseConfig = releaseConfigs.length > 0;
 
-  const normalizedFilename = normalizeFilename(filename);
-  console.debug(`[openDB] normalized filename: ${normalizedFilename}`);
+  const normalizedFilename = normalizeDatabaseName(filename);
+  const name = shortName(normalizedFilename);
+  if (!name) throw new Error("Database name must be non-empty before .sqlite3");
+  const versions = await openVersionsDirectory(name);
 
-  // 2. Core: Setup directory structure
-  const root = await navigator.storage.getDirectory();
-  const baseDir = await ensureDir(root, normalizedFilename);
-  console.debug(`[openDB] ensured directory: ${normalizedFilename}`);
-
-  // v2.1.0: Auto-migrate v2.0.0 structure to v2.1.0
-  // Declare SQL Maps early for migration (populated below)
-  // F-003: Add original SQL Maps
   const migrationSQLMap = new Map<string, string>();
   const seedSQLMap = new Map<string, string>();
   const originalMigrationSQLMap = new Map<string, string>();
   const originalSeedSQLMap = new Map<string, string | null>();
-
-  const structure = await detectStructure(baseDir);
-  if (structure.version === "2.0.0") {
-    console.debug(`[openDB] v2.0.0 structure detected, migrating to v2.1.0`);
-    await migrateToV21(baseDir, migrationSQLMap, seedSQLMap);
-    console.debug(`[openDB] migration complete`);
-  }
-
-  await ensureFile(baseDir, "default.sqlite3");
-  console.debug("[openDB] ensured default.sqlite3");
 
   const workerOptions: WorkerOpenDBOptions | undefined = options
     ? { debug: options.debug }
     : undefined;
 
   await sendMsg<void, OpenDBArgs>(SqliteEvent.OPEN, {
-    filename: `${normalizedFilename}/release.sqlite3`,
+    filename: `${name}/metadata.sqlite3`,
     options: workerOptions,
     target: "meta",
   });
-  console.debug("[openDB] opened release.sqlite3");
 
   // Worker helpers for meta vs active database targets.
   const _exec = async (
@@ -181,12 +159,17 @@ export const openReleaseDB = async ({
       }
     }
 
-    // 3. Insert default row (idempotent: checks if exists)
-    const defaults = await metaQuery<{ id: number }>(
-      "SELECT id FROM release WHERE version = ? LIMIT 1",
-      [DEFAULT_VERSION],
+    // Only a fresh history may create the base file. A missing version must stay missing.
+    const [first] = await metaQuery<{ version: string }>(
+      "SELECT version FROM release ORDER BY id LIMIT 1",
     );
-    if (defaults.length === 0) {
+    if (first && first.version !== DEFAULT_VERSION) {
+      throw new Error(`Missing initial version ${DEFAULT_VERSION} in metadata`);
+    }
+    if (!first) {
+      await versions.getFileHandle(versionFilename(DEFAULT_VERSION), {
+        create: true,
+      });
       await metaExec(
         "INSERT INTO release (version, migrationSQLHash, seedSQLHash, originalMigrationSQL, originalSeedSQL, mode, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
         [
@@ -219,8 +202,6 @@ export const openReleaseDB = async ({
     `[openDB] latest version: ${latestRow.version}, release rows: ${releaseRows.length}`,
   );
 
-  // v2.1.0: SQL Maps already declared earlier (after baseDir creation, for migration)
-
   const configByVersion = new Map<string, ReleaseConfigWithHash>();
   for (const config of releaseConfigs) {
     configByVersion.set(config.version, config);
@@ -239,23 +220,10 @@ export const openReleaseDB = async ({
     }
   }
 
-  // v2.1.0: Populate SQL Maps for existing releases from releaseConfigs
-  // v2.1.0: Skip if already populated by migration (avoid overwriting migrated SQL)
-  // F-003: Populate original SQL Maps (only if not already loaded from metadata)
+  // Metadata keeps the original SQL even when the supplied text is reformatted.
   for (const config of releaseConfigs) {
-    if (!migrationSQLMap.has(config.version)) {
-      migrationSQLMap.set(config.version, config.migrationSQL);
-    }
-    if (!seedSQLMap.has(config.version)) {
-      if (config.normalizedSeedSQL) {
-        seedSQLMap.set(config.version, config.normalizedSeedSQL);
-      } else {
-        // Store empty string for versions without seed SQL
-        seedSQLMap.set(config.version, "");
-      }
-    }
-    // F-003: Store original SQL in Maps (only if not already loaded from metadata)
-    // Metadata takes precedence over config because it has the TRUE original SQL
+    migrationSQLMap.set(config.version, config.migrationSQL);
+    seedSQLMap.set(config.version, config.normalizedSeedSQL ?? "");
     if (!originalMigrationSQLMap.has(config.version)) {
       originalMigrationSQLMap.set(config.version, config.originalMigrationSQL);
     }
@@ -440,7 +408,7 @@ export const openReleaseDB = async ({
 
   const activate = (row: Pick<ReleaseRow, "version" | "mode">) =>
     sendMsg<void, OpenDBArgs>(SqliteEvent.OPEN, {
-      filename: getDbPathForVersion(normalizedFilename, row.version, row.mode),
+      filename: `${name}/versions/${versionFilename(row.version, row.mode)}`,
       target: "active",
       replace: true,
     });
@@ -450,17 +418,12 @@ export const openReleaseDB = async ({
     config: ReleaseConfigWithHash,
     mode: "release" | "dev",
   ): Promise<void> => {
-    const source = await getDbHandleForVersion(
-      baseDir,
-      latestRow.version,
-      false,
-      latestRow.mode,
+    const source = await versions.getFileHandle(
+      versionFilename(latestRow.version, latestRow.mode),
     );
-    const dest = await getDbHandleForVersion(
-      baseDir,
-      config.version,
-      true,
-      mode,
+    const dest = await versions.getFileHandle(
+      versionFilename(config.version, mode),
+      { create: true },
     );
     const next = { version: config.version, mode };
     let activated = false;
@@ -496,7 +459,7 @@ export const openReleaseDB = async ({
         await activate(latestRow);
       }
       try {
-        await baseDir.removeEntry(dest.name);
+        await versions.removeEntry(dest.name);
       } catch (removeError) {
         if ((removeError as Error).name !== "NotFoundError") throw removeError;
       }
@@ -519,11 +482,8 @@ export const openReleaseDB = async ({
     }
   }
 
-  await getDbHandleForVersion(
-    baseDir,
-    latestRow.version,
-    false,
-    latestRow.mode,
+  await versions.getFileHandle(
+    versionFilename(latestRow.version, latestRow.mode),
   );
   await activate(latestRow);
 
@@ -634,7 +594,7 @@ export const openReleaseDB = async ({
   ) => {
     return runMutex(async () => {
       assertExpectedVersion(expectedVersion);
-      if (version !== DEFAULT_VERSION && !VERSION_RE.test(version)) {
+      if (!VERSION_RE.test(version)) {
         throw new Error(`Invalid version format: ${version}`);
       }
       if (version === latestRow.version) return;
@@ -648,7 +608,7 @@ export const openReleaseDB = async ({
       }
 
       // Never create an empty replacement for a missing historical database.
-      await getDbHandleForVersion(baseDir, version, false, target.mode);
+      await versions.getFileHandle(versionFilename(version, target.mode));
       let activated = false;
       try {
         await withReleaseLock(async () => {
@@ -674,9 +634,9 @@ export const openReleaseDB = async ({
 
       // Only remove files after the metadata commits and the old handle is closed.
       for (const row of toRemove) {
-        const file = getDevVersionFilename(row.version);
+        const file = versionFilename(row.version, "dev");
         try {
-          await baseDir.removeEntry(file);
+          await versions.removeEntry(file);
         } catch (error) {
           if ((error as Error).name !== "NotFoundError") {
             throw new Error(
@@ -714,7 +674,7 @@ export const openReleaseDB = async ({
           "SELECT sqlite_version() AS sqliteVersion",
         );
         return {
-          filename: normalizedFilename,
+          filename: name,
           version: latestRow.version,
           mode: latestRow.mode,
           sqliteVersion: runtime.sqliteVersion,

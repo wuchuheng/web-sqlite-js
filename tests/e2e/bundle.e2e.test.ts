@@ -55,3 +55,35 @@ test("the production Worker reopens OPFS virtual tables and preserves SQL types"
     await reopened.close();
   }
 });
+
+test("the bundled VFS and migration copies use the same literal OPFS name", async () => {
+  const name = "书店 #1?items " + crypto.randomUUID();
+  const root = await navigator.storage.getDirectory();
+  const initial = await openDB("  " + name + ".sqlite3  ");
+  try {
+    await initial.exec("CREATE TABLE books(id); INSERT INTO books VALUES (7)");
+  } finally {
+    await initial.close();
+  }
+  const db = await openDB(name, {
+    releases: [
+      { version: "1.0.0", migrationSQL: "ALTER TABLE books ADD COLUMN price" },
+    ],
+  });
+  try {
+    expect(await db.query("SELECT * FROM books")).toEqual([
+      { id: 7, price: null },
+    ]);
+    const base = await root.getDirectoryHandle(name);
+    const versions = await base.getDirectoryHandle("versions");
+    for (const version of ["0.0.0", "1.0.0"]) {
+      const file = await versions.getFileHandle(version + ".sqlite3");
+      expect((await file.getFile()).size).toBeGreaterThan(100);
+    }
+    await expect(
+      root.getDirectoryHandle(encodeURIComponent(name)),
+    ).rejects.toMatchObject({ name: "NotFoundError" });
+  } finally {
+    await db.close();
+  }
+});

@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import openDB from "../../src/main";
 import { version as libraryVersion } from "../../package.json";
+import { entryNames, versionDirectory } from "./opfs";
 
 const base = {
   version: "1.0.0",
@@ -20,7 +21,7 @@ it("reopens the actual development copy and can roll back to dev and release fil
   try {
     const initial = await db.devTool.getInfo();
     expect(initial).toEqual({
-      filename,
+      filename: name,
       libraryVersion,
       mode: "release",
       version: base.version,
@@ -41,7 +42,7 @@ it("reopens the actual development copy and can roll back to dev and release fil
       version: first.version,
     });
     expect(await db.devTool.getReleases()).toEqual([
-      { version: "default", mode: "release", migrationSQL: "", seedSQL: null },
+      { version: "0.0.0", mode: "release", migrationSQL: "", seedSQL: null },
       { ...base, mode: "release" },
       { ...first, mode: "dev" },
     ]);
@@ -52,10 +53,16 @@ it("reopens the actual development copy and can roll back to dev and release fil
 
     const changes = vi.fn();
     db.onChange(changes);
+    const versions = await versionDirectory(name);
     await expect(
       db.devTool.release({ version: "1.0.2", migrationSQL: "INVALID" }),
     ).rejects.toThrow();
     expect(changes).not.toHaveBeenCalled();
+    await expect(
+      versions.getFileHandle("1.0.2.dev.sqlite3"),
+    ).rejects.toMatchObject({
+      name: "NotFoundError",
+    });
     expect(await db.query("SELECT tag FROM notes")).toEqual([{ tag: "dev" }]);
     await db.devTool.release({
       version: "1.0.2",
@@ -80,7 +87,7 @@ it("reopens the actual development copy and can roll back to dev and release fil
     ]);
     expect(await db.devTool.getReleases()).toHaveLength(2);
     expect(changes).toHaveBeenCalledTimes(3);
-    await expect(db.devTool.rollback("default")).rejects.toThrow("below");
+    await expect(db.devTool.rollback("0.0.0")).rejects.toThrow("below");
     for (const map of [
       record.migrationSQL,
       record.seedSQL,
@@ -89,18 +96,10 @@ it("reopens the actual development copy and can roll back to dev and release fil
     ]) {
       expect([...map.keys()]).toEqual([base.version]);
     }
-    const dir = await (
-      await navigator.storage.getDirectory()
-    ).getDirectoryHandle(filename);
-    for (const file of [
-      "1.0.1.sqlite3",
-      "1.0.1.dev.sqlite3",
-      "1.0.2.dev.sqlite3",
-    ]) {
-      await expect(dir.getFileHandle(file)).rejects.toMatchObject({
-        name: "NotFoundError",
-      });
-    }
+    expect(await entryNames(versions)).toEqual([
+      "0.0.0.sqlite3",
+      "1.0.0.sqlite3",
+    ]);
   } finally {
     await db.close();
   }
@@ -136,7 +135,7 @@ it("preserves manual application transactions while switching or previewing", as
   const db = await openDB(crypto.randomUUID());
   try {
     await db.exec("CREATE TABLE notes(id INTEGER PRIMARY KEY, body TEXT)");
-    await db.devTool.release(first, "default");
+    await db.devTool.release(first, "0.0.0");
     const before = await db.devTool.getReleases();
     await db.exec("BEGIN; INSERT INTO notes(id, body) VALUES (1, 'pending')");
     await expect(
@@ -145,7 +144,7 @@ it("preserves manual application transactions while switching or previewing", as
         migrationSQL: "DROP TABLE notes",
       }),
     ).rejects.toThrow(/transaction/);
-    await expect(db.devTool.rollback("default")).rejects.toThrow(/transaction/);
+    await expect(db.devTool.rollback("0.0.0")).rejects.toThrow(/transaction/);
     await expect(db.devTool.previewSeed("DELETE FROM notes")).rejects.toThrow(
       /transaction/,
     );
@@ -154,7 +153,7 @@ it("preserves manual application transactions while switching or previewing", as
     expect(await db.query("SELECT body FROM notes")).toEqual([
       { body: "pending" },
     ]);
-    await db.devTool.rollback("default");
+    await db.devTool.rollback("0.0.0");
     expect(await db.query("SELECT * FROM notes")).toEqual([]);
   } finally {
     await db.close();
@@ -162,9 +161,12 @@ it("preserves manual application transactions while switching or previewing", as
 });
 
 it("previews seeds on a disposable copy without writing files or switching versions", async () => {
-  const db = await openDB(crypto.randomUUID(), { releases: [base] });
+  const name = crypto.randomUUID();
+  const db = await openDB(name, { releases: [base] });
   try {
     const before = await db.devTool.getReleases();
+    const versions = await versionDirectory(name);
+    const files = await entryNames(versions);
     const changed = vi.fn();
     db.onChange(changed);
     await db.devTool.previewSeed(
@@ -187,10 +189,42 @@ it("previews seeds on a disposable copy without writing files or switching versi
       db.devTool.previewSeed("PRAGMA user_version = 4"),
     ).rejects.toThrow(/SQLITE_AUTH/);
     expect(await db.devTool.getReleases()).toEqual(before);
+    expect(await entryNames(versions)).toEqual(files);
     expect(await db.query("SELECT * FROM notes")).toEqual([
       { id: 1, body: "original" },
     ]);
     expect(changed).not.toHaveBeenCalled();
+  } finally {
+    await db.close();
+  }
+});
+
+it("reapplies the tested SQL as a formal release without carrying over dev-only rows", async () => {
+  const name = crypto.randomUUID();
+  let db = await openDB(name, { releases: [base] });
+  try {
+    await db.devTool.release(first);
+    await db.exec("INSERT INTO notes(id,body) VALUES(2,'test data')");
+    await db.close();
+    await expect(openDB(name, { releases: [base, first] })).rejects.toThrow(
+      'db.devTool.rollback("1.0.0")',
+    );
+    db = await openDB(name, { releases: [base] });
+    await db.devTool.rollback(base.version, first.version);
+    await db.close();
+    db = await openDB(name, { releases: [base, first] });
+    expect(await db.devTool.getInfo()).toMatchObject({
+      version: first.version,
+      mode: "release",
+    });
+    expect(await db.query("SELECT * FROM notes")).toEqual([
+      { id: 1, body: "original", tag: "dev" },
+    ]);
+    expect(await entryNames(await versionDirectory(name))).toEqual([
+      "0.0.0.sqlite3",
+      "1.0.0.sqlite3",
+      "1.0.1.sqlite3",
+    ]);
   } finally {
     await db.close();
   }

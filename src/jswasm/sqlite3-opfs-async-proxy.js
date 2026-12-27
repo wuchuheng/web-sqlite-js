@@ -194,16 +194,13 @@ const initS11n = function(){
   const __implicitLocks = new Set();
 
 
-  const getResolvedPath = function(filename,splitIt){
-    const p = new URL(
-      filename, 'file://irrelevant'
-    ).pathname;
-    return splitIt ? p.split('/').filter((v)=>!!v) : p;
-  };
+  // Match the literal names used by OPFS file handles. URL parsing aliases
+  // spaces with %20 and treats # and ? as the end of the database path.
+  const splitPath = (filename)=>filename.split('/').filter(Boolean);
 
 
   const getDirForFilename = async function f(absFilename, createDirs = false){
-    const path = getResolvedPath(absFilename, true);
+    const path = splitPath(absFilename);
     const filename = path.pop();
     let dh = state.rootDir;
     for(const dirName of path){
@@ -406,7 +403,7 @@ const initS11n = function(){
           await hDir.removeEntry(filenamePart, {recursive});
           if(0x1234 !== syncDir) break;
           recursive = false;
-          filename = getResolvedPath(filename, true);
+          filename = splitPath(filename);
           filename.pop();
           filename = filename.join('/');
         }

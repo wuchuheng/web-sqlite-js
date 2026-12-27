@@ -1,6 +1,6 @@
 /** Release manager constants and schema SQL. */
 
-export const DEFAULT_VERSION = "default";
+export const DEFAULT_VERSION = "0.0.0";
 export const VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 export const RELEASE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS release (
