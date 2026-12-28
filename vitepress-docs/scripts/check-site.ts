@@ -33,6 +33,16 @@ async function checkMetadata(page: Page) {
   assert.ok(sitemap.includes(`<loc>${origin}/</loc>`));
   assert.ok(sitemap.includes(`<loc>${origin}/getting-started</loc>`));
   await page.goto("/");
+  const extension = page.locator(".hero").getByRole("link", {
+    name: "DevTools Extension",
+    exact: true,
+  });
+  assert.equal(
+    await extension.getAttribute("href"),
+    "https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh",
+  );
+  assert.equal(await extension.getAttribute("target"), "_blank");
+  assert.match((await extension.getAttribute("rel")) ?? "", /\bnoopener\b/);
   assert.match(
     await page.locator("main").innerText(),
     /web-sqlite-js.*JavaScript and TypeScript/,
@@ -405,8 +415,11 @@ try {
     const install = phone.locator(".install");
     const copy = install.getByRole("button", { name: "Copy install command" });
     assert.equal(await install.locator("code").innerText(), command);
-    for (const width of [320, 280, 240]) {
+    for (const width of [390, 320, 280, 240]) {
       await phone.setViewportSize({ width, height: 780 });
+      await phone
+        .getByRole("link", { name: "DevTools Extension", exact: true })
+        .tap({ trial: true });
       assert.ok(
         await install.evaluate((block, width) => {
           const code = block.querySelector("code")!;

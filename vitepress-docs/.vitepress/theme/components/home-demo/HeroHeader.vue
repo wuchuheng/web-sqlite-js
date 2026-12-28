@@ -43,6 +43,16 @@
       <a class="start" href="/getting-started.html">
         Get Started <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
       </a>
+      <a
+        class="extension"
+        href="https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Open Web SQLite DevTools in the Chrome Web Store (new tab)"
+      >
+        <i class="fa-solid fa-puzzle-piece" aria-hidden="true"></i>
+        DevTools Extension
+      </a>
       <div class="vp-doc">
         <div class="language-bash install">
           <button
@@ -121,7 +131,7 @@ p {
 }
 
 .actions,
-.start {
+.actions > a {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -129,7 +139,7 @@ p {
   flex-wrap: wrap;
 }
 
-.start {
+.actions > a {
   gap: 10px;
   min-height: 46px;
   padding: 4px 19px;
@@ -137,15 +147,28 @@ p {
   color: #222b29;
   border: 2px solid #282a2e;
   box-shadow: 2px 2px #282a2e;
-  background: #ace2c7;
   border-radius: 10% 5% 8% 6% / 20% 16% 13% 25%;
+}
+
+.start {
+  background: #ace2c7;
+}
+
+.extension {
+  background: #f8f6ee;
+}
+
+.dark .extension {
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+  border-color: var(--vp-c-text-2);
 }
 
 i {
   font-size: 0.76em;
 }
 
-.start:is(:hover, :focus-visible) {
+.actions > a:is(:hover, :focus-visible) {
   box-shadow: 3px 3px #282a2e;
   transform: translate(-1px, -1px);
 }
@@ -197,7 +220,7 @@ i {
   background-color: transparent;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   .sketch {
     bottom: auto;
   }
@@ -209,14 +232,14 @@ i {
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 760px) {
   .actions {
     max-width: 350px;
     margin: 0 auto;
     gap: 12px 8px;
   }
 
-  .start {
+  .actions > a {
     padding: 4px 9px;
     font-size: 15px;
   }
@@ -238,12 +261,11 @@ i {
     margin: 8px auto 18px;
   }
   .actions {
-    flex-direction: column;
-    max-width: none;
-    gap: 13px;
+    gap: 10px;
   }
-  .start {
-    padding: 4px 18px;
+  .actions > a {
+    gap: 7px;
+    font-size: 14px;
   }
   .vp-doc .install {
     min-height: 40px;
