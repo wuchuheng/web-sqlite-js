@@ -115,7 +115,7 @@ To inspect a table definition, preview `metadata.sqlite3` and choose **Tables â†
 
 Choose the download that matches what you need.
 
-- **Export** in the panel uses [`db.export()`](/api#db-export) to capture the active main database. The Playground's **Download database** button calls [`db.download()`](/api#db-download) directly. Both suggest `<name>-<version>.sqlite3`, for example `local-playback-1.0.0.sqlite3`.
+- **Export** in the panel uses [`db.export()`](/api/export) to capture the active main database. The Playground's **Download database** button calls [`db.download()`](/api/download) directly. Both suggest `<name>-<version>.sqlite3`, for example `local-playback-1.0.0.sqlite3`.
 - **Download** beside an OPFS file saves only that file, under its original name. Use it for metadata or a previous migration. Pause writes before copying raw files or exporting from older libraries without `db.export()`.
 
 ## Follow the connection lifecycle {#run-a-query}
@@ -171,4 +171,4 @@ Run `npx vite build --mode development --outDir dist-debug`, load `dist-debug/` 
 - **The list is empty.** The extension shows connections open in the inspected tab. Check that you are on the page running SQLite and that `openDB` succeeded.
 - **The document is unavailable.** Reloading the page replaces the previous connection. Select the new database in the sidebar. If the list stays empty, choose **Retry** when offered and check the extension's site access.
 - **The rows keep changing.** Automatic playback uses `local-playback`. Choose **Try it live** on the page, then select the practice database in DevTools.
-- **Quick Start printed a row, but the connection disappeared.** [Quick Start](/getting-started#usage) closes the connection in `finally`. In a local app, keep the connection open while inspecting it, then await [`db.close()`](/api#db-close). The file stays in [browser storage](/storage).
+- **Quick Start printed a row, but the connection disappeared.** [Quick Start](/getting-started#usage) closes the connection in `finally`. In a local app, keep the connection open while inspecting it, then await [`db.close()`](/api/close). The file stays in [browser storage](/storage).

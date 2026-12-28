@@ -40,7 +40,7 @@ The [Playground](/#practice) and [Quick Start](/getting-started#usage) use `web-
 console.table(await window.sqlite["local-demo"].devTool.getInfo());
 ```
 
-We tested `2.6.1` locally with Playwright on Linux. Chromium 143 and Firefox 144 both reopened a development copy after a reload and rolled back to the previous release. In each browser, [`db.download()`](/api#db-download) saved the same bytes as [`db.export()`](/api#db-export). Both downloads contained the expected rows and passed SQLite’s `PRAGMA integrity_check`.
+We tested `2.6.1` locally with Playwright on Linux. Chromium 143 and Firefox 144 both reopened a development copy after a reload and rolled back to the previous release. In each browser, [`db.download()`](/api/download) saved the same bytes as [`db.export()`](/api/export). Both downloads contained the expected rows and passed SQLite’s `PRAGMA integrity_check`.
 
 In our Playwright WebKit 26.0 environment, `crossOriginIsolated` was true but `navigator.storage.getDirectory` was missing. Check [file access](/troubleshooting#storage) on your target device even if the isolation checks pass.
 

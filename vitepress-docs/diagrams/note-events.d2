@@ -1,0 +1,27 @@
+vars.d2-config: {
+  title: Read after a save
+  description: An event opens SQLite in the browser. It writes only on Save, reads the list and closes before displaying the result.
+}
+grid-rows: 1
+horizontal-gap: 125
+style.fill: "#F8F5ED"
+classes.step.style: {
+  font-color: "#28302B"
+  stroke: "#28302B"
+  border-radius: 10
+  font-size: 22
+}
+step1: "Browser event\nSave or read" {
+  class: step
+  style.fill: "#FFE4DE"
+}
+step2: "SQLite in OPFS\nSELECT rows" {
+  class: step
+  style.fill: "#FFDC99"
+}
+step3: "Current view\nReplace list" {
+  class: step
+  style.fill: "#B8E5D4"
+}
+step1 -> step2: Open {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#19604F"}
+step2 -> step3: Close {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#19604F"}

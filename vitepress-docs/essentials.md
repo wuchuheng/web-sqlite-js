@@ -8,7 +8,7 @@ Learn the four common operations on a row, often called **CRUD**. You'll create 
 
 ## Open and close a database {#open-and-close}
 
-[`openDB`](/api#opendb-filename-options) takes a database name and returns a promise. Use `await` to get the connection before running SQL. In the code below, `db` is that connection and `users` is a table inside it.
+[`openDB`](/api/open-db) takes a database name and returns a promise. Use `await` to get the connection before running SQL. In the code below, `db` is that connection and `users` is a table inside it.
 
 | Task         | SQL      | JavaScript result                            |
 | ------------ | -------- | -------------------------------------------- |
@@ -94,7 +94,7 @@ Binding handles values such as `O'Neil` without building SQL strings by hand. Fo
 
 ## Query rows {#queries}
 
-[`db.query`](/api#db-query-t-sql-params) returns an array, even when one row matches. Selected column names become object keys. Aliases change those keys. An empty array means no rows matched.
+[`db.query`](/api/query) returns an array, even when one row matches. Selected column names become object keys. Aliases change those keys. An empty array means no rows matched.
 
 To try an alias, add this snippet **after the insert and before the delete** in the module above.
 

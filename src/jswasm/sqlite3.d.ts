@@ -429,7 +429,7 @@ export interface Sqlite3Capi {
   sqlite3_backup_finish(backup: number): number;
   sqlite3_set_authorizer(
     db: Sqlite3DB,
-    authorize: (context: number, action: number) => number,
+    authorize: ((context: number, action: number) => number) | 0,
     context: number,
   ): number;
   readonly SQLITE_ATTACH: number;

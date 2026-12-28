@@ -88,10 +88,27 @@ export async function checkExamples(browser: Browser, baseURL: string) {
       await versions.getFileHandle("0.0.0.sqlite3");
     });
     await check("storage#check-persistence", [[alice]]);
-    await check("api#db-export", [
+    await check("api/open-db#example", [[{ id: 1, ...alice }]]);
+    await check("api/exec#example", [1]);
+    await check("api/query#example", [[alice]]);
+    await check("api/transaction#example", ["Alice"]);
+    await check("api/close#example", [[{ ready: 1 }], undefined]);
+    await check("api/on-log#example", ["debug"]);
+    await check("api/on-change#example", ["Changed"]);
+    await check("api/execute#example", [["value", "value"], [[7, null]]]);
+    await check("api/open-cursor#example", [
+      ["id", "username"],
+      [[1, "Alice"]],
+    ]);
+    await check("api/get-info#example", [["api-info", "0.0.0", "release"]]);
+    await check("api/get-releases#example", [[["0.0.0", "release"]]]);
+    await check("api/preview-seed#example", [[alice]]);
+    await check("api/release#example", ["dev", "0.0.0"]);
+    await check("api/rollback#example", ["dev", "0.0.0"]);
+    await check("api/export#example", [
       ["notes-0.0.0.sqlite3", "application/vnd.sqlite3"],
     ]);
-    await check("api#db-download", []);
+    await check("api/download#example", []);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Download notes", exact: true }).click(),

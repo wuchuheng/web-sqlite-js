@@ -127,7 +127,15 @@ export default withPwa(
       nav: [
         { text: "Guide", link: "/getting-started" },
         { text: "API Reference", link: "/api" },
-        { text: "Examples", link: "/examples" },
+        {
+          text: "Learn",
+          items: [
+            { text: "Tutorials", link: "/tutorials/" },
+            { text: "Frameworks", link: "/frameworks/" },
+            { text: "Examples", link: "/examples" },
+          ],
+        },
+        { text: "Blog", link: "/blog/" },
         { text: "DevTools", link: "/devtools" },
       ],
 
@@ -136,7 +144,10 @@ export default withPwa(
           text: "Getting started",
           items: [
             { text: "Try it online", link: "/#playground" },
+            { text: "Why Web SQLite?", link: "/why" },
             { text: "Quick Start", link: "/getting-started" },
+            { text: "Tutorials", link: "/tutorials/" },
+            { text: "Frameworks", link: "/frameworks/" },
           ],
         },
         {
@@ -165,6 +176,7 @@ export default withPwa(
           items: [
             { text: "API Reference", link: "/api" },
             { text: "Examples", link: "/examples" },
+            { text: "Blog", link: "/blog/" },
             { text: "Troubleshooting & FAQ", link: "/troubleshooting" },
           ],
         },

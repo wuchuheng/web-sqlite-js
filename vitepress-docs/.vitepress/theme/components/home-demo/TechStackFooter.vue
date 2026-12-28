@@ -32,6 +32,7 @@ function watchVideo() {
         <h3>Expected output</h3>
         <div class="output"><ExpectedOutput /></div>
         <a class="link" href="/essentials.html">Try the CRUD tutorial →</a>
+        <p><a href="/tutorials/notes.html">Build a notes app →</a></p>
       </div>
     </section>
 
@@ -39,11 +40,11 @@ function watchVideo() {
       <h2>How it works</h2>
       <p>
         Web SQLite (<code>web-sqlite-js</code>) is a JavaScript and TypeScript
-        library that runs SQLite WebAssembly in a Web Worker. It stores the
-        database in the browser’s
-        <a href="/storage.html">Origin Private File System (OPFS)</a>. Data
-        survives page reloads on the same origin in the same browser profile.
-        Clearing site data can remove it.
+        library. One <a href="/examples/cdn.html">JavaScript file</a> includes
+        the Web Worker and SQLite WebAssembly. It stores the database in the
+        browser’s <a href="/storage.html">Origin Private File System (OPFS)</a>.
+        Data survives page reloads on the same origin in the same browser
+        profile. Clearing site data can remove it.
       </p>
       <div class="architecture">
         <ImagePreviewer mobile="/diagrams/architecture-mobile.svg"
@@ -56,6 +57,7 @@ function watchVideo() {
         /></ImagePreviewer>
       </div>
       <nav class="guides" aria-label="Advanced guides">
+        <a class="link" href="/why.html">Why Web SQLite? →</a>
         <a class="link" href="/transactions.html">Transactions →</a>
         <a class="link" href="/releases.html">Schema migrations →</a>
       </nav>

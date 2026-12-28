@@ -26,7 +26,7 @@ Calling `db.devTool.release()` immediately switches the app to the **development
 Each migration has a required `migrationSQL` and an optional `seedSQL`. On a new version, SQLite runs the migration first, then the seed in the same transaction. The seed describes initial writes. The rows in a version file can also include data written later by the app.
 
 ::: tip Only want to test a seed?
-[`db.devTool.previewSeed(sql)`](/api#beta-inspection) runs the supplied SQL on a temporary in-memory copy of the **current** database. It discards the copy, leaves the active version unchanged and creates no history entry. It does not run a pending migration first.
+[`db.devTool.previewSeed(sql)`](/api/preview-seed) runs the supplied SQL on a temporary in-memory copy of the **current** database. It discards the copy, leaves the active version unchanged and creates no history entry. It does not run a pending migration first.
 :::
 
 ## Upgrade a table {#usage}
@@ -106,7 +106,7 @@ migration-example/
     1.1.0.sqlite3      # Current database with the role column
 ```
 
-Allow space for a full copy at each step. To see which version is active, call [`await db.devTool.getInfo()`](/api#beta-inspection).
+Allow space for a full copy at each step. To see which version is active, call [`await db.devTool.getInfo()`](/api/get-info).
 
 ### Upgrading from the older storage layout {#version-files}
 
@@ -139,13 +139,13 @@ console.log(await db.query("SELECT role FROM users")); // [{ role: "reader" }]
 
 ![A development copy of 1.1.0 adds a color column. Rollback deletes 1.2.0.dev.sqlite3 and reopens 1.1.0.sqlite3.](/diagrams/development.svg)
 
-The first query sees `blue` because [`release`](/api#db-devtool-release-config) switched to the development copy. The second sees `reader` because [`rollback`](/api#db-devtool-rollback-version) reopened the published copy.
+The first query sees `blue` because [`release`](/api/release) switched to the development copy. The second sees `reader` because [`rollback`](/api/rollback) reopened the published copy.
 
 ### Ship a change tested in dev {#ship-a-migration}
 
 Suppose the latest formal release is `1.1.0` and you are testing `1.2.0`. While a development copy is active, `openDB` rejects new formal releases, even one with the same version number as the development copy.
 
-1. Save the migration SQL, optional seed and any development data you need. Inspect the current version and its history with [`getInfo()` and `getReleases()`](/api#beta-inspection).
+1. Save the migration SQL, optional seed and any development data you need. Inspect the current version and its history with [`getInfo()`](/api/get-info) and [`getReleases()`](/api/get-releases).
 2. If necessary, reopen with the previous release list. Call `await db.devTool.rollback("1.1.0")` on the test database. This removes the development copy. Then call `await db.close()`.
 3. Append the tested `1.2.0` configuration to the app's complete `releases` list and reopen. The library builds the formal copy from `1.1.0`. Rows written only to the development copy do not transfer.
 4. Test both an upgrade from a populated `1.1.0` and a fresh installation before shipping.

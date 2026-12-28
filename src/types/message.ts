@@ -15,6 +15,7 @@ export enum SqliteEvent {
   RUN = "run",
   /** Execute query and return rows */
   QUERY = "query",
+  READ_ONLY = "read-only",
   INSPECT = "inspect",
   CURSOR_OPEN = "cursor-open",
   CURSOR_FETCH = "cursor-fetch",

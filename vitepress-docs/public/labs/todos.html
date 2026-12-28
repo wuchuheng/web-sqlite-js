@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Today's tasks · Web SQLite tutorial</title>
+    <link rel="stylesheet" href="./field.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Today's tasks</h1>
+      <form>
+        <input
+          name="task"
+          aria-label="Tasks"
+          placeholder="Pack, Buy tickets"
+          required
+        />
+        <button disabled>Add batch</button>
+        <button disabled type="button">Read tasks</button>
+      </form>
+      <output>Opening…</output>
+      <ol></ol>
+    </main>
+    <script type="module">
+      const form = document.querySelector("form");
+      const status = document.querySelector("output");
+
+      async function run(write) {
+        for (const button of document.querySelectorAll("button"))
+          button.disabled = true;
+        status.textContent = "";
+        try {
+          const { default: openDB } = await import(
+            "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.1/dist/index.js"
+          );
+          const db = await openDB("tutorial-tasks");
+          try {
+            await db.exec(`CREATE TABLE IF NOT EXISTS tasks (
+              id INTEGER PRIMARY KEY,
+              title TEXT NOT NULL UNIQUE CHECK(length(title) > 0)
+            )`);
+            await write?.(db);
+            const tasks = await db.query(
+              "SELECT id, title FROM tasks ORDER BY id",
+            );
+            document
+              .querySelector("ol")
+              .replaceChildren(...tasks.map(renderTask));
+          } finally {
+            await db.close();
+          }
+        } catch (error) {
+          status.textContent = String(error) + " · Read tasks before retrying.";
+        } finally {
+          for (const button of document.querySelectorAll("button"))
+            button.disabled = false;
+        }
+      }
+
+      function renderTask(task) {
+        const line = document.createElement("li");
+        const done = document.createElement("button");
+        done.type = "button";
+        done.textContent = "Finish";
+        done.onclick = () =>
+          run((db) => db.exec("DELETE FROM tasks WHERE id = ?", [task.id]));
+        line.append(done, " " + task.title);
+        return line;
+      }
+
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        const input = form.elements.task;
+        const titles = input.value.split(",").map((title) => title.trim());
+        run(async (db) => {
+          await db.transaction(async (tx) => {
+            for (const title of titles)
+              await tx.exec("INSERT INTO tasks(title) VALUES (?)", [title]);
+          });
+          input.value = "";
+        });
+      };
+      form.querySelector('[type="button"]').onclick = () => run();
+      await run();
+    </script>
+  </body>
+</html>

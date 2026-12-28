@@ -3,6 +3,7 @@ import { resolve } from "path";
 import dts from "vite-plugin-dts";
 import { sqliteWorkerPlugin } from "./scripts/sqlite-worker-plugin";
 
+const adapters = ["react", "vue", "angular", "svelte", "solid"];
 const sourceMap = process.env.SOURCE_MAP === "true";
 const minify = process.env.MINIFY === "true"; // Disable minify as default value;
 
@@ -17,6 +18,7 @@ export default defineConfig({
       // Keep the Window augmentation, which declaration rollup discards.
       include: [
         "src/main.ts",
+        "src/frameworks/*.ts",
         "src/global.d.ts",
         "src/types/DB.ts",
         "src/types/global.ts",
@@ -30,7 +32,15 @@ export default defineConfig({
   ],
   build: {
     lib: {
-      entry: resolve(__dirname, "src/main.ts"),
+      entry: {
+        index: resolve(__dirname, "src/main.ts"),
+        ...Object.fromEntries(
+          adapters.map((name) => [
+            name,
+            resolve(__dirname, `src/frameworks/${name}.ts`),
+          ]),
+        ),
+      },
       name: "WebSqlite",
       formats: ["es"],
     },
@@ -38,10 +48,18 @@ export default defineConfig({
     emptyOutDir: true, // Prevent removing dist directory during build
     rollupOptions: {
       // External dependencies that should not be bundled
-      external: [],
+      external: [
+        "react",
+        "vue",
+        "@angular/core",
+        "svelte",
+        "svelte/store",
+        "solid-js",
+      ],
       output: {
-        // Ensure the output file is named index.js
-        entryFileNames: "index.js",
+        entryFileNames: "[name].js",
+        chunkFileNames: "frameworks/[name]-[hash].js",
+        banner: (chunk) => (chunk.name === "react" ? '"use client";' : ""),
       },
     },
     sourcemap: sourceMap,
@@ -49,6 +67,7 @@ export default defineConfig({
     terserOptions: {
       compress: {
         dead_code: true,
+        directives: false,
         passes: 3,
       },
     },

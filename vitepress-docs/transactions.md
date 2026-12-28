@@ -97,4 +97,4 @@ Expected console output after the rollback.
 
 Alice's rows survive because they were written before the transaction. Bob's rows disappear because they were written inside it. Closing the connection then discards both temporary tables.
 
-See [`db.transaction`](/api#db-transaction-fn) for the callback type, or [try a stored table](/storage#check-persistence) that survives a reload.
+See [`db.transaction`](/api/transaction) for the callback type, or [try a stored table](/storage#check-persistence) that survives a reload.

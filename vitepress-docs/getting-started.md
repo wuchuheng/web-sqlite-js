@@ -15,6 +15,7 @@ const setups = {
   nuxt: "Nuxt 4",
   angular: "Angular CLI",
   svelte: "Svelte 5 + Vite",
+  solid: "SolidJS + Vite",
   cdn: "Plain HTML + CDN",
 };
 const setup = ref("vanilla");
@@ -153,7 +154,7 @@ npx wrangler pages dev .
 ```
 
 </div>
-<div v-show="['vanilla', 'react', 'vue', 'svelte'].includes(setup)">
+<div v-show="['vanilla', 'react', 'vue', 'svelte', 'solid'].includes(setup)">
 
 <div v-show="setup === 'vanilla'">
 
@@ -287,6 +288,21 @@ export class App {
 ```
 
 </div>
+<div v-show="setup === 'solid'">
+
+Try this in `src/App.tsx` or `src/App.jsx`. The query runs once when the component mounts.
+
+```tsx
+import { onMount } from "solid-js";
+
+<!--@include: ./.vitepress/quick-start/run-query.js-->
+export default function App() {
+  onMount(() => { void runQuery(); });
+  return <p>Open the browser console to see the saved row.</p>;
+}
+```
+
+</div>
 <div v-show="setup === 'svelte'">
 
 Try this in `src/App.svelte`. The query runs when the component mounts.
@@ -310,13 +326,14 @@ onMount(() => { void runQuery(); });
 [{ "id": 1, "username": "Alice", "email": "alice@example.com" }]
 ```
 
-**Check that the row was saved.** After Alice appears, remove both `db.exec(...)` calls. Reload the same URL in the same browser profile and run the query again. You should still see Alice. [`db.close()`](/api#db-close) closes the connection and leaves the database file in the browser.
+**Check that the row was saved.** After Alice appears, remove both `db.exec(...)` calls. Reload the same URL in the same browser profile and run the query again. You should still see Alice. [`db.close()`](/api/close) closes the connection and leaves the database file in the browser.
 
 ### Related guides {#next-steps}
 
 - <span id="try-it"></span>[Try SQL in the playground](/#practice)
+- [Build a notes app](/tutorials/notes) or [choose a framework](/frameworks/)
 - [Read the saved row after a reload](/storage#check-persistence)
-- [Download the current database](/api#db-download) or [get a SQLite `File` in your app](/api#db-export)
+- [Download the current database](/api/download) or [get a SQLite `File` in your app](/api/export)
 - [Create, read, update and delete a row](/essentials)
 - <span id="transactions"></span>[Keep two changes together with a transaction](/transactions)
 - <span id="debug-mode"></span>[Debug SQL](/debugging), <span id="logging"></span><span id="subscribe-to-log-events"></span>[subscribe to logs](/debugging#subscribe-to-log-events) or <span id="filter-by-log-level"></span>[filter by level](/debugging#filter-by-log-level)

@@ -8,10 +8,14 @@ Rows in persistent tables survive reloads on the same origin in the same browser
 
 ## Documentation
 
+- [Why Web SQLite?](https://web-sqlite-js.wuchuheng.com/why): Compare browser databases, persistence, migrations and recovery.
+- [Tutorials](https://web-sqlite-js.wuchuheng.com/tutorials/): Build notes and task apps and test snapshots.
+- [Frameworks](https://web-sqlite-js.wuchuheng.com/frameworks/): Use the core API in React, Vue, SolidJS, Angular, Svelte, Next.js, Nuxt or a plain HTML file.
+- [Blog](https://web-sqlite-js.wuchuheng.com/blog/): Run the reload experiment and follow examples of relational data in each environment.
 - [Quick start](https://web-sqlite-js.wuchuheng.com/getting-started): Install, open a database and verify a saved row.
 - [Deployment](https://web-sqlite-js.wuchuheng.com/deployment): Set COOP and COEP headers for SharedArrayBuffer.
 - [API reference](https://web-sqlite-js.wuchuheng.com/api): openDB, db.exec, db.query, db.transaction, db.export, db.download and db.close.
-- [Download a snapshot](https://web-sqlite-js.wuchuheng.com/api#db-download) with `await db.download()` from a click handler. Use `await db.export()` to get a File instead.
+- [Download a snapshot](https://web-sqlite-js.wuchuheng.com/api/download) with `await db.download()` from a click handler. Use `await db.export()` to get a File instead.
 - [Inspect a live connection](https://web-sqlite-js.wuchuheng.com/devtools) with the SQLite panel or `window.sqlite` in the Playground.
 - [Offscreen DevTools](https://web-sqlite-js.wuchuheng.com/devtools#offscreen) for a Chrome extension's own development build.
 - [Storage](https://web-sqlite-js.wuchuheng.com/storage): A new database opens <name>/versions/0.0.0.sqlite3 by default. It does not import databases from earlier layouts.

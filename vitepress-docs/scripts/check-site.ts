@@ -7,6 +7,7 @@ import { preview } from "vite";
 
 import site from "../package.json" with { type: "json" };
 import { checkExamples } from "./check-examples";
+import { checkArticles } from "./check-articles";
 
 async function checkMetadata(page: Page) {
   const origin = "https://web-sqlite-js.wuchuheng.com";
@@ -14,7 +15,7 @@ async function checkMetadata(page: Page) {
   const descriptions = new Set<string>();
   for (const [, url] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
     const { pathname } = new URL(url);
-    await page.goto(pathname === "/" ? "/" : pathname + ".html");
+    await page.goto(pathname.endsWith("/") ? pathname : pathname + ".html");
     assert.equal(
       await page.locator('link[rel="canonical"]').getAttribute("href"),
       origin + pathname,
@@ -30,8 +31,17 @@ async function checkMetadata(page: Page) {
     descriptions.add(description);
     assert.equal(await page.locator("h1").count(), 1, url);
   }
-  assert.ok(sitemap.includes(`<loc>${origin}/</loc>`));
-  assert.ok(sitemap.includes(`<loc>${origin}/getting-started</loc>`));
+  for (const path of [
+    "/",
+    "/getting-started",
+    "/why",
+    "/blog/",
+    "/tutorials/",
+    "/frameworks/",
+    "/api/query",
+  ]) {
+    assert.ok(sitemap.includes(`<loc>${origin}${path}</loc>`), path);
+  }
   await page.goto("/");
   const extension = page.locator(".hero").getByRole("link", {
     name: "DevTools Extension",
@@ -520,6 +530,7 @@ try {
       ["nuxt", "nuxt.config.ts", "app/app.vue"],
       ["angular", "angular.json", "src/app/app.ts"],
       ["svelte", "vite.config.js", "src/App.svelte"],
+      ["solid", "vite.config.js", "src/App.tsx"],
       ["cdn", "_headers", "index.html"],
       ["vanilla", "vite.config.js", "src/main.js"],
     ]) {
@@ -536,7 +547,10 @@ try {
     }
 
     for (const [term, destination] of [
-      ["db.query", "api.html#db-query-t-sql-params"],
+      ["db.query", "api/query.html"],
+      ["parameter binding", "essentials.html#parameter-binding"],
+      ["rollback", "transactions.html#rollback"],
+      ["HTTP headers", "getting-started.html#setup-http-headers"],
       ["SharedArrayBuffer", "troubleshooting.html#sharedarraybuffer"],
       ["transaction", "transactions.html"],
       ["Migrations", "releases.html"],
@@ -558,6 +572,7 @@ try {
     }
 
     await checkExamples(browser, server.resolvedUrls!.local[0]);
+    await checkArticles(browser, server.resolvedUrls!.local[0]);
     assert.deepEqual(errors, []);
     console.log(
       "Passed static metadata, isolation, persistence, version switching, downloads, playback, mobile preview, reset, navigation, search and code examples.",

@@ -1,4 +1,5 @@
 import { rowBytes } from "./row-bytes";
+import { prepareRead } from "../read-only";
 import type { Sqlite3, Sqlite3DB, Sqlite3Stmt } from "../jswasm/sqlite3";
 import type { InspectionBatch } from "../types/DB";
 import type { CursorRequest } from "../types/message";
@@ -38,43 +39,7 @@ async function loadImage(sqlite: Sqlite3, copy: Sqlite3DB, file: File) {
   );
 }
 
-/** SQLite advances the tail past literals, quoted identifiers and comments. */
-function prepareRead(sqlite: Sqlite3, db: Sqlite3DB, sql: string) {
-  if (sql.includes("\0")) throw new Error("SQL contains a NUL character.");
-  const { capi, wasm } = sqlite;
-  const scope = wasm.scopedAllocPush();
-  let handle = 0;
-  try {
-    let text = wasm.scopedAllocCString(sql);
-    const statement = wasm.scopedAlloc(8);
-    const tail = wasm.scopedAlloc(8);
-    while (wasm.heap8u()[text]) {
-      db.checkRc(capi.sqlite3_prepare_v3(db, text, -1, 0, statement, tail));
-      const next = wasm.peekPtr(statement);
-      text = wasm.peekPtr(tail);
-      if (!next) continue;
-      if (handle) {
-        capi.sqlite3_finalize(next);
-        throw new Error("A snapshot cursor accepts only one query.");
-      }
-      handle = next;
-    }
-    if (!handle) throw new Error("A snapshot query is required.");
-    const stmt = sqlite.oo1!.Stmt.wrapHandle!(db, handle, true);
-    handle = 0;
-    if (!stmt.isReadOnly() || !stmt.columnCount) {
-      stmt.finalize();
-      throw new Error("A snapshot cursor requires a read-only query.");
-    }
-    return stmt;
-  } finally {
-    if (handle) capi.sqlite3_finalize(handle);
-    wasm.scopedAllocPop(scope);
-  }
-}
-
 export async function prepareSnapshot(sqlite: Sqlite3, request: CursorRequest) {
-  const { capi } = sqlite;
   const db = new sqlite.oo1!.DB(":memory:", "c");
   let statement: Sqlite3Stmt | undefined;
   const close = () => {
@@ -85,19 +50,6 @@ export async function prepareSnapshot(sqlite: Sqlite3, request: CursorRequest) {
   try {
     await loadImage(sqlite, db, request.snapshot);
     db.exec("PRAGMA query_only = ON");
-    const allowed = new Set([
-      capi.SQLITE_READ,
-      capi.SQLITE_SELECT,
-      capi.SQLITE_FUNCTION,
-      capi.SQLITE_RECURSIVE,
-    ]);
-    db.checkRc(
-      capi.sqlite3_set_authorizer(
-        db,
-        (_, action) => (allowed.has(action) ? 0 : capi.SQLITE_DENY),
-        0,
-      ),
-    );
     const stmt = prepareRead(sqlite, db, request.sql);
     statement = stmt;
     if (request.bind && stmt.parameterCount) stmt.bind(request.bind);
@@ -111,7 +63,7 @@ export async function prepareSnapshot(sqlite: Sqlite3, request: CursorRequest) {
       while (pending || stmt.step()) {
         pending = true;
         if (rows.length === limit) break;
-        const size = rowBytes(capi, stmt, batchBytes);
+        const size = rowBytes(sqlite.capi, stmt, batchBytes);
         if (size > batchBytes)
           throw new Error("A single row exceeds the 2 MiB cursor batch limit.");
         if (bytes + size > batchBytes) break;

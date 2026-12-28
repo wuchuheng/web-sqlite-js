@@ -811,6 +811,13 @@ export const openReleaseDB = async ({
     onChange,
     devTool,
   };
+  // Adapter reads must never execute the writes allowed by db.query().
+  Object.defineProperty(db, Symbol.for("web-sqlite-js.readonly"), {
+    value: <T>(sql: string, bind?: SQLParams) =>
+      runMutex(() =>
+        sendMsg<T[], ExecParams>(SqliteEvent.READ_ONLY, { sql, bind }),
+      ),
+  });
 
   // v2.1.0: Create DatabaseRecord for registry and global namespace
   // F-003: Include original SQL Maps

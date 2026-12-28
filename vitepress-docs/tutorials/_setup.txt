@@ -1,0 +1,19 @@
+Use a recent [supported browser](/browser-compatibility), Python 3 and a connection to jsDelivr for the first load. The app imports Web SQLite 2.6.1. Save the HTML below as `index.html` in an empty folder. Put <a href="/labs/field.css" download="field.css">field.css</a> beside it for the styling shown here.
+
+Create `serve.py` in the same folder. Run `python3 serve.py` there and open `http://127.0.0.1:8080/`. Keep the terminal open. This server binds to your machine and serves the current folder.
+
+```py
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+class LocalPage(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        super().end_headers()
+
+ThreadingHTTPServer(("127.0.0.1", 8080), LocalPage).serve_forever()
+```
+
+If opening fails, check that `window.crossOriginIsolated` is `true` in the browser console. A double-clicked `file:` URL or a server [missing either header](/troubleshooting#sharedarraybuffer) will break this setup.
+
+[Storage](/storage) belongs to this origin and browser profile. Saving a database in the origin private file system (OPFS) leaves the HTML, CSS and CDN module as separate dependencies. To reload offline, serve local copies or cache all three, preserve the response headers and test with the network disabled.

@@ -63,7 +63,7 @@ If the callback stalls without a worker timeout, check [how it uses the connecti
 1. Run `location.origin` and compare it with the original session. A Vite dev app on port 5173 and a preview on port 4173 use [separate storage](/storage).
 2. Check the browser profile and exact database name. Opening a new name creates a new database. On this site, **Try it live** opens the [practice database](/#practice) (`local-demo`). **Replay demo** switches to a separate database (`local-playback`).
 3. If you upgraded from 2.3.x or 2.4.0-beta.0, the [new layout](/releases#version-files) opens a separate directory. Use the original app and library to access the old rows.
-4. Check the active [version and mode](/api#beta-inspection) with `await db.devTool.getInfo()`. A development copy stays active after a reload. [Inspect the table](/devtools) before running more writes. An empty DevTools panel can simply mean the connection closed.
+4. Check the active [version and mode](/api/get-info) with `await db.devTool.getInfo()`. A development copy stays active after a reload. [Inspect the table](/devtools) before running more writes. An empty DevTools panel can simply mean the connection closed.
 
 ::: warning Keep the original files
 Clearing site data removes local databases. Save a backup of any data you can still access before changing storage settings.

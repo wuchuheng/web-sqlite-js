@@ -4,6 +4,8 @@
 
 **Purpose** — A developer should understand what runs in the browser, try it safely, copy a working example into a project and find the next answer without reading the entire guide.
 
+The [developer adoption charter](DEVELOPER_ADOPTION_CHARTER.md) continues this work with product selection, illustrated tutorials and framework integrations.
+
 ## What success looks like
 
 | Visitor task           | Proposed target                            | How to assess it                                                                                                                                  |

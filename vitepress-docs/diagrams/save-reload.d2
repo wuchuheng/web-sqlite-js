@@ -1,0 +1,27 @@
+vars.d2-config: {
+  title: Reload without another insert
+  description: A submit commits the change in OPFS. The next page opens the same file and renders the rows without inserting them again.
+}
+grid-rows: 1
+horizontal-gap: 125
+style.fill: "#F8F5ED"
+classes.step.style: {
+  font-color: "#28302B"
+  stroke: "#28302B"
+  border-radius: 10
+  font-size: 22
+}
+step1: "Save or tick\nCommit change" {
+  class: step
+  style.fill: "#FFE4DE"
+}
+step2: "Read the file\nRefresh list" {
+  class: step
+  style.fill: "#FFDC99"
+}
+step3: "Reload\nRead same file" {
+  class: step
+  style.fill: "#B8E5D4"
+}
+step1 -> step2: SELECT {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#19604F"}
+step2 -> step3: Reopen {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#19604F"}

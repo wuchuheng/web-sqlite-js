@@ -8,10 +8,8 @@ export const appDescription =
 export const pageMetadata: UserConfig["transformPageData"] = (page) => {
   if (page.relativePath === "404.md") return;
   const home = page.relativePath === "index.md";
-  const url = new URL(
-    home ? "/" : page.relativePath.replace(/\.md$/, ""),
-    siteUrl,
-  ).href;
+  const path = page.relativePath.replace(/(^|\/)index\.md$/, "$1");
+  const url = new URL(path.replace(/\.md$/, ""), siteUrl).href;
   const description = page.description || appDescription;
   const image = siteUrl + "/pwa-icon-512.png";
   const head: HeadConfig[] = (page.frontmatter.head ??= []);

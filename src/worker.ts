@@ -4,6 +4,7 @@ import { opfsFailure } from "./jswasm/opfs-response";
 import { prepareSnapshot } from "./inspection/snapshot";
 import { cancelled } from "./inspection/cancel";
 import { rowBytes } from "./inspection/row-bytes";
+import { readRows } from "./read-only";
 import type { ExecParams, InspectionResult, SqlValue } from "./types/DB";
 import { previewSeed } from "./release/preview-seed";
 import {
@@ -243,6 +244,8 @@ function handleSQL(event: SqliteEvent, payload: ExecParams) {
         );
       }
       previewSeed(sqlite3!, db, sql);
+    } else if (event === SqliteEvent.READ_ONLY) {
+      result = readRows(sqlite3!, db, payload);
     } else if (event === SqliteEvent.QUERY) {
       result = db.selectObjects(sql, bind);
     } else {
@@ -369,6 +372,7 @@ const handleMessage = async (
 
       case SqliteEvent.EXECUTE:
       case SqliteEvent.QUERY:
+      case SqliteEvent.READ_ONLY:
       case SqliteEvent.INSPECT:
       case SqliteEvent.PREVIEW_SEED:
         result = handleSQL(event, payload as ExecParams);

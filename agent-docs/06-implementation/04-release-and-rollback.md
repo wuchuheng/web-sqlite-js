@@ -21,6 +21,8 @@ The check runs a production build, read-only lint and format checks, TypeScript,
 
 A fresh consumer installs that archive with install scripts disabled. It checks the package version, commit, README and license, compiles the public TypeScript API, opens the installed library in Chromium, writes a row, reloads and clicks Download. Native SQLite checks the downloaded file's integrity and reads the row.
 
+The native consumer also checks that npm installs no framework peers. [Framework checks](../../scripts/check-frameworks.ts) install this same tarball in separate React 18 and 19, Vue, Angular, Solid and Svelte projects. Each imports its adapter in Node, compiles a typed notes app and runs Chromium against the installed files. Keep the Playwright traces in `tmp/release/*.zip` and copy the archive, SHA and integrity outside that directory before the publish command rebuilds it. SSR consumers need their own Next.js and Nuxt runs.
+
 ## 2. Publish from the release commit
 
 Use the appropriate command and complete npm authentication in your browser.

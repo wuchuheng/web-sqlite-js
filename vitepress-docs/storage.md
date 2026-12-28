@@ -11,7 +11,7 @@ After you close a database, you can open it again and read the rows you saved. T
 [Quick Start](/getting-started#usage) uses `web-sqlite-js@2.6.1`. The call `openDB("quick-start")` creates or opens the `quick-start/` directory in the browser's [origin private file system (OPFS)](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system).
 
 - `quick-start/versions/0.0.0.sqlite3` holds the initial tables and rows. [Migrations](/releases#opfs-layout) create a full copy for each new version.
-- `quick-start/metadata.sqlite3` tracks the version history and locks. To check the active version, call [`await db.devTool.getInfo()`](/api#beta-inspection) before closing the connection.
+- `quick-start/metadata.sqlite3` tracks the version history and locks. To check the active version, call [`await db.devTool.getInfo()`](/api/get-info) before closing the connection.
 
 ::: warning Upgrading from an earlier build
 The old `quick-start.sqlite3/` directory stays on disk. Since 2.4.0-beta.1, Web SQLite opens a separate directory without importing existing rows. [Back up your data before switching](/releases#version-files).
@@ -54,7 +54,7 @@ Operations on one connection run in order. Large results still use memory, so se
 
 ## Retention limits
 
-To save the current database outside the browser, call [`await db.download()`](/api#db-download) from a button while the connection is open. To work with the snapshot as a `File`, use [`await db.export()`](/api#db-export). Both capture only the active main database. Save the metadata and older versions separately if you need them.
+To save the current database outside the browser, call [`await db.download()`](/api/download) from a button while the connection is open. To work with the snapshot as a `File`, use [`await db.export()`](/api/export). Both capture only the active main database. Save the metadata and older versions separately if you need them.
 
 Clearing site data removes local databases. [Browser storage limits and eviction](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria) and private browsing policies can also affect retention.
 

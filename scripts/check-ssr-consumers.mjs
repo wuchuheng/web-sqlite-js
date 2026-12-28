@@ -1,0 +1,241 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright";
+
+assert(
+  process.argv[2],
+  "Usage: node scripts/check-ssr-consumers.mjs path/to/package.tgz",
+);
+const archive = resolve(process.argv[2]);
+const headers = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+};
+const releases = JSON.stringify([
+  {
+    version: "1.0.0",
+    migrationSQL: "CREATE TABLE notes(id INTEGER PRIMARY KEY, body TEXT)",
+  },
+]);
+const list = "SELECT body FROM notes ORDER BY id";
+const insert = "INSERT INTO notes(body) VALUES (?)";
+const env = {
+  ...process.env,
+  NEXT_TELEMETRY_DISABLED: "1",
+  NUXT_TELEMETRY_DISABLED: "1",
+};
+
+const next = {
+  dependencies: {
+    next: "16.1.6",
+    react: "19.2.5",
+    "react-dom": "19.2.5",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.4",
+    "@types/node": "22",
+  },
+  files: {
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, moduleResolution: "bundler" },
+    }),
+    "next.config.mjs": `export default {
+      experimental: { cpus: 2 },
+      async headers() {
+        return [{ source: "/:path*", headers: ${JSON.stringify(Object.entries(headers).map(([key, value]) => ({ key, value })))} }];
+      }
+    }`,
+    "app/layout.tsx": `import { SqlProvider } from "web-sqlite-js/react";
+      export const dynamic = "force-dynamic";
+      export default function Layout({children}: { children: React.ReactNode }) {
+        return <html><body><SqlProvider db="notes" releases={${releases}}>{children}</SqlProvider></body></html>;
+      }`,
+    "app/page.tsx": `"use client";
+      import { useEffect, useState } from "react";
+      import Link from "next/link";
+      import { useExec, useQuery } from "web-sqlite-js/react";
+      export default function Notes() {
+        const [body, setBody] = useState("");
+        const { rows, error, refresh } = useQuery<{body: string}>("${list}");
+        const { exec } = useExec("${insert}");
+        useEffect(() => () => { window.dispatchEvent(new Event("editor-disposed")) }, []);
+        if (error) throw error;
+        if (!rows) return <p>Opening notes</p>;
+        return <main>
+          <input value={body} onChange={e => setBody(e.target.value)} />
+          <button onClick={async () => { await exec([body]); await refresh() }}>Save</button>
+          {rows.map(note => <p key={note.body}>{note.body}</p>)}
+          <Link href="/away">Leave</Link>
+        </main>;
+      }`,
+    "app/away/page.tsx": `import Link from "next/link";
+      export default function Away() { return <Link href="/">Return</Link> }`,
+  },
+  build: [["node_modules/.bin/next", "build", "--webpack"]],
+  start: ["node_modules/.bin/next", "start", "-H", "127.0.0.1"],
+};
+const nuxt = {
+  dependencies: { nuxt: "4.4.8", vue: "3.5.39", "vue-tsc": "3.3.12" },
+  overrides: { vue: "3.5.39", "@vue/compiler-ssr": "3.5.39" },
+  files: {
+    "nuxt.config.ts": `export default defineNuxtConfig({
+      compatibilityDate: "2025-01-01",
+      devtools: { enabled: false },
+      routeRules: { "/**": { headers: ${JSON.stringify(headers)} } }
+    })`,
+    "app/plugins/sql.ts": `import { createSql } from "web-sqlite-js/vue";
+      export default defineNuxtPlugin(({ vueApp }) => {
+        vueApp.use(createSql("notes", { releases: ${releases} }));
+      })`,
+    "app/pages/index.vue": `<script setup lang="ts">
+      import { useExec, useQuery } from "web-sqlite-js/vue";
+      const body = ref("");
+      const { rows, error, refresh } = useQuery<{body: string}>("${list}");
+      const { exec } = useExec("${insert}");
+      onUnmounted(() => window.dispatchEvent(new Event("editor-disposed")));
+      async function save() { await exec([body.value]); await refresh() }
+      </script>
+      <template>
+        <main>
+          <p v-if="error">{{ error.message }}</p>
+          <p v-else-if="!rows">Opening notes</p>
+          <template v-else>
+            <input v-model="body" />
+            <button @click="save">Save</button>
+            <p v-for="note in rows" :key="note.body">{{note.body}}</p>
+            <NuxtLink to="/away">Leave</NuxtLink>
+          </template>
+        </main>
+      </template>`,
+    "app/pages/away.vue":
+      '<template><NuxtLink to="/">Return</NuxtLink></template>',
+  },
+  build: [
+    ["node_modules/.bin/nuxt", "build"],
+    ["node_modules/.bin/vue-tsc", "--noEmit", "-p", ".nuxt/tsconfig.app.json"],
+  ],
+  start: [".output/server/index.mjs"],
+};
+
+async function check(browser, name, app) {
+  const cwd = mkdtempSync(join(tmpdir(), "web-sqlite-" + name + "-"));
+  const context = await browser.newContext();
+  await context.tracing.start({ screenshots: true, snapshots: true });
+  let server;
+  try {
+    const manifest = {
+      name: "test-" + name,
+      type: "module",
+      private: true,
+      dependencies: {
+        ...app.dependencies,
+        typescript: "5.9.3",
+        "web-sqlite-js": "file:" + archive,
+      },
+      overrides: app.overrides,
+    };
+    writeFileSync(join(cwd, "package.json"), JSON.stringify(manifest));
+    for (const [file, source] of Object.entries(app.files)) {
+      mkdirSync(join(cwd, dirname(file)), { recursive: true });
+      writeFileSync(join(cwd, file), source);
+    }
+    const options = { cwd, env, stdio: "inherit" };
+    execFileSync(
+      "npm",
+      [
+        "install",
+        "--ignore-scripts",
+        "--prefer-offline",
+        "--no-audit",
+        "--no-fund",
+      ],
+      options,
+    );
+    for (const build of app.build)
+      execFileSync(process.execPath, build, options);
+    const listener = createServer().listen(0, "127.0.0.1");
+    await once(listener, "listening");
+    const port = String(listener.address().port);
+    listener.close();
+    await once(listener, "close");
+    server = spawn(process.execPath, app.start, {
+      ...options,
+      env: { ...env, PORT: port, HOST: "127.0.0.1" },
+    });
+
+    const url = "http://127.0.0.1:" + port;
+    let ssr;
+    for (let attempt = 0; attempt < 100 && !ssr; ++attempt) {
+      assert.equal(server.exitCode, null, name + " stopped before rendering");
+      await delay(100);
+      ssr = await fetch(url).catch(() => undefined);
+    }
+    assert.equal(ssr?.status, 200);
+    assert.match(await ssr.text(), /<p>Opening notes<\/p>/);
+
+    const page = await context.newPage();
+    const failures = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+    page.on("console", (message) => {
+      if (
+        message.type() === "error" ||
+        /hydration.*mismatch/i.test(message.text())
+      )
+        failures.push(message.text());
+    });
+    const note = "O'Neil " + randomUUID();
+    await page.goto(url);
+    assert(await page.evaluate(() => crossOriginIsolated));
+    await page.locator("input").fill(note);
+    await page.getByText("Save", { exact: true }).click();
+    const saved = page.getByText(note, { exact: true });
+    await saved.waitFor();
+    await page.evaluate(() => {
+      window.initialDb = window.sqlite.notes;
+      window.addEventListener("editor-disposed", () => {
+        window.disposed = true;
+      });
+    });
+    await page.getByText("Leave", { exact: true }).click();
+    await page.getByText("Return", { exact: true }).waitFor();
+    await page.waitForFunction(() => window.disposed);
+    await page.getByText("Return", { exact: true }).click();
+    await saved.waitFor();
+    assert(
+      await page.evaluate(
+        () => !!window.initialDb && window.sqlite.notes === window.initialDb,
+      ),
+    );
+    await page.reload();
+    await saved.waitFor();
+    assert.deepEqual(failures, []);
+    console.log(
+      name,
+      app.dependencies[name],
+      browser.version(),
+      "SSR, hydration, route disposal, return and reload passed",
+    );
+  } finally {
+    server?.kill();
+    await context.tracing.stop({ path: resolve("tmp/release", name + ".zip") });
+    await context.close();
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+const browser = await chromium.launch({
+  executablePath: process.env.DIANZHI_SYSTEM_CHROMIUM,
+});
+try {
+  for (const [name, app] of Object.entries({ next, nuxt })) {
+    await check(browser, name, app);
+  }
+} finally {
+  await browser.close();
+}
