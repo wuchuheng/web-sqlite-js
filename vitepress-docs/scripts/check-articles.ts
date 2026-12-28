@@ -45,7 +45,7 @@ async function ready(page: Page) {
 
 async function checkNotes(page: Page) {
   const marker = "Tide " + randomUUID();
-  await page.waitForURL("**/labs/notes.html");
+  await page.waitForURL(/\/labs\/notes(?:\.html)?$/);
   await ready(page);
   const save = page.getByRole("button", { name: "Save" });
   const input = page.getByLabel("Note", { exact: true });

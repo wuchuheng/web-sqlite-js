@@ -65,7 +65,13 @@ function install(cwd: string, packages: Record<string, string>) {
   );
   execFileSync(
     "npm",
-    ["install", "--ignore-scripts", "--no-fund", "--no-audit"],
+    [
+      "install",
+      "--ignore-scripts",
+      "--no-fund",
+      "--no-audit",
+      "--prefer-offline",
+    ],
     { cwd, ...options },
   );
 }
