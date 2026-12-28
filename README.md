@@ -41,8 +41,12 @@ The first run prints `[{ "body": "High tide" }]`. To check persistence, remove t
 For plain HTML, put the example inside `<script type="module">` and replace its import with the following line. The same headers apply. [Open the single-file example](https://web-sqlite-js.wuchuheng.com/examples/cdn.html).
 
 ```js
-import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.1/dist/index.js";
+import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.7.0-beta.1/dist/index.js";
 ```
+
+## Optional adapters in this beta
+
+Install the beta with `npm install web-sqlite-js@2.7.0-beta.1` in a project with the corresponding framework. Import `SqlProvider` from `web-sqlite-js/react` or `web-sqlite-js/solid`, install `createSql` from `web-sqlite-js/vue`, or call `provideSql` from `web-sqlite-js/angular` or `web-sqlite-js/svelte`. The framework owns one connection. Read with `useQuery` or `useFirst`, write with `useExec` or `useTransaction`, and call `refresh()` after commit. Angular uses `inject(Sql)` and the corresponding service methods. See the [typed notes examples](tests/frameworks) and [contract](specs/DEVELOPER_ADOPTION_CHARTER.md#framework-integrations).
 
 ## Build an application
 
