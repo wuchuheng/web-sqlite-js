@@ -8,7 +8,7 @@ After you close a database, you can open it again and read the rows you saved. T
 
 ## Where the data lives
 
-[Quick Start](/getting-started#usage) uses `web-sqlite-js@2.6.0`. The call `openDB("quick-start")` creates or opens the `quick-start/` directory in the browser's [origin private file system (OPFS)](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system).
+[Quick Start](/getting-started#usage) uses `web-sqlite-js@2.6.1`. The call `openDB("quick-start")` creates or opens the `quick-start/` directory in the browser's [origin private file system (OPFS)](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system).
 
 - `quick-start/versions/0.0.0.sqlite3` holds the initial tables and rows. [Migrations](/releases#opfs-layout) create a full copy for each new version.
 - `quick-start/metadata.sqlite3` tracks the version history and locks. To check the active version, call [`await db.devTool.getInfo()`](/api#beta-inspection) before closing the connection.

@@ -8,7 +8,7 @@ Your app already stores usernames. A new feature needs a role for every user, in
 
 Pass the complete history in `openDB`'s `releases` option. Each browser applies the versions it needs the next time your app opens that database. These version numbers describe your schema and are independent of the npm package version.
 
-This guide uses `web-sqlite-js@2.6.0`. If you use 2.3.x or 2.4.0-beta.0, [check the storage layout](#version-files) before upgrading.
+This guide uses `web-sqlite-js@2.6.1`. If you use 2.3.x or 2.4.0-beta.0, [check the storage layout](#version-files) before upgrading.
 
 ## What do release and dev mean? {#release-and-dev}
 

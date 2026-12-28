@@ -4,7 +4,7 @@ description: Look up web-sqlite-js methods for opening a browser database, bindi
 
 # API Reference
 
-These examples cover `web-sqlite-js@2.6.0`, the version used in [Quick Start](/getting-started) and the [Playground](/#playground). The [first example](#opendb-filename-options) opens a database, creates a table and closes the connection.
+These examples cover `web-sqlite-js@2.6.1`, the version used in [Quick Start](/getting-started) and the [Playground](/#playground). The [first example](#opendb-filename-options) opens a database, creates a table and closes the connection.
 
 ## Method index {#dbinterface}
 
@@ -208,11 +208,23 @@ Use `file.stream().pipeTo(writable)` for an existing writable stream. Read `file
 
 ## Download the current database {#db-download}
 
-**New in 2.6.0.** Call `await db.download()` from a click handler to request a browser download of the same committed snapshot as `db.export()`. The suggested filename includes the migration version, for example `notes-1.2.0.sqlite3`.
+**New in 2.6.0.** Call `await db.download()` from a click handler to download the same committed snapshot as [`db.export()`](#db-export). The suggested filename includes the migration version, for example `notes-1.2.0.sqlite3`. No extension is required.
+
+After running the export example above, try this in a page module. If your app already has `notes` open, reuse that connection and call only `await db.download()` in your handler.
 
 ```js
-downloadButton.addEventListener("click", async () => {
-  await db.download();
+import openDB from "web-sqlite-js";
+
+const button = document.createElement("button");
+button.textContent = "Download notes";
+document.body.append(button);
+button.addEventListener("click", async () => {
+  const db = await openDB("notes");
+  try {
+    await db.download();
+  } finally {
+    await db.close();
+  }
 });
 ```
 

@@ -10,7 +10,7 @@ The extension is optional. You can also inspect a connection in the page console
 
 ## Load the Chrome extension
 
-This walkthrough uses the [unpacked Web SQLite DevTools 2.0.1](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) with the [Playground](/#playground), which runs `web-sqlite-js@2.6.0`. The [Chrome Web Store build](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) may have different controls. Enable one copy of the extension at a time. The launcher uses `build/` and the Vite development server writes to `build-dev/`.
+This walkthrough uses the [unpacked Web SQLite DevTools 2.0.1](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) with the [Playground](/#playground), which runs `web-sqlite-js@2.6.1`. The [Chrome Web Store build](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) may have different controls. Enable one copy of the extension at a time. The launcher uses `build/` and the Vite development server writes to `build-dev/`.
 
 If you run `./start-chromuim.sh` from the extension checkout, Chromium opens the practice page directly. If it reuses an existing process for that profile, reload the extension in `chrome://extensions`, then close and reopen DevTools. Opening **SQLite** tries to restore a missing page connection once. If the connection is still missing, check site access and reload the inspected page.
 

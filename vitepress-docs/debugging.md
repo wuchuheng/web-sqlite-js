@@ -63,7 +63,7 @@ You should see a `debug` entry for `SELECT 1`. Calling `unsubscribe()` removes t
 
 ### Trace a statement
 
-In `web-sqlite-js@2.6.0`, SQL log entries include `sql`, `duration` in milliseconds and a `source`. The worker labels application statements `app`, console executions and seed previews `devtools`, and metadata operations `internal`. Look for `bind` when the statement uses parameters and `error` when execution fails.
+In `web-sqlite-js@2.6.1`, SQL log entries include `sql`, `duration` in milliseconds and a `source`. The worker labels application statements `app`, console executions and seed previews `devtools`, and metadata operations `internal`. Look for `bind` when the statement uses parameters and `error` when execution fails.
 
 Statements in the same [`db.transaction`](/api#db-transaction-fn) share a numeric `transactionId` on that connection. In [DevTools](/devtools), use the **Log** filters to follow a transaction or find slow statements.
 

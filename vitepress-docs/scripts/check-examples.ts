@@ -5,7 +5,12 @@ import type { Browser } from "playwright";
 const library = fileURLToPath(import.meta.resolve("web-sqlite-js"));
 
 export async function checkExamples(browser: Browser, baseURL: string) {
-  const page = await browser.newPage({ baseURL, serviceWorkers: "block" });
+  const page = await browser.newPage({
+    baseURL,
+    serviceWorkers: "block",
+    // Keep the fixed sidebar clear of controls that examples append to the body.
+    viewport: { width: 860, height: 720 },
+  });
   try {
     await page.route("/sqlite.js", (route) => route.fulfill({ path: library }));
 
@@ -23,12 +28,14 @@ export async function checkExamples(browser: Browser, baseURL: string) {
       // Run the published snippet unchanged, including its import and await db.close().
       const actual = await page.evaluate(async (source) => {
         if (!crossOriginIsolated) throw new Error("Missing isolation headers");
-        const map = document.createElement("script");
-        map.type = "importmap";
-        map.textContent = JSON.stringify({
-          imports: { "web-sqlite-js": "/sqlite.js" },
-        });
-        document.head.append(map);
+        if (!document.querySelector("script[type=importmap]")) {
+          const map = document.createElement("script");
+          map.type = "importmap";
+          map.textContent = JSON.stringify({
+            imports: { "web-sqlite-js": "/sqlite.js" },
+          });
+          document.head.append(map);
+        }
 
         const lines: unknown[] = [];
         const log = console.log;
@@ -81,6 +88,16 @@ export async function checkExamples(browser: Browser, baseURL: string) {
       await versions.getFileHandle("0.0.0.sqlite3");
     });
     await check("storage#check-persistence", [[alice]]);
+    await check("api#db-export", [
+      ["notes-0.0.0.sqlite3", "application/vnd.sqlite3"],
+    ]);
+    await check("api#db-download", []);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download notes", exact: true }).click(),
+    ]);
+    assert.equal(download.suggestedFilename(), "notes-0.0.0.sqlite3");
+    assert.equal(await download.failure(), null);
     await check("examples#save-a-note-and-mark-it-complete", [
       [{ body: "Send the invoice" }],
     ]);

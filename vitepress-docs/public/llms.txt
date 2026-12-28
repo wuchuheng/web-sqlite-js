@@ -2,7 +2,7 @@
 
 > A JavaScript and TypeScript library for running SQLite in a browser. SQLite WebAssembly runs in a Web Worker. The database file lives in the browser's Origin Private File System (OPFS).
 
-The Playground uses `web-sqlite-js@2.6.0`. Install with `npm install web-sqlite-js`. Serve the app over HTTPS or localhost with cross-origin isolation enabled. No database server is required.
+The Playground uses `web-sqlite-js@2.6.1`. Install with `npm install web-sqlite-js`. Serve the app over HTTPS or localhost with cross-origin isolation enabled. No database server is required.
 
 Rows in persistent tables survive reloads on the same origin in the same browser profile. Clearing site data or browser eviction can remove the files. The library does not sync them across devices.
 

@@ -36,7 +36,7 @@ function chooseSetup(event) {
 
 # Quick Start {#getting-started}
 
-Save a row in your browser and read it back after a reload. These examples and the [Playground](/#playground) use **Web SQLite 2.6.0**.
+Save a row in your browser and read it back after a reload. These examples and the [Playground](/#playground) use **Web SQLite 2.6.1**.
 
 **Upgrading from 2.3.x or 2.4.0-beta.0?** Back up your data first. Web SQLite uses a [different OPFS directory](/releases#version-files) and leaves older databases in place. It does not import those rows automatically.
 
@@ -209,7 +209,7 @@ Save this as `index.html`, then open the localhost URL from step 2. Opening the 
 <script type="importmap">
   {
     "imports": {
-      "web-sqlite-js": "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.0/dist/index.js"
+      "web-sqlite-js": "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.1/dist/index.js"
     }
   }
 </script>
@@ -316,6 +316,7 @@ onMount(() => { void runQuery(); });
 
 - <span id="try-it"></span>[Try SQL in the playground](/#practice)
 - [Read the saved row after a reload](/storage#check-persistence)
+- [Download the current database](/api#db-download) or [get a SQLite `File` in your app](/api#db-export)
 - [Create, read, update and delete a row](/essentials)
 - <span id="transactions"></span>[Keep two changes together with a transaction](/transactions)
 - <span id="debug-mode"></span>[Debug SQL](/debugging), <span id="logging"></span><span id="subscribe-to-log-events"></span>[subscribe to logs](/debugging#subscribe-to-log-events) or <span id="filter-by-log-level"></span>[filter by level](/debugging#filter-by-log-level)
