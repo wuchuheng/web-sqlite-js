@@ -38,6 +38,7 @@
 import { wasmBase64 } from "./wasm-asset.js";
 import { opfsProxyContent } from "./opfs-proxy-asset.js";
 import {
+  OPFS_PENDING,
   failOpfs,
   opfsFailure,
   readFileSize,
@@ -12366,7 +12367,7 @@ async function sqlite3InitModule(moduleArg = {}) {
           const opNdx =
             state.opIds[op] || toss(opfsVfs.vfsName + ": Invalid op ID:", op);
           state.s11n.serialize(...args);
-          Atomics.store(state.sabOPView, state.opIds.rc, -1);
+          Atomics.store(state.sabOPView, state.opIds.rc, OPFS_PENDING);
           Atomics.store(state.sabOPView, state.opIds.whichOp, opNdx);
           Atomics.notify(state.sabOPView, state.opIds.whichOp);
           const t = performance.now();

@@ -1,3 +1,6 @@
+const OPFS_TIMEOUT_MS = 3_000;
+export const OPFS_PENDING = -1;
+
 /** Private to one SQLite worker. A late proxy reply must never be reused. */
 export let opfsFailure: Error | undefined;
 
@@ -9,20 +12,26 @@ export function failOpfs(op: string, cause: unknown, proxy: Worker): void {
   proxy.terminate();
 }
 
-/** A notify for the previous call can arrive between our store and wait. */
 export function waitForResult(
   view: Int32Array,
   slot: number,
   start: number,
 ): number {
-  for (;;) {
+  // A delayed notification from the previous call can wake this worker early.
+  while (true) {
     const result = Atomics.load(view, slot);
     if (result >= 0) return result;
-    if (result !== -1) throw new Error("proxy dispatch failed");
+    if (result !== OPFS_PENDING) {
+      throw new Error("proxy dispatch failed");
+    }
+
     const elapsed = performance.now() - start;
-    if (elapsed >= 3000)
+    const remaining = OPFS_TIMEOUT_MS - elapsed;
+    if (remaining <= 0) {
       throw new Error(`timeout after ${Math.round(elapsed)}ms`);
-    Atomics.wait(view, slot, -1, 3000 - elapsed);
+    }
+
+    Atomics.wait(view, slot, OPFS_PENDING, remaining);
   }
 }
 
