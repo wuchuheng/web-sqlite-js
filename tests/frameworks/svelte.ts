@@ -43,7 +43,24 @@ export function setup() {
     select: (id) => args.set({ ":id": id }),
     denied: get(denied).error,
     unsafeRefresh: denied.refresh,
-    add: add.exec,
+    async add(params) {
+      if (get(add).loading) return add.exec(params);
+      // A broken subscriber must not stop Svelte's notification queue.
+      const off = add.subscribe(({ loading }) => {
+        if (loading) throw new Error("broken Svelte subscriber");
+      });
+      const states: boolean[] = [];
+      const stop = add.subscribe(({ loading }) => states.push(loading));
+      try {
+        const result = await add.exec(params);
+        if (states.join() !== "false,true,false")
+          throw new Error("missing updates: " + states.join());
+        return result;
+      } finally {
+        off();
+        stop();
+      }
+    },
     addError: get(add).error,
     save: save.transaction,
     saveError: get(save).error,

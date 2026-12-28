@@ -2,7 +2,7 @@ import { getContext, onDestroy, onMount, setContext } from "svelte";
 import { derived, readable, writable, type Readable } from "svelte/store";
 import type { OpenDBOptions, SQLParams } from "../types/DB.js";
 import { Connection } from "./connection.js";
-import { Action, Query, type Status } from "./state.js";
+import { Action, notify, Query, type Status } from "./state.js";
 
 const key = Symbol("Web SQLite");
 export function provideSql(name: string, options?: OpenDBOptions) {
@@ -26,6 +26,16 @@ function store<T>(source: Input<T>): Readable<T> {
     return source as Readable<T>;
   return readable(source as T);
 }
+function output<T>(initial: T) {
+  const result = writable(initial);
+  // A throw inside Svelte's shared queue would block even unrelated stores.
+  const subscribe: Readable<T>["subscribe"] = (run, invalidate) =>
+    result.subscribe(
+      (value) => notify(() => run(value)),
+      invalidate && (() => notify(invalidate)),
+    );
+  return { subscribe, set: result.set };
+}
 function useRead<T, S extends Status>(
   sql: Input<string>,
   params: Input<SQLParams> | undefined,
@@ -42,7 +52,7 @@ function useRead<T, S extends Status>(
     const { data, ...status } = read.snapshot();
     return select(data, status);
   }
-  const result = writable(snapshot());
+  const result = output(snapshot());
   onDestroy(read.subscribe(() => result.set(snapshot())));
   return { subscribe: result.subscribe, refresh: read.refresh };
 }
@@ -66,7 +76,7 @@ export function useFirst<T = unknown>(
 }
 function actionState() {
   const action = new Action(owner());
-  const result = writable(action.snapshot());
+  const result = output(action.snapshot());
   onDestroy(action.subscribe(() => result.set(action.snapshot())));
   return { action, subscribe: result.subscribe };
 }

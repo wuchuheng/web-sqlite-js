@@ -7,6 +7,15 @@ function failure(reason: unknown): Error {
   return reason instanceof Error ? reason : new Error(String(reason));
 }
 
+// A view error must never turn a committed write into a failed SQL promise.
+export function notify(update: () => void) {
+  try {
+    update();
+  } catch (error) {
+    console.error("[web-sqlite-js] Subscriber failed", error);
+  }
+}
+
 class Store<S extends Status> {
   private listeners = new Set<() => void>();
   protected generation = 0;
@@ -18,14 +27,7 @@ class Store<S extends Status> {
   snapshot = () => this.state;
   protected publish(state: S) {
     this.state = state;
-    // A view error must never turn a committed write into a failed SQL promise.
-    for (const update of this.listeners) {
-      try {
-        update();
-      } catch (error) {
-        console.error("[web-sqlite-js] Subscriber failed", error);
-      }
-    }
+    for (const update of this.listeners) notify(update);
   }
   protected start() {}
   protected get observed() {
