@@ -46,6 +46,7 @@ function Editor() {
     throw new Error("exec changed with unchanged SQL");
   const save = useTransaction();
   connect(() => ({
+    selectedId: id,
     rows,
     row,
     loading,

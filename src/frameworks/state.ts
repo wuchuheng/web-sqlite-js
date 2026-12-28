@@ -18,7 +18,14 @@ class Store<S extends Status> {
   snapshot = () => this.state;
   protected publish(state: S) {
     this.state = state;
-    for (const update of this.listeners) update();
+    // A view error must never turn a committed write into a failed SQL promise.
+    for (const update of this.listeners) {
+      try {
+        update();
+      } catch (error) {
+        console.error("[web-sqlite-js] Subscriber failed", error);
+      }
+    }
   }
   protected start() {}
   protected get observed() {

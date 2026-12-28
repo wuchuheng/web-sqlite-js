@@ -39,6 +39,7 @@ class Editor {
   saveError: Error | null = null;
   constructor() {
     connect(() => ({
+      selectedId: this.noteId(),
       rows: this.notes.rows(),
       row: this.selected.row(),
       loading: this.notes.loading(),

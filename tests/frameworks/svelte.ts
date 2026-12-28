@@ -36,6 +36,7 @@ export function setup() {
   const add = useExec(insert);
   const save = useTransaction();
   connect(() => ({
+    selectedId: get(args)[":id"],
     ...get(notes),
     row: get(selected).row,
     refresh: notes.refresh,

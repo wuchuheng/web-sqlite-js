@@ -43,6 +43,7 @@ exercise(
             const add = useExec(insert);
             const save = useTransaction();
             connect(() => ({
+              selectedId: id.value,
               rows: rows.value,
               row: row.value,
               loading: loading.value,

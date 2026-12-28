@@ -18,14 +18,35 @@ const headers = {
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Embedder-Policy": "require-corp",
 };
+const view = "CREATE VIEW visible_notes AS SELECT * FROM notes";
 const releases = JSON.stringify([
   {
     version: "1.0.0",
-    migrationSQL: "CREATE TABLE notes(id INTEGER PRIMARY KEY, body TEXT)",
+    migrationSQL: `CREATE TABLE notes(id INTEGER PRIMARY KEY, body TEXT);
+      CREATE TABLE audit(note INTEGER UNIQUE); ${view}`,
   },
 ]);
-const list = "SELECT body FROM notes ORDER BY id";
-const insert = "INSERT INTO notes(body) VALUES (?)";
+const editor = `
+  type Note = { body: string };
+  const { rows, error, refresh } = useQuery<Note>("SELECT body FROM visible_notes ORDER BY id");
+  const { row, refresh: detail } = useFirst<Note>("SELECT body FROM notes WHERE id=?", [1]);
+  const { exec } = useExec("INSERT INTO notes(body) VALUES (?)");
+  const { transaction, error: editError } = useTransaction();
+  async function retry() { await Promise.all([refresh(), detail()]) }
+  async function save(value: string) {
+    await exec([value]);
+    try { await retry() } catch { /* Offer a read-only retry. */ }
+  }
+  async function edit(value: string) {
+    try {
+      await transaction(async tx => {
+        await tx.exec("UPDATE notes SET body=? WHERE id=1", [value]);
+        await tx.exec("INSERT INTO audit VALUES(1)");
+      });
+    } catch { return }
+    await retry();
+  }
+`;
 const env = {
   ...process.env,
   NEXT_TELEMETRY_DISABLED: "1",
@@ -59,17 +80,18 @@ const next = {
     "app/page.tsx": `"use client";
       import { useEffect, useState } from "react";
       import Link from "next/link";
-      import { useExec, useQuery } from "web-sqlite-js/react";
+      import { useExec, useQuery, useFirst, useTransaction } from "web-sqlite-js/react";
       export default function Notes() {
         const [body, setBody] = useState("");
-        const { rows, error, refresh } = useQuery<{body: string}>("${list}");
-        const { exec } = useExec("${insert}");
+        ${editor}
         useEffect(() => () => { window.dispatchEvent(new Event("editor-disposed")) }, []);
-        if (error) throw error;
+        if (error) return <button onClick={retry}>Retry read</button>;
         if (!rows) return <p>Opening notes</p>;
         return <main>
           <input value={body} onChange={e => setBody(e.target.value)} />
-          <button onClick={async () => { await exec([body]); await refresh() }}>Save</button>
+          <button onClick={() => save(body)}>Save</button>
+          <button onClick={() => edit(body)}>Edit</button>
+          <output>{editError ? "Rolled back" : row?.body}</output>
           {rows.map(note => <p key={note.body}>{note.body}</p>)}
           <Link href="/away">Leave</Link>
         </main>;
@@ -94,20 +116,20 @@ const nuxt = {
         vueApp.use(createSql("notes", { releases: ${releases} }));
       })`,
     "app/pages/index.vue": `<script setup lang="ts">
-      import { useExec, useQuery } from "web-sqlite-js/vue";
+      import { useExec, useQuery, useFirst, useTransaction } from "web-sqlite-js/vue";
       const body = ref("");
-      const { rows, error, refresh } = useQuery<{body: string}>("${list}");
-      const { exec } = useExec("${insert}");
+      ${editor}
       onUnmounted(() => window.dispatchEvent(new Event("editor-disposed")));
-      async function save() { await exec([body.value]); await refresh() }
       </script>
       <template>
         <main>
-          <p v-if="error">{{ error.message }}</p>
+          <button v-if="error" @click="retry">Retry read</button>
           <p v-else-if="!rows">Opening notes</p>
           <template v-else>
             <input v-model="body" />
-            <button @click="save">Save</button>
+            <button @click="save(body)">Save</button>
+            <button @click="edit(body)">Edit</button>
+            <output>{{editError ? "Rolled back" : row?.body}}</output>
             <p v-for="note in rows" :key="note.body">{{note.body}}</p>
             <NuxtLink to="/away">Leave</NuxtLink>
           </template>
@@ -184,18 +206,57 @@ async function check(browser, name, app) {
     page.on("pageerror", (error) => failures.push(error.message));
     page.on("console", (message) => {
       if (
+        /^\[web-sqlite-js\] worker error: .*(no such table: visible_notes|UNIQUE constraint failed: audit.note)/.test(
+          message.text(),
+        )
+      )
+        return;
+      if (
         message.type() === "error" ||
         /hydration.*mismatch/i.test(message.text())
       )
         failures.push(message.text());
     });
     const note = "O'Neil " + randomUUID();
+    const edited = note + " edited";
     await page.goto(url);
     assert(await page.evaluate(() => crossOriginIsolated));
     await page.locator("input").fill(note);
+    await page.evaluate(() =>
+      window.sqlite.notes.exec("DROP VIEW visible_notes"),
+    );
     await page.getByText("Save", { exact: true }).click();
-    const saved = page.getByText(note, { exact: true });
-    await saved.waitFor();
+    const retry = page.getByText("Retry read", { exact: true });
+    await retry.waitFor();
+    await page.evaluate((sql) => window.sqlite.notes.exec(sql), view);
+    await retry.click();
+    const expectNote = async (body) => {
+      await page
+        .getByText(body, { exact: true })
+        .and(page.locator("p"))
+        .waitFor();
+      await page.waitForFunction(
+        (text) => document.querySelector("output")?.textContent === text,
+        body,
+      );
+      assert.equal(await page.locator("p").count(), 1);
+    };
+    await expectNote(note);
+    const edit = page.getByText("Edit", { exact: true });
+    await page.locator("input").fill(edited);
+    await edit.click();
+    await expectNote(edited);
+    await page.locator("input").fill("discard");
+    await edit.click();
+    await page.getByText("Rolled back", { exact: true }).waitFor();
+    assert.deepEqual(
+      await page.evaluate(() =>
+        window.sqlite.notes.query(
+          "SELECT body, note FROM notes JOIN audit ON id=note",
+        ),
+      ),
+      [{ body: edited, note: 1 }],
+    );
     await page.evaluate(() => {
       window.initialDb = window.sqlite.notes;
       window.addEventListener("editor-disposed", () => {
@@ -206,20 +267,21 @@ async function check(browser, name, app) {
     await page.getByText("Return", { exact: true }).waitFor();
     await page.waitForFunction(() => window.disposed);
     await page.getByText("Return", { exact: true }).click();
-    await saved.waitFor();
+    await expectNote(edited);
     assert(
       await page.evaluate(
         () => !!window.initialDb && window.sqlite.notes === window.initialDb,
       ),
     );
     await page.reload();
-    await saved.waitFor();
+    await expectNote(edited);
     assert.deepEqual(failures, []);
     console.log(
       name,
       app.dependencies[name],
       browser.version(),
-      "SSR, hydration, route disposal, return and reload passed",
+      note,
+      "SSR, hydration, four operations, read retry, rollback, route disposal, return and reload passed",
     );
   } finally {
     server?.kill();

@@ -15,13 +15,11 @@ const closing = new Map<string, Promise<void>>();
 
 export function bindings(params?: SQLParams): SQLParams | undefined {
   if (params === undefined) return;
-  // Strip container proxies and own mutable bytes before the first await.
-  const copy = (v: SqlValue): SqlValue =>
-    v instanceof Uint8Array
-      ? new Uint8Array(v)
-      : v instanceof ArrayBuffer
-        ? v.slice(0)
-        : v;
+  // instanceof misses buffers and views created by a different window.
+  function copy(value: SqlValue) {
+    if (value === null || typeof value !== "object") return value;
+    return ArrayBuffer.isView(value) ? new Uint8Array(value) : value.slice(0);
+  }
   return Array.isArray(params)
     ? params.map(copy)
     : Object.fromEntries(
@@ -31,16 +29,17 @@ export function bindings(params?: SQLParams): SQLParams | undefined {
 
 function equal(a: SqlValue, b: SqlValue) {
   if (Object.is(a, b)) return true;
-  if (a instanceof ArrayBuffer && b instanceof ArrayBuffer) {
-    a = new Uint8Array(a);
-    b = new Uint8Array(b);
-  }
-  return (
-    a instanceof Uint8Array &&
-    b instanceof Uint8Array &&
-    a.length === b.length &&
-    a.every((v, i) => v === b[i])
-  );
+  if (
+    a === null ||
+    b === null ||
+    typeof a !== "object" ||
+    typeof b !== "object"
+  )
+    return false;
+  if (ArrayBuffer.isView(a) !== ArrayBuffer.isView(b)) return false;
+  const left = ArrayBuffer.isView(a) ? a : new Uint8Array(a);
+  const right = ArrayBuffer.isView(b) ? b : new Uint8Array(b);
+  return left.length === right.length && left.every((v, i) => v === right[i]);
 }
 
 export function sameBindings(a?: SQLParams, b?: SQLParams): boolean {

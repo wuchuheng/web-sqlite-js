@@ -204,3 +204,62 @@ test("queued actions snapshot arguments, preserve order and isolate failures", a
     close();
   }
 });
+
+test("typed bindings from an iframe are captured before queued writes", async () => {
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const owner = new Connection("frame-" + crypto.randomUUID());
+  const close = owner.mount();
+  try {
+    const foreign = frame.contentWindow as Window & typeof globalThis;
+    const bytes = new foreign.Uint8Array([1, 2, 3]);
+    const values = [bytes.subarray(1), bytes.buffer];
+    const captured = bindings(values);
+    expect(sameBindings(captured, values)).toBe(true);
+    const write = owner.exec(
+      "CREATE TABLE blobs AS SELECT ? part, ? whole",
+      values,
+    );
+    bytes.fill(9);
+    await write;
+    expect(
+      await owner.read("SELECT hex(part) part, hex(whole) whole FROM blobs"),
+    ).toEqual([{ part: "0203", whole: "010203" }]);
+    expect(sameBindings(captured, values)).toBe(false);
+  } finally {
+    close();
+    frame.remove();
+  }
+});
+
+test("a throwing subscriber cannot turn a committed write into a rejection", async () => {
+  const owner = new Connection("listener-" + crypto.randomUUID(), settings);
+  const close = owner.mount();
+  const save = new Action(owner);
+  const failed = new Error("broken listener");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const unsubscribe = save.subscribe(() => {
+    if (save.snapshot().loading) throw failed;
+  });
+  const states: boolean[] = [];
+  const other = save.subscribe(() => states.push(save.snapshot().loading));
+  try {
+    await vi.waitFor(() => expect(save.snapshot().loading).toBe(false), {
+      timeout: 10000,
+    });
+    states.length = 0;
+    const result = await save.exec("INSERT INTO notes(title) VALUES(?)", [
+      "once",
+    ]);
+    expect(Number(result.changes)).toBe(1);
+    expect(await owner.read(sql)).toEqual([{ id: 1, title: "once" }]);
+    expect(states).toEqual([true, false]);
+    expect(save.snapshot()).toEqual({ loading: false, error: null });
+    expect(log).toHaveBeenCalledWith(expect.any(String), failed);
+  } finally {
+    log.mockRestore();
+    unsubscribe();
+    other();
+    close();
+  }
+});

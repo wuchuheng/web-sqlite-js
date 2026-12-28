@@ -11,7 +11,7 @@ export type Note = { id: number; title: string };
 export const list = "SELECT id, title FROM notes ORDER BY id";
 export const detail = "SELECT id, title FROM notes WHERE id = :id";
 export const insert = "INSERT INTO notes(title) VALUES(?)";
-export const unsafe = "INSERT INTO notes(title) VALUES('unsafe') RETURNING id";
+export let unsafe = "INSERT INTO notes(title) VALUES('unsafe') RETURNING id";
 export const missing = location.search === "?missing";
 export const probe = "SELECT 42";
 let removeChild: () => void;
@@ -20,7 +20,7 @@ export function child(refresh: () => Promise<void>, remove: () => void) {
   childRefresh = refresh;
   removeChild = remove;
 }
-export const name = "notes";
+export let name = "notes";
 export const releases = [
   {
     version: "1.0.0",
@@ -30,6 +30,7 @@ export const releases = [
 ];
 
 type View = {
+  selectedId: number;
   rows: Note[] | undefined;
   row: Note | null | undefined;
   loading: boolean;
@@ -50,11 +51,27 @@ export function connect(current: () => View) {
   view = current;
 }
 const requests: string[] = [];
+let opened = 0;
+let held: { target: string; release?: () => void } | undefined;
+
+// Hold one real Worker request so the lifecycle races do not depend on CPU speed.
+async function pauseNext(target: string) {
+  const request: NonNullable<typeof held> = { target };
+  held = request;
+  await until(() => request.release, "no dispatch for " + target);
+  return request.release!;
+}
 Worker.prototype.postMessage = new Proxy(Worker.prototype.postMessage, {
   apply(send, worker, args) {
     const [message] = args;
+    if (message.event === "open" && message.payload.target === "meta") opened++;
     if (message.event === "read-only" || message.payload?.sql === insert)
       requests.push(message.payload.sql);
+    if (held && held.target === (message.payload?.sql ?? message.event)) {
+      held.release = () => Reflect.apply(send, worker, args);
+      held = undefined;
+      return;
+    }
     return Reflect.apply(send, worker, args);
   },
 });
@@ -133,12 +150,56 @@ async function run(mount: Mount, reactive = <T extends object>(arg: T) => arg) {
   await until(() => !view().loading && view().error, "opening failure");
   await failed();
   releases[0].migrationSQL = schema;
+  name = "interrupted";
+  const opening = pauseNext("open");
+  const cancel = await mount();
+  const release = await opening;
+  const cancelled = rejects(view().add(["wrong database"]));
+  await cancel();
+  name = "notes";
+  release();
+  await cancelled;
+  assert(count(insert) === 0, "write sent after disposal");
+
+  // Each new component reads its own SQL once on mount, then once on refresh.
+  const returning = unsafe;
+  for (unsafe of [
+    "SELECT 1; DELETE FROM notes",
+    "SELECT 1; SELECT 2",
+    "PRAGMA query_only=OFF",
+    "ATTACH ':memory:' AS aux",
+    "BEGIN",
+    "SELECT 1\0; SELECT 2",
+  ]) {
+    const previous = view;
+    const unmount = await mount();
+    await until(
+      () => view !== previous && view().denied && view().rows?.length === 0,
+      "read accepted " + unsafe,
+    );
+    await rejects(view().unsafeRefresh());
+    assert(count(unsafe) === 2, "unsafe statement dispatches");
+    await unmount();
+    await until(() => !window.sqlite?.[name], "read guard leaked connection");
+  }
+  unsafe = returning;
+  requests.length = 0;
+  opened = 0;
+  const previous = view;
   const dispose = await mount();
   await until(
-    () => view().row === null && view().rows?.length === 0 && view().denied,
+    () =>
+      view !== previous &&
+      view().row === null &&
+      view().rows?.length === 0 &&
+      view().denied,
     "empty results and read guard",
   );
   await rejects(view().unsafeRefresh());
+  assert(
+    opened === 1 && count(unsafe) === 2,
+    "owner opened more than once or skipped a read",
+  );
   await until(() => count(probe) === 1, "child did not share setup");
   removeChild();
   await tick();
@@ -177,6 +238,27 @@ async function run(mount: Mount, reactive = <T extends object>(arg: T) => arg) {
   await until(() => !view().addError, "action recovery");
   view().select(2);
   await until(() => view().row?.id === 2, "detail binding");
+  const slow = pauseNext(detail);
+  view().select(1);
+  const sendFirst = await slow;
+  const latest = pauseNext(detail);
+  view().select(2);
+  await until(
+    () => view().selectedId === 2 && view().row === undefined,
+    "detail did not reset",
+  );
+  sendFirst();
+  const sendSecond = await latest;
+  await tick();
+  assert(
+    view().row === undefined,
+    "obsolete detail replaced the current request",
+  );
+  sendSecond();
+  await until(() => view().row?.id === 2, "latest detail");
+  view().select(2);
+  await tick();
+  assert(count(detail) === 4, "equal bindings caused an extra read");
   view().select(1);
   await until(() => view().row?.id === 1, "return to first");
   const bytes = new Uint8Array([0, 255]);
@@ -211,12 +293,20 @@ async function run(mount: Mount, reactive = <T extends object>(arg: T) => arg) {
     "audit target",
   );
   assert(
-    count(list) === 4 && count(detail) === 4 && count(insert) === 3,
+    count(list) === 4 && count(detail) === 6 && count(insert) === 3,
     "unexpected dispatch count",
   );
+  await db.exec("UPDATE notes SET title='late' WHERE id=2");
+  const finalRead = pauseNext(list);
   const pending = view().refresh();
+  const send = await finalRead;
   await dispose();
-  await Promise.allSettled([pending]);
+  send();
+  await pending;
+  assert(
+    view().rows?.[1].title === "second",
+    "disposed view received a late result",
+  );
   await until(() => !window.sqlite?.[name], "unmount did not close");
   await rejects(view().refresh());
   sessionStorage.setItem("saved", marker);

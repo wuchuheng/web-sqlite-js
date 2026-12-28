@@ -1,4 +1,4 @@
-import { createComponent, createSignal, createRoot } from "solid-js";
+import { createComponent, createSignal, createRoot, onCleanup } from "solid-js";
 import { render } from "solid-js/web";
 import {
   SqlProvider,
@@ -30,6 +30,7 @@ function Editor() {
   const add = useExec(insert);
   const save = useTransaction();
   connect(() => ({
+    selectedId: id(),
     rows: rows(),
     row: row(),
     loading: loading(),
@@ -43,7 +44,11 @@ function Editor() {
     save: save.transaction,
     saveError: save.error(),
   }));
-  createRoot((dispose) => child(useQuery(probe).refresh, dispose));
+  const dispose = createRoot((stop) => {
+    child(useQuery(probe).refresh, stop);
+    return stop;
+  });
+  onCleanup(dispose);
   return null;
 }
 exercise(() =>
