@@ -5,11 +5,10 @@ import { dependencies } from "../package.json";
 const root = resolve(__dirname, "../..");
 export const cdnExample = resolve(root, "samples/cdn.html");
 
-// Compare published example URLs, since the working tree may be ahead of npm.
+// The site uses the published version. The release script checks the package README.
 export function buildCdnExample(outDir: string) {
   const expected = dependencies["web-sqlite-js"];
   for (const file of [
-    "README.md",
     "vitepress-docs/getting-started.md",
     "samples/cdn.html",
     "vitepress-docs/public/llms.txt",

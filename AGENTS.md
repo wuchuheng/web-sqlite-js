@@ -15,7 +15,8 @@
 - `npm run test` runs build, lint, unit, and E2E suites.
 - `npm run test:unit` runs Vitest unit tests with coverage in `coverage/`.
 - `npm run test:e2e` runs the Vitest E2E suite via `vitest.e2e.config.ts`.
-- `npm run lint` runs ESLint, TypeScript typecheck, and Prettier.
+- `npm run lint` applies ESLint fixes and formats files. Tests use `npm run lint:check` for read-only checks.
+- `npm run package:check` tests and installs the actual release archive from a clean commit. See the [release guide](agent-docs/06-implementation/04-release-and-rollback.md) for publishing and tag recovery.
 - `npm run format` formats with Prettier.
 - `npm run docs:dev` starts the docs site; `npm run docs:build` builds it.
 - `npm run http` serves the repo locally on port 8399 (useful for OPFS/worker testing).

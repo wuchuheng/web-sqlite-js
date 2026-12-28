@@ -1,6 +1,6 @@
 {
   "name": "web-sqlite-js",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "description": "Web SQLite is a JavaScript and TypeScript library that runs SQLite WebAssembly in a Web Worker and persists browser data locally with OPFS.",
   "workspaces": [
     "vitepress-docs"
@@ -28,7 +28,7 @@
     }
   },
   "scripts": {
-    "test": "npm run build && npm run lint && npm run test:unit && npm run test:e2e ",
+    "test": "npm run build && npm run lint:check && npm run test:unit && npm run test:e2e",
     "test:unit": "vitest run --config vitest.unit.config.ts --coverage",
     "http": "tsx scripts/http-service.ts ./ --port 8500 --base-url /samples/index.html",
     "http:docs": "tsx scripts/http-service.ts ./vitepress-docs/.vitepress/dist --port 8399",
@@ -39,11 +39,14 @@
     "build:dev": "SOURCE_MAP=true vite build",
     "build:watch": "vite build --watch",
     "lint": "eslint . --ext .ts --fix && npm run typecheck && npm run format",
+    "lint:check": "eslint . --ext .ts && npm run typecheck && prettier --ignore-path .gitignore --check .",
     "typecheck": "tsc --noEmit",
     "format": "prettier --ignore-path .gitignore --write .",
     "package:compress": "npm pack",
-    "package:publish": "node -e \"if (process.env.npm_package_version.includes('-')) throw Error('Use package:publish:beta for prereleases')\" && npm run test && npm publish --access public",
-    "package:publish:beta": "node -e \"if (!process.env.npm_package_version.includes('-beta.')) throw Error('Expected a beta version')\" && npm run test && npm publish --access public --tag beta",
+    "package:check": "tsx scripts/release.ts check",
+    "package:publish": "tsx scripts/release.ts publish latest",
+    "package:publish:beta": "tsx scripts/release.ts publish beta",
+    "package:verify": "tsx scripts/release.ts verify",
     "docs:dev": "npm run dev --workspace=@web-sqlite-js/vitepress-docs",
     "docs:build": "npm run build --workspace=@web-sqlite-js/vitepress-docs",
     "docs:preview": "npm run preview --workspace=@web-sqlite-js/vitepress-docs",
@@ -73,6 +76,7 @@
     "http-server": "^14.1.1",
     "jiti": "^2.6.1",
     "playwright": "^1.57.0",
+    "prettier": "3.6.2",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.49.0",

@@ -27,13 +27,5 @@ jobs:
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps chromium
 
-      - name: Build project
-        run: npm run build
-
-      - name: Run e2e tests
-        env:
-          HEADERS: "true"
-        run: npm run test:e2e
-
-      - name: Run unit tests
-        run: npm run test:unit
+      - name: Build, test and install the release tarball
+        run: npm run package:check

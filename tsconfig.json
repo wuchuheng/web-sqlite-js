@@ -30,6 +30,8 @@
     "src/**/*.tsx",
     "src/**/*.d.ts",
     "vite.config.ts",
+    "scripts/release*.ts",
+    "scripts/check-tarball.ts",
     "vitest.*.config.ts",
     "src/sqlite3.d.mts",
     "tests/**/*.ts"

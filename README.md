@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://web-sqlite-js.wuchuheng.com" target="_blank">
-    <img src="vitepress-docs/public/web-sqlite-js.gif" alt="Running SQL in the Web SQLite browser playground" width="80%" style="border-radius: 10px;" />
+    <img src="https://web-sqlite-js.wuchuheng.com/web-sqlite-js.gif" alt="Running SQL in the Web SQLite browser playground" width="80%" style="border-radius: 10px;" />
   </a>
 </p>
 
@@ -53,7 +53,7 @@ Web SQLite (`web-sqlite-js`) is a JavaScript and TypeScript library for running 
 
 ## Quick start
 
-The Playground and these examples use **2.6.0**. If you are upgrading from 2.3.x or 2.4.0-beta.0, [back up the old database directory](#release-and-development-versions) before switching.
+If you are upgrading from 2.3.x or 2.4.0-beta.0, [back up the old database directory](#release-and-development-versions) before switching.
 
 Install the library in a browser app with a bundler.
 
@@ -64,7 +64,7 @@ npm install web-sqlite-js
 For plain HTML, use the [CDN example](https://web-sqlite-js.wuchuheng.com/examples/cdn.html) or put the [usage example](#usage) in a module script and replace its import with this one.
 
 ```js
-import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.0/dist/index.js";
+import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.1/dist/index.js";
 ```
 
 Both approaches require a secure context (HTTPS or localhost) and the following response headers.
@@ -324,7 +324,7 @@ Multiple subscribers can listen at once. Each receives its own unsubscribe funct
 ## Deploy the documentation
 
 From a fresh checkout, run `npm ci` and `npm run docs:build`.
-The Playground and example checks use the exact npm version in `vitepress-docs/package.json`. The build checks that this README, Quick Start and the CDN sample use the same version. Verify the npm and CDN files before updating the pins together.
+The Playground, Quick Start and CDN sample use the published version in `vitepress-docs/package.json`. The package README tracks the release being built. Update the site after the new version is available from npm and the CDN.
 
 The build renders `vitepress-docs/diagrams/*.d2` with D2 v0.11.0 when available.
 Commit edited sources and their generated SVGs in `vitepress-docs/public/diagrams`
