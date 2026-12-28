@@ -789,6 +789,20 @@ export const openReleaseDB = async ({
 
   const db: DBInterface = {
     export: exportDatabase,
+    async download(options) {
+      const file = await exportDatabase(options);
+      options?.signal?.throwIfAborted();
+      const link = document.createElement("a");
+      link.download = file.name;
+      const url = URL.createObjectURL(file);
+      try {
+        link.href = url;
+        link.click();
+      } finally {
+        // Let the browser start reading the snapshot before revoking its URL.
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    },
     exec,
     query,
     transaction,

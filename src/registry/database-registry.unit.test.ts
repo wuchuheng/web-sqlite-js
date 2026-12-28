@@ -13,6 +13,7 @@ import type { DBInterface, DatabaseRecord } from "../types/DB";
 const createMockDB = (_name: string): DatabaseRecord => {
   const db: DBInterface = {
     export: async () => new File([], _name),
+    download: async () => undefined,
     exec: async () => ({ changes: 0, lastInsertRowid: 0 }),
     query: async () => [],
     transaction: async <T>() => undefined as T,

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { commands } from "vitest/browser";
 import openDB from "web-sqlite-js";
 import { versionDirectory } from "./opfs";
 
@@ -8,6 +9,33 @@ const fingerprint = async (file: Blob) =>
       await crypto.subtle.digest("SHA-256", await file.arrayBuffer()),
     ),
   );
+
+test("download saves the active migration's exported bytes in Chromium", async () => {
+  const db = await openDB("download", {
+    releases: [{ version: "1.2.0", migrationSQL: "CREATE TABLE entries(id)" }],
+  });
+  const button = document.createElement("button");
+  try {
+    await db.exec("INSERT INTO entries VALUES(1)");
+    const file = await db.export();
+    await expect(
+      db.download({ signal: AbortSignal.abort() }),
+    ).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    button.textContent = "Download SQLite";
+    button.onclick = () => db.download();
+    document.body.append(button);
+    expect(await commands.downloadSnapshot()).toEqual({
+      name: "download-1.2.0.sqlite3",
+      digest: await fingerprint(file),
+    });
+  } finally {
+    button.remove();
+    await db.close();
+  }
+  await expect(db.download()).rejects.toThrow(/closed/i);
+});
 
 test("export keeps its bytes across writes, close and replacement", async () => {
   const db = await openDB("backup.sqlite3");

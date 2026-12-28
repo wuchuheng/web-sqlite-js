@@ -109,6 +109,12 @@ export interface DBInterface {
   export(options?: { signal?: AbortSignal }): Promise<File>;
 
   /**
+   * Ask the browser to download the current snapshot as <name>-<version>.sqlite3.
+   * Resolves when the request is dispatched. The browser controls saving.
+   */
+  download(options?: { signal?: AbortSignal }): Promise<void>;
+
+  /**
    * Execute a SQL script (one or more statements) without returning rows.
    * Intended for migrations, schema setup, or bulk SQL execution.
    *
@@ -214,15 +220,17 @@ export interface Transaction {
   query<T = unknown>(sql: string, params?: SQLParams): Promise<T[]>;
 }
 
-/** Active database version and runtime reported by the open connection. */
+/** Active migration and runtime versions for this open connection. */
 export type DatabaseInfo = {
   /** OPFS directory name, with one optional .sqlite3 suffix removed from the input. */
   filename: string;
-  /** The initial version is 0.0.0, even before applying any migrations. */
+  /** Active migration version. The initial database uses 0.0.0. */
   version: string;
   /** The app defines releases. DevTools can activate local development copies. */
   mode: "release" | "dev";
+  /** SQLite engine version returned by sqlite_version(). */
   sqliteVersion: string;
+  /** Version of the web-sqlite-js package that opened this connection. */
   libraryVersion: string;
 };
 
@@ -274,7 +282,7 @@ export type DevTool = {
     params?: SQLParams,
     options?: InspectionOptions,
   ): Promise<InspectionCursor>;
-  /** Report the actual active version and SQLite runtime. */
+  /** Report the active migration, web-sqlite-js version and SQLite engine version. */
   getInfo(): Promise<DatabaseInfo>;
   /** Read the ordered release history, including development versions. */
   getReleases(): Promise<ReleaseInfo[]>;

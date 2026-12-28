@@ -2,6 +2,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { downloadSnapshot } from "./tests/e2e/download-command";
 
 /**
  * Local-only config: runs the E2E suite against the system Chromium instead of
@@ -19,6 +20,7 @@ export default defineConfig({
     setupFiles: ["./vitest.e2e.setup.ts"],
 
     browser: {
+      commands: { downloadSnapshot },
       enabled: true,
       instances: [
         {

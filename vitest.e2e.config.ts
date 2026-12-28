@@ -2,6 +2,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { downloadSnapshot } from "./tests/e2e/download-command";
 
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const srcDir = resolve(rootDir, "src");
@@ -29,6 +30,7 @@ export default defineConfig({
 
     // Browser testing configuration
     browser: {
+      commands: { downloadSnapshot },
       enabled: true,
       instances: [
         {
