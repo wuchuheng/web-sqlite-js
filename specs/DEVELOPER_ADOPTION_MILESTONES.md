@@ -1,6 +1,6 @@
 # Web SQLite developer adoption milestones
 
-**Plan date** 2026-12-29 · **Status** Implementation and local verification · **First reviews** D1 and F0
+**Plan date** 2026-12-29 · **Status** Local checks passed · Publication and field observations pending · **First reviews** D1 and F0
 
 **Outcome.** A developer can choose Web SQLite, save a note in a browser, reload it and build the same feature in a familiar framework. If the save succeeds and the following read fails, the developer can recover without writing twice.
 
@@ -193,6 +193,8 @@ The remaining [P1 and P2 charter items](DEVELOPER_ADOPTION_CHARTER.md#delivery-o
 
 ## Decision log
 
+The [29 December engineering review](DEVELOPER_ADOPTION_REVIEW_2026-12-29.md) records the local results and the release holds. The initial planning entries below preserve the starting point.
+
 All D, F and R reviews started **Planned**. X1–X3 are unscheduled and X4 is deferred. No review has passed by virtue of writing this plan.
 
 Use the [review record](MILESTONE_DESIGN_PRINCIPLES.md#review-record) for each ID and variant. Link evidence to its criterion, such as `F3/C5`. Keep source, archive, registry, deployment and human observations distinct. Label local results provisional until tied to a reproducible revision. Store reports outside the candidate checkout during clean release checks.
@@ -201,5 +203,14 @@ Use the [review record](MILESTONE_DESIGN_PRINCIPLES.md#review-record) for each I
 | --------------------- | -------------------------- | ------------------------- | --------------------- | -------------------------------------------------- |
 | D1 · Core onboarding  | Unscheduled                | Pending version inventory | Maintainer · Planned  | Docs owner collects the package and CDN record     |
 | F0 · Phase 1 contract | Unscheduled                | Pending decisions         | Maintainer · Planned  | Library owner supplies the three decision examples |
+
+### 29 December 2026 · Local engineering verification
+
+| IDs        | Evidence                           | Engineering result                                                                         | Next decision                                                                                                                  |
+| ---------- | ---------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| D1, D2, D3 | Site `05a3b42` and published 2.6.1 | Core onboarding, 31 pages, API and examples passed locally.                                | Maintainer reviews the core site for deployment.                                                                               |
+| F0–F5, R1  | Beta `d58be1c`                     | Contract implemented. Native, six framework consumers and two server-rendered apps passed. | Maintainer reviews the candidate and the [version matrix](DEVELOPER_ADOPTION_CHARTER.md#candidate-behavior-and-compatibility). |
+| R2, R3     | Local package and site only        | Hold for authorized publication and deployment.                                            | Release and docs operators verify the public artifacts separately.                                                             |
+| D4         | No user sessions                   | Unobserved.                                                                                | Product owner measures the published cohort after R3.                                                                          |
 
 A failed or missing required check holds the affected scope and its dependents. Independent paths continue. Record the failure, owner and retry trigger. When scope or a dependency changes, preserve the prior decision and dates, identify affected cases, rerun them and append a new review. A narrower release must exclude the deferred behavior from its exports, documentation and claims.
