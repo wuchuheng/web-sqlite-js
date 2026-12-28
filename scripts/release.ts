@@ -11,9 +11,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { setTimeout as wait } from "node:timers/promises";
 import pkg from "../package.json" with { type: "json" };
-import { checkPublished, checkReadme, releaseChannel } from "./release-checks";
+import {
+  checkReadme,
+  releaseChannel,
+  waitForPublished,
+} from "./release-checks";
 
 const { name, version } = pkg;
 const channel = releaseChannel(version);
@@ -74,23 +77,12 @@ function integrity() {
 }
 
 async function verify(expected: string) {
-  const attempts = 7;
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    try {
-      const data = view(
-        `${name}@${channel}`,
-        "version",
-        "gitHead",
-        "dist.integrity",
-      );
-      checkPublished(data, version, commit, expected);
-      break;
-    } catch (error) {
-      if (attempt === attempts) throw error;
-      console.log("Waiting for npm registry metadata…");
-      await wait(5000);
-    }
-  }
+  await waitForPublished(
+    () => view(`${name}@${channel}`, "version", "gitHead", "dist.integrity"),
+    version,
+    commit,
+    expected,
+  );
   const ref = `refs/tags/${tag}`;
   if (git("tag", "--list", tag)) {
     assert.equal(git("rev-list", "-1", ref), commit, `Conflicting ${tag}`);

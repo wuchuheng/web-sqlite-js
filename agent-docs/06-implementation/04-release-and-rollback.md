@@ -30,7 +30,7 @@ Use the appropriate command and complete npm authentication in your browser.
 | Stable  | `npm run package:publish`      | `latest` |
 | Beta    | `npm run package:publish:beta` | `beta`   |
 
-The command checks for an existing version or Git tag, reruns the local checks and publishes the exact archive it just tested. Keep this terminal open while npm processes the package. The script reads the selected npm tag and verifies the version, `gitHead` and SHA-512 integrity. Only then does it create `v<version>` at the release commit and push that tag to `origin`. The script never moves a conflicting tag.
+The command checks for an existing version or Git tag, reruns the local checks and publishes the exact archive it just tested. Keep this terminal open while npm processes the package. If npm still reports the previous version, the script shows the observed and expected versions and retries with up to five minutes of delays. Once the selected npm tag points to the expected version, a mismatched `gitHead` or SHA-512 integrity stops the release immediately. Only then does it create `v<version>` at the release commit and push that tag to `origin`. The script never moves a conflicting tag.
 
 ## 3. Recover after interruption
 

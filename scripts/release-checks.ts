@@ -20,25 +20,47 @@ export function checkReadme(readme: string, version: string) {
   }
 }
 
-export function checkPublished(
-  metadata: Record<string, string>,
+export async function waitForPublished(
+  read: () => Record<string, string>,
   version: string,
   commit: string,
   integrity: string,
 ) {
-  assert.equal(
-    metadata.version,
-    version,
-    "npm dist-tag has a different version",
-  );
-  assert.equal(
-    metadata.gitHead,
-    commit,
-    "npm gitHead differs from the release commit",
-  );
-  assert.equal(
-    metadata["dist.integrity"],
-    integrity,
-    "npm tarball differs from the tested file",
+  const channel = releaseChannel(version);
+  let status = "";
+  // npm can accept the upload minutes before the tag advances.
+  for (const seconds of [0, 5, 10, 15, 30, 60, 60, 60, 60]) {
+    if (seconds) {
+      console.log(`${status}. Retrying in ${seconds}s…`);
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+    }
+
+    let data;
+    try {
+      data = read();
+    } catch {
+      status = `Could not read npm ${channel} for ${version}`;
+      continue;
+    }
+    if (data.version !== version) {
+      status = `npm ${channel} points to ${data.version}, waiting for ${version}`;
+      continue;
+    }
+
+    assert.equal(
+      data.gitHead,
+      commit,
+      "npm gitHead differs from the release commit",
+    );
+    assert.equal(
+      data["dist.integrity"],
+      integrity,
+      "npm tarball differs from the tested file",
+    );
+    return;
+  }
+
+  throw new Error(
+    `${status}. No Git tag was pushed. Keep the archive and run npm run package:verify from this commit. Do not publish again.`,
   );
 }
