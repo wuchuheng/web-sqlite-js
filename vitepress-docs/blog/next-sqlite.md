@@ -49,14 +49,25 @@ With form data, `notes` binds the submitted text to `?` and inserts it. With no 
 
 ## Save once, read twice
 
-Open `/notes` and wait for hydration before typing. To test a client transition, use Link from `next/link` in your layout to visit another route and return. Select **Read notes** again. The stored list should match even if the page component was recreated.
-
-Type `High tide` with a unique suffix, click **Save** once and wait for it to appear. Reload the same URL in the same profile. The list starts empty. Click **Read notes** twice. Your entry should appear exactly once.
+Open `/notes` and wait for hydration before typing. Type `High tide` with a unique suffix, click **Save** once and wait for it to appear. Reload the same URL in the same profile. The list starts empty. Click **Read notes** twice. Your entry should appear exactly once.
 
 ![Field notes after a read shows High tide once under the empty input](/articles/notes-result.png)
 
 The screenshot uses the [plain HTML version](/blog/cdn-sqlite) with [optional styling](/labs/field.css). The empty input after reload and the saved row below it come from different places. Only the database knows the saved text.
 
 If Save reports an error, choose **Read notes** before retrying. A commit can succeed even when the next query fails. Check the [reload experiment](/blog/sqlite-after-reload) for an independent test.
+
+## Leave the page and return
+
+If your app also has a home route at `/`, place these two links in the existing markup of `app/layout.tsx`. Import `Link` from `next/link` at the top of the file.
+
+```tsx
+<nav>
+  <Link href="/">Home</Link>
+  <Link href="/notes">Notes</Link>
+</nav>
+```
+
+Click **Home**, return through **Notes**, then choose **Read notes**. Client navigation can replace the component. The saved row should still be there. If the server reports a missing browser API, check that `openDB` is reached only after a form event.
 
 **Next** · [How to Use a Local Relational Database in Next.js](/blog/next-relational) · [The Next.js chapter](/frameworks/next)
