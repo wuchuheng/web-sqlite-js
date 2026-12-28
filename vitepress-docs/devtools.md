@@ -8,9 +8,9 @@ Use the Chrome extension to compare what your app shows with the rows stored in 
 
 The extension is optional. You can also inspect a connection in the page console or use [`db.devTool`](/api#db-devtool) to try schema changes.
 
-## Try the 2.0 beta
+## Load the Chrome extension
 
-This walkthrough uses the [unpacked Web SQLite DevTools 2.0.1](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) with the [Playground](/#playground), which runs `web-sqlite-js@2.4.0-beta.1`. The [Chrome Web Store build](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) may have different controls. Enable one copy of the extension at a time. The launcher uses `build/` and the Vite development server writes to `build-dev/`.
+This walkthrough uses the [unpacked Web SQLite DevTools 2.0.1](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) with the [Playground](/#playground), which runs `web-sqlite-js@2.6.0`. The [Chrome Web Store build](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) may have different controls. Enable one copy of the extension at a time. The launcher uses `build/` and the Vite development server writes to `build-dev/`.
 
 If you run `./start-chromuim.sh` from the extension checkout, Chromium opens the practice page directly. If it reuses an existing process for that profile, reload the extension in `chrome://extensions`, then close and reopen DevTools. Opening **SQLite** tries to restore a missing page connection once. If the connection is still missing, check site access and reload the inspected page.
 
@@ -21,7 +21,7 @@ Open **Settings** with **Ctrl+/** or **⌘+/**. **About** shows the extension ve
 ## Inspect a table
 
 1. In the [Playground](/#playground), choose **Try it live**. If you already see **Replay demo**, you are in practice mode.
-2. Open Chrome DevTools, choose **SQLite** and select `local-demo`. Check **Current migration** in the header and the library and SQLite versions in the footer. Open **Tables** and select **users**. In a narrow panel, use the database and object pickers at the top.
+2. Open Chrome DevTools, choose **SQLite** and select `local-demo`. The header shows **Current migration**, the **web-sqlite-js** library used by the selected connection and its **SQLite** engine version. Open **Tables** and select **users**. In a narrow panel, use the database and object pickers at the top.
 3. In the Playground, enter the statement below if needed and choose **Run SQL** once. After the write commits, look for Sam in the SQLite panel. The ID and row count depend on your previous inserts.
 
 ```sql
@@ -44,9 +44,9 @@ Choose **Format** to indent the selected SQL or the whole script when nothing is
 
 **Tables** requests 50 rows at a time by default, up to 500. Larger pages and wide tables mount only the visible region and a small buffer. Choose a column and operator to filter in SQLite. Exact comparisons can use an index. **Contains** searches text and can scan the table. **Refresh** discards the cached total. The tree and object list show up to 100 objects per category at once. Search covers every page.
 
-**Run SQL** executes once on the live connection. The panel shows up to 10,000 rows, 100 per page. With the 2.4.0-beta.2 library, an 8 MiB value budget can also truncate a live result. If the result says **Truncated**, copying and downloading include only that partial result. Avoid rerunning a write.
+**Run SQL** executes once on the live connection. The panel shows up to 10,000 rows, 100 per page. An 8 MiB value budget can also truncate a live result. If the result says **Truncated**, copying and downloading include only that partial result. Avoid rerunning a write.
 
-With `web-sqlite-js` 2.4.0-beta.2 in the inspected app, three more controls are available.
+The panel also offers three ways to inspect expensive queries when the connected library supports them.
 
 - **Stream rows** starts a new read-only snapshot of main for one statement. Scroll while rows arrive. The column order and values stay fixed even if the app changes. **Copy visible** includes the visible rows. CSV and JSON use the complete captured result after the last batch. The panel keeps encoded batches in temporary Blobs. The SQLite worker needs memory for a database copy. A row larger than 2 MiB requires selecting smaller fields.
 - **Explain** shows the SQLite query plan for a read-only statement. Look for `SEARCH` and the index name when checking a filter.
@@ -113,7 +113,10 @@ Click a SQLite filename or choose **Preview data** in **Migrations** to open a *
 
 To inspect a table definition, preview `metadata.sqlite3` and choose **Tables → release → DDL**. The preview and the live **DDL** view use the same SQLite syntax highlighting. **Copy DDL** in the live view copies the original SQL.
 
-With 2.4.0-beta.2, **Export** uses the [application snapshot API](/api#db-export). Pause writes for raw file downloads and older libraries. The panel's **Export** and the Playground's **Download database** save the current database as `<name>-<version>.sqlite3`, for example `local-playback-1.0.0.sqlite3`. **Download** beside an OPFS file saves that file under its original name. Keep a separate backup of any metadata or older versions you need.
+Choose the download that matches what you need.
+
+- **Export** in the panel uses [`db.export()`](/api#db-export) to capture the active main database. The Playground's **Download database** button calls [`db.download()`](/api#db-download) directly. Both suggest `<name>-<version>.sqlite3`, for example `local-playback-1.0.0.sqlite3`.
+- **Download** beside an OPFS file saves only that file, under its original name. Use it for metadata or a previous migration. Pause writes before copying raw files or exporting from older libraries without `db.export()`.
 
 ## Follow the connection lifecycle {#run-a-query}
 
@@ -122,6 +125,46 @@ With 2.4.0-beta.2, **Export** uses the [application snapshot API](/api#db-export
 3. Choose **Try it live** again. Select the new `local-demo` entry and open **Query**. The panel keeps your draft while the same page and panel stay open. Review it before running it.
 
 Each frame has its own connections. If two frames use the same name, select the entry for the frame you want. Closing DevTools leaves the application's connections open.
+
+## Inspect an extension's offscreen document {#offscreen}
+
+For an ordinary web page, use the standalone extension above. To inspect a Chrome extension that opens Web SQLite in its own offscreen document, include the [DevTools SDK](https://www.npmjs.com/package/web-sqlite-js-devtools) in that extension's development build. The host registers its own **SQLite** panel and connects to the existing database. Queries and writes affect the running extension.
+
+### Use the template
+
+The [Chrome extension template](https://github.com/wuchuheng/lazy-chrome-extension-template) includes the panel by default.
+
+1. Install dependencies with `pnpm install --frozen-lockfile` and run `npm run build`. For hot updates, run `npm run dev` and keep Vite running.
+2. Enable **Developer mode** at `chrome://extensions` and load `dist/` unpacked. Open the extension's details and inspect `src/offscreen/index.html`.
+3. Choose **SQLite → db → logs**. The header shows the library version and the active migration separately. Reopen the inspector after reloading the extension.
+
+Run `npm run build:release` for distribution. The template writes `dist-release/` and a ZIP in `release/` without the debugging SDK.
+
+### Add the SDK to a Vite and CRXJS project
+
+Install the SDK as a development dependency.
+
+```sh
+npm install -D web-sqlite-js-devtools
+```
+
+Place the plugin after CRXJS in `vite.config.ts`. Set `offscreen` to the emitted HTML path relative to the extension root.
+
+```ts
+import { crx } from "@crxjs/vite-plugin";
+import { defineConfig } from "vite";
+import { webSqliteDevTools } from "web-sqlite-js-devtools/vite";
+import manifest from "./manifest.config";
+
+export default defineConfig({
+  plugins: [
+    crx({ manifest }),
+    webSqliteDevTools({ offscreen: "src/offscreen/index.html" }),
+  ],
+});
+```
+
+Run `npx vite build --mode development --outDir dist-debug`, load `dist-debug/` unpacked and inspect the offscreen document. The SDK runs only during a development build. The template adds its own hot reload support. Keep the debug output separate from your release.
 
 ## Why is the database missing?
 

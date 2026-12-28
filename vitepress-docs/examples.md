@@ -4,7 +4,7 @@ description: Try web-sqlite-js in the browser playground, load it from a CDN or 
 
 # Examples
 
-The Playground and Quick Start use `web-sqlite-js@2.4.0-beta.1`. Choose where to run your first example.
+The Playground and Quick Start use `web-sqlite-js@2.6.0`. Choose where to run your first example.
 
 | Where                                                                                 | What to try                                                                          |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |

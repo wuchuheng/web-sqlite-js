@@ -1,10 +1,10 @@
 ---
-description: Look up web-sqlite-js methods for opening a browser database, binding SQL parameters, reading rows, running transactions and closing a connection.
+description: Look up web-sqlite-js methods for opening a browser database, binding SQL parameters, reading rows, running transactions and downloading database snapshots.
 ---
 
 # API Reference
 
-Entries marked **2.4.0-beta.2** require the newer build. The remaining examples cover `web-sqlite-js@2.4.0-beta.1`, the version used in [Quick Start](/getting-started) and the [Playground](/#playground). The [first example](#opendb-filename-options) opens a database, creates a table and closes the connection.
+These examples cover `web-sqlite-js@2.6.0`, the version used in [Quick Start](/getting-started) and the [Playground](/#playground). The [first example](#opendb-filename-options) opens a database, creates a table and closes the connection.
 
 ## Method index {#dbinterface}
 
@@ -15,6 +15,7 @@ Entries marked **2.4.0-beta.2** require the newer build. The remaining examples 
 | Get rows                                 | [`db.query`](#db-query-t-sql-params)                                      |
 | Commit multiple operations together      | [`db.transaction`](#db-transaction-fn)                                    |
 | Export the current SQLite database       | [`db.export`](#db-export)                                                 |
+| Request a browser download               | [`db.download`](#db-download)                                             |
 | Read in batches                          | [`db.devTool.openCursor`](#db-devtool-open-cursor)                        |
 | Release the connection                   | [`db.close`](#db-close)                                                   |
 | Discover open databases                  | [`window.sqlite`](#window-sqlite)                                         |
@@ -180,11 +181,11 @@ const name = await db.transaction(async (tx) => {
 console.log(name); // Alice
 ```
 
-Await each `tx` operation inside the callback. Since 2.4.0-beta.2, calling a saved transaction method after the callback finishes rejects with `Transaction is no longer active`. Awaiting the outer `db.query` or `db.exec` inside this callback can [stall the transaction](/troubleshooting#why-does-my-transaction-hang). The outer connection waits for the callback to finish.
+Await each `tx` operation inside the callback. Calling a saved transaction method after the callback finishes rejects with `Transaction is no longer active`. Awaiting the outer `db.query` or `db.exec` inside this callback can [stall the transaction](/troubleshooting#why-does-my-transaction-hang). The outer connection waits for the callback to finish.
 
 ## Export a SQLite file {#db-export}
 
-**Available with 2.4.0-beta.2.** Call `db.export(options?: { signal?: AbortSignal }): Promise<File>` to take a snapshot of the active main database. It works directly in the application. No browser extension or download prompt is involved.
+Use `db.export(options?: { signal?: AbortSignal }): Promise<File>` when your app needs a snapshot of the active main database. It returns a browser `File` without opening a download prompt.
 
 ```js
 import openDB from "web-sqlite-js";
@@ -193,22 +194,29 @@ const db = await openDB("notes");
 try {
   await db.exec("CREATE TABLE IF NOT EXISTS notes(body TEXT)");
   const file = await db.export();
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.download = file.name; // notes-0.0.0.sqlite3
-  link.href = url;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  console.log(file.name, file.type); // notes-0.0.0.sqlite3 application/vnd.sqlite3
 } finally {
   await db.close();
 }
 ```
 
-Use `file.stream().pipeTo(writable)` for an existing writable stream. Read `file.arrayBuffer()` only if a complete in-memory copy fits. The name includes the migration number, for example `notes-1.2.0.sqlite3`. The MIME type is `application/vnd.sqlite3`. A never-written database can be empty.
+Use `file.stream().pipeTo(writable)` for an existing writable stream. Read `file.arrayBuffer()` only if a complete in-memory copy fits. For a download button, use [`db.download()`](#db-download). The name includes the migration number, for example `notes-1.2.0.sqlite3`. The MIME type is `application/vnd.sqlite3`. A never-written database can be empty.
 
 - The connection queues the export with other operations. Call it after awaiting `db.transaction()`. Awaiting a second operation on the same connection inside a transaction callback would block that transaction. Finish any manual transaction first.
 - A SQLite read lock protects the copy. Writers may wait while bytes are captured. Later writes, rollback and closing the connection leave the returned File unchanged. A closed handle, unsupported journal mode such as WAL or OFF, or failed read rejects the operation. Pass `{ signal: controller.signal }` to cancel. The copy checks the signal between chunks.
 - The file contains only the current main database. Keep the metadata catalog, attached databases and historical files separately if needed. A physical copy can include free pages containing deleted data. Treat the whole file as sensitive.
+
+## Download the current database {#db-download}
+
+**New in 2.6.0.** Call `await db.download()` from a click handler to request a browser download of the same committed snapshot as `db.export()`. The suggested filename includes the migration version, for example `notes-1.2.0.sqlite3`.
+
+```js
+downloadButton.addEventListener("click", async () => {
+  await db.download();
+});
+```
+
+`db.download(options?: { signal?: AbortSignal }): Promise<void>` resolves after requesting the download. The browser controls the save location and may block the request. A resolved promise cannot confirm that a file reached disk. Pass `{ signal: controller.signal }` to cancel before dispatch. As with `db.export()`, wait for any transaction to finish first.
 
 ## db.close {#db-close}
 
@@ -290,7 +298,7 @@ console.log(result.rows); // [[7, null]]
 
 ### Stream one read-only query {#db-devtool-open-cursor}
 
-**Available with 2.4.0-beta.2.** `openCursor(sql, params?, { signal }?)` prepares one read-only statement on an independent snapshot of main. Use the returned column names and positional rows to preserve duplicate aliases.
+`openCursor(sql, params?, { signal }?)` prepares one read-only statement on an independent snapshot of main. Use the returned column names and positional rows to preserve duplicate aliases.
 
 ```js
 const controller = new AbortController();
@@ -320,14 +328,29 @@ To stop a live script use `db.devTool.execute(sql, params, { signal: controller.
 Try this in the [example module](#opendb-filename-options) while `db` is open. The final query still returns Alice.
 
 ```js
-const { version, mode } = await db.devTool.getInfo();
-console.log(version, mode); // 0.0.0 release
+const {
+  version: migrationVersion,
+  mode,
+  libraryVersion,
+  sqliteVersion,
+} = await db.devTool.getInfo();
+console.log(migrationVersion, mode); // 0.0.0 release
+console.log("web-sqlite-js", libraryVersion, "SQLite", sqliteVersion);
 console.table(await db.devTool.getReleases());
 await db.devTool.previewSeed("UPDATE users SET username = 'Sam' WHERE id = 1");
 console.log(await db.query("SELECT username FROM users WHERE id = 1"));
 ```
 
-- `getInfo()` returns the active `version` and `mode`, the OPFS directory name in `filename`, `libraryVersion` and `sqliteVersion`.
+`getInfo()` reports the open connection. Its three version fields can change independently.
+
+| Field            | Meaning                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| `version`        | The active migration, initially `0.0.0`. Switching to a development copy or rolling back changes this value. |
+| `libraryVersion` | The version of `web-sqlite-js` that opened this connection.                                                  |
+| `sqliteVersion`  | The SQLite engine version returned by `SELECT sqlite_version()`.                                             |
+
+The same result includes the OPFS directory name in `filename` and the active copy's `mode` (`release` or `dev`).
+
 - `getReleases()` returns the history in creation order. Each entry includes `version`, `mode`, `migrationSQL` and `seedSQL`. The initial `0.0.0` entry has mode `release`, empty migration SQL and a null seed.
 - `previewSeed(sql)` runs only the supplied SQL on an in-memory copy of the current main database. It discards the copy on success or failure. Temporary tables and pending migrations are outside this copy. The method resolves with no value on success. It rejects external attachments, `VACUUM INTO`, `PRAGMA` and unfinished transactions.
 

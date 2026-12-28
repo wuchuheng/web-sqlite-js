@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { activeFile } from "./database-work";
 
 const props = defineProps({
@@ -14,6 +14,8 @@ const icon = ref(null);
 const isDownloading = ref(false);
 const fileMeta = ref(null);
 const statusText = ref("");
+const lifetime = new AbortController();
+onBeforeUnmount(() => lifetime.abort());
 
 const formatBytes = (bytes) => {
   if (typeof bytes !== "number" || Number.isNaN(bytes)) return "n/a";
@@ -34,18 +36,14 @@ const displayFilename = computed(() => {
   return `${name} · ${formatBytes(size)} · OPFS`;
 });
 
-const readFile = async (db) => {
-  const { filename, version } = await activeFile(db, props.dbName);
-  const root = await navigator.storage.getDirectory();
-  const directory = await root.getDirectoryHandle(props.dbName);
-  const versions = await directory.getDirectoryHandle("versions");
-  const handle = await versions.getFileHandle(filename);
-  return { file: await handle.getFile(), version };
-};
-
 const refresh = async (db) => {
   try {
-    const { file } = await readFile(db);
+    const { filename } = await activeFile(db, props.dbName);
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle(props.dbName);
+    const versions = await directory.getDirectoryHandle("versions");
+    const handle = await versions.getFileHandle(filename);
+    const file = await handle.getFile();
     fileMeta.value = { name: file.name, size: file.size };
     statusText.value = "";
   } catch {
@@ -56,30 +54,15 @@ const refresh = async (db) => {
 
 const downloadDb = async () => {
   const db = window.sqlite?.[props.dbName];
-  if (!db || isDownloading.value) return;
+  const displayed = fileMeta.value?.name;
+  if (!db || !displayed || isDownloading.value) return;
   isDownloading.value = true;
   statusText.value = "";
   try {
-    const snapshot = typeof db.export === "function";
-    const { file, version } = snapshot
-      ? { file: await db.export() }
-      : await readFile(db);
-    const current = await activeFile(db, props.dbName);
-    if (
-      window.sqlite?.[props.dbName] !== db ||
-      (snapshot
-        ? file.name !== `${props.dbName}-${current.version}.sqlite3`
-        : current.filename !== file.name)
-    )
+    const { filename } = await activeFile(db, props.dbName);
+    if (window.sqlite?.[props.dbName] !== db || filename !== displayed)
       throw new Error("The active version changed. Download again.");
-    const url = URL.createObjectURL(file);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = snapshot
-      ? file.name
-      : `${props.dbName}-${version}.sqlite3`;
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    await db.download({ signal: lifetime.signal });
   } catch (err) {
     statusText.value = err?.message || "Download failed.";
   } finally {

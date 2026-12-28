@@ -152,6 +152,33 @@ async function checkActiveFile(
     .locator("#playground .filename")
     .filter({ hasText: filename })
     .waitFor();
+  return filename;
+}
+
+async function checkPracticeDownload(
+  page: Page,
+  version: string,
+  mode = "release",
+) {
+  const filename = await checkActiveFile(page, "local-demo", version, mode);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download database" }).click(),
+  ]);
+  assert.equal(download.suggestedFilename(), `local-demo-${version}.sqlite3`);
+  const expected = await page.evaluate(async (filename) => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("local-demo");
+    const versions = await directory.getDirectoryHandle("versions");
+    const handle = await versions.getFileHandle(filename);
+    return Array.from(
+      new Uint8Array(await (await handle.getFile()).arrayBuffer()),
+    );
+  }, filename);
+  assert.deepEqual(
+    await readFile(await download.path()),
+    Buffer.from(expected),
+  );
 }
 
 async function checkDevelopmentCopy(page: Page) {
@@ -166,27 +193,8 @@ async function checkDevelopmentCopy(page: Page) {
       "0.0.0",
     ),
   );
-  await checkActiveFile(page, "local-demo", "0.0.1", "dev");
   await demo.getByRole("cell", { name: "Preview", exact: true }).waitFor();
-
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    demo.getByRole("button", { name: "Download database" }).click(),
-  ]);
-  assert.equal(download.suggestedFilename(), "local-demo-0.0.1.sqlite3");
-  const expected = await page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory();
-    const directory = await root.getDirectoryHandle("local-demo");
-    const versions = await directory.getDirectoryHandle("versions");
-    const handle = await versions.getFileHandle("0.0.1.dev.sqlite3");
-    return Array.from(
-      new Uint8Array(await (await handle.getFile()).arrayBuffer()),
-    );
-  });
-  assert.deepEqual(
-    await readFile(await download.path()),
-    Buffer.from(expected),
-  );
+  await checkPracticeDownload(page, "0.0.1", "dev");
 
   // Reset only the current development copy. Rollback should restore the marker.
   page.once("dialog", (dialog) => dialog.accept());
@@ -199,8 +207,8 @@ async function checkDevelopmentCopy(page: Page) {
   await page.evaluate(() =>
     window.sqlite!["local-demo"]!.devTool.rollback("0.0.0", "0.0.1"),
   );
-  await checkActiveFile(page, "local-demo");
   await demo.getByRole("cell", { name: "Marker", exact: true }).waitFor();
+  await checkPracticeDownload(page, "0.0.0");
 }
 
 async function checkPlaybackRelease(page: Page) {

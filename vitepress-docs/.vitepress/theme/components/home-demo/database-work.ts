@@ -24,7 +24,7 @@ export async function openDemoDatabase(name: string) {
   try {
     return await openDB(name, { releases: [playbackRelease] });
   } catch (error) {
-    // beta.1 has no error code for an active dev copy on the old baseline.
+    // A saved development copy can predate the first playback release.
     // Only reopen that branch. Surface SQL errors and release conflicts.
     if (
       !(error instanceof Error) ||

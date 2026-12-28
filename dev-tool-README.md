@@ -67,7 +67,9 @@ graph TB
 
 ## Quick Start
 
-With web-sqlite-js 2.4.0-beta.1, read the current window's connections in the console or through DevTools. Both `openDB("users")` and `openDB("users.sqlite3")` use the key `users`. Only one of them can be open at a time in the same window. Each iframe has its own collection.
+Use the [standalone extension](https://web-sqlite-js.wuchuheng.com/devtools) for web pages. To inspect your own MV3 offscreen document, [include the SDK in your extension’s development build](https://web-sqlite-js.wuchuheng.com/devtools#offscreen).
+
+With web-sqlite-js 2.6.0, read the current window's connections in the console or through DevTools. Both `openDB("users")` and `openDB("users.sqlite3")` use the key `users`. Only one of them can be open at a time in the same window. Each iframe has its own collection.
 
 ```js
 const db = window.sqlite?.["users"];
@@ -389,7 +391,7 @@ db.onLog((log) => {
 
 ### Get Release History
 
-On the 2.4 beta, use the live connection to read the current mode and the ordered history.
+Use the live connection to read the current mode and the ordered history.
 
 ```typescript
 const db = window.sqlite?.["myapp"];
@@ -464,44 +466,16 @@ if ("storage" in navigator && "getDirectory" in navigator.storage) {
 
 ### DBInterface
 
+Derive the connection type from the installed package so the available methods match the runtime.
+
 ```typescript
-interface DBInterface {
-  exec(sql: string, params?: SQLParams): Promise<ExecResult>;
-  query<T = unknown>(sql: string, params?: SQLParams): Promise<T[]>;
-  transaction<T>(
-    fn: (tx: Pick<DBInterface, "exec" | "query">) => Promise<T>,
-  ): Promise<T>;
-  close(): Promise<void>;
-  onLog(callback: (log: LogEntry) => void): () => void;
-  devTool: DevTool;
-}
+import type { openDB } from "web-sqlite-js";
 
-type SQLParams = SqlValue[] | Record<string, SqlValue>;
-
-type SqlValue =
-  | null
-  | number
-  | string
-  | boolean
-  | bigint
-  | Uint8Array
-  | ArrayBuffer;
-
-type ExecResult = {
-  changes?: number | bigint;
-  lastInsertRowid?: number | bigint;
-};
-
-type LogEntry = {
-  level: "info" | "debug" | "error";
-  data: unknown;
-};
-
-type DevTool = {
-  release(input: ReleaseConfig): Promise<void>;
-  rollback(version: string): Promise<void>;
-};
+type DBInterface = Awaited<ReturnType<typeof openDB>>;
+type DevTool = DBInterface["devTool"];
 ```
+
+Use [`await db.export()`](https://web-sqlite-js.wuchuheng.com/api#db-export) to obtain a snapshot as a `File`. In a browser click handler, [`await db.download()`](https://web-sqlite-js.wuchuheng.com/api#db-download) requests a download of the current version. Its promise resolves after dispatch. The browser controls the final save.
 
 See [DatabaseRecord Structure](#databaserecord-structure) for the metadata on the legacy interface.
 
@@ -538,7 +512,7 @@ try {
 
 ---
 
-## OPFS structure in 2.4.0-beta.1
+## OPFS structure
 
 ```text
 myapp/

@@ -74,7 +74,7 @@ function watchVideo() {
           href="https://github.com/wuchuheng/web-sqlite-js-devtools#load-the-extension"
           target="_blank"
           rel="noopener noreferrer"
-          >Load the DevTools beta
+          >Load the DevTools extension
           <svg
             aria-hidden="true"
             width="16"

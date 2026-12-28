@@ -176,7 +176,7 @@ export default withPwa(
 
       footer: {
         message:
-          'Source and docs · <a href="/LICENSE.txt">MIT + NO CLAUDE</a> · Playground dependency · <a href="/web-sqlite-js.LICENSE.txt">MIT</a>',
+          'Source and docs · <a href="/LICENSE.txt">MIT + NO CLAUDE</a> · Playground dependency · <a href="/web-sqlite-js.LICENSE.txt">MIT + NO CLAUDE</a>',
         copyright: "Copyright © 2025-present wuchuheng",
       },
     },

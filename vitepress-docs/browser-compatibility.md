@@ -34,13 +34,15 @@ If every check passes, [write a row](/getting-started#usage), then [read it back
 
 Test the current version of Chrome, Edge, Firefox or Safari on the devices you support. A version number alone cannot confirm availability. Browser policies can restrict storage, and your app's build determines the worker format. Include your actual production bundle in the test, especially if it loads [module workers](https://developer.mozilla.org/en-US/docs/Web/API/Worker/Worker).
 
-The [Playground](/#practice) and [Quick Start](/getting-started#usage) use `web-sqlite-js@2.4.0-beta.1`. On the practice page, insert a row, reload and check that the row is still there. To confirm which library and SQLite versions ran, open the console on that page.
+The [Playground](/#practice) and [Quick Start](/getting-started#usage) use `web-sqlite-js@2.6.0`. On the practice page, insert a row, reload and check that the row is still there. To confirm which library and SQLite versions ran, open the console on that page.
 
 ```js
 console.table(await window.sqlite["local-demo"].devTool.getInfo());
 ```
 
-We tested `2.4.0-beta.1` locally with Playwright. Chromium 143 and Firefox 144 both reopened a development copy after a reload and rolled back to the previous release. In our WebKit 26.0 environment, `crossOriginIsolated` was true but `navigator.storage.getDirectory` was missing. Check [file access](/troubleshooting#storage) on your target device even if the isolation checks pass.
+We tested `2.6.0` locally with Playwright on Linux. Chromium 143 and Firefox 144 both reopened a development copy after a reload, [downloaded the active version](/api#db-download) and rolled back to the previous release. Both downloads contained the expected rows and passed SQLite’s `PRAGMA integrity_check`.
+
+In our Playwright WebKit 26.0 environment, `crossOriginIsolated` was true but `navigator.storage.getDirectory` was missing. Check [file access](/troubleshooting#storage) on your target device even if the isolation checks pass.
 
 ## SharedArrayBuffer and page requirements {#important-security-requirements}
 
