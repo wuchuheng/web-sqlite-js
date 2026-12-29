@@ -1,6 +1,6 @@
 {
   "name": "web-sqlite-js",
-  "version": "2.7.0",
+  "version": "3.0.0",
   "description": "Web SQLite is a JavaScript and TypeScript library that runs SQLite WebAssembly in a Web Worker and persists browser data locally with OPFS.",
   "workspaces": [
     "vitepress-docs"
