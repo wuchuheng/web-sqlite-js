@@ -4,19 +4,60 @@ description: Join notebooks and notes in Plain JavaScript via a CDN. Commit two 
 
 # How to Use a Local Relational Database in Plain JavaScript via a CDN
 
-_Web SQLite project · 29 December 2026 · web-sqlite-js 2.6.1 · jsDelivr · Chromium 143_
+One HTML form can save a notebook and its first note in separate SQLite tables. What happens to the notebook if the note fails?
 
-A notebook and its first note need to survive together. One HTML page can demonstrate a successful commit, a failed insert and the difference a LEFT JOIN makes when looking for incomplete work.
+Enter a fresh name such as `Ghost` in **Notebook**, leave **Note** empty and choose **Save**.
 
-Start with [How to Use SQLite in Plain HTML via a CDN](/blog/cdn-sqlite). Keep the working form and its hosting headers. This exercise opens a separate `article-books` file so the first example remains intact.
+<LiveExample src="/labs/cdn-books.html" name="HTML notebooks" />
 
-## One notebook, many notes
+You should see a SQLite `CHECK` error. The **Note** input has no `required` attribute, so the browser lets the blank note reach SQLite. By then the first insert has already run.
 
-![Notebook 7 named Coast links to two notes through notebook_id 7](/diagrams/notebook-join.svg)
+## Could the first insert have survived? {#prove-the-relationship-and-the-rollback}
 
-The IDs are illustrative. A notebook has a unique name. Each note has its own ID and a required `notes.notebook_id` that references the notebook. Enabling foreign keys on every connection lets SQLite reject a missing parent.
+The error stopped the handler before `replaceChildren` could draw a new list. The old list tells you nothing about Ghost.
 
-## Save the pair
+Suppose Ghost exists with no notes. A query starting from the notes would miss it. The page passes this SQL to [`db.query`](/frameworks/cdn#query). It starts with every notebook and keeps it even if nothing matches on the right.
+
+```sql
+SELECT b.name, n.body
+FROM notebooks AS b LEFT JOIN notes AS n ON n.notebook_id = b.id
+ORDER BY b.id, n.id
+```
+
+For a missing note, the page displays `(empty)`. A partial save would leave **Ghost · (empty)**. Choose **Read notes** now. Wait for the error to clear and check the fresh list. Ghost should be absent. If the read fails too, retry the read before writing again.
+
+## Give the notebook two notes {#one-notebook-many-notes}
+
+Use a fresh name like `Coast`. Save it with `High tide`, then change just the note to `Sea mist` and save again. Choose **Reload**. On a fresh run you’ll see two rows.
+
+![The standalone HTML form lists Coast · High tide and Coast · Sea mist](/articles/books-result.png)
+
+Find the ID shared by those two notes. The diagram uses 7. Your browser may choose a different number.
+
+![Two notes point to the same Coast notebook through notebook_id 7](/diagrams/notebook-join.svg)
+
+In [Web SQLite DevTools](/devtools), open **article-books → Tables**. Look up Coast’s `id` in `notebooks`, then find it beside both notes in `notes.notebook_id`.
+
+## Keep the two writes together {#save-the-pair}
+
+The submit handler reads `name` and `body` from one `FormData` object. The two [writes in the transaction](/frameworks/cdn#transaction) use the connection passed to the callback.
+
+```js
+await db.transaction(async (tx) => {
+  await tx.exec(
+    "INSERT INTO notebooks(name) VALUES (?) ON CONFLICT(name) DO NOTHING",
+    [name],
+  );
+  await tx.exec(
+    "INSERT INTO notes(notebook_id, body) SELECT id, ? FROM notebooks WHERE name = ?",
+    [body, name],
+  );
+});
+```
+
+In the second statement, follow the placeholders from left to right. The first takes the note text. The second takes the name used to find its notebook ID. For Ghost the first value is empty, so the note fails its check. The error leaves the callback and SQLite [rolls back](/transactions#rollback) the new notebook too.
+
+This version opens `article-books`, a separate file from the [single-note example](/blog/cdn-sqlite). It enables foreign keys on each connection so a note must point to an existing notebook.
 
 Use <a href="/labs/cdn-books.html" target="_blank" rel="noopener">the standalone notebooks page</a> or <a href="/labs/cdn-books.html" download="index.html">download its index.html</a> and serve it with the [same two headers](/getting-started?setup=cdn#setup-http-headers). It imports the pinned browser module directly from jsDelivr.
 
@@ -27,22 +68,4 @@ Use <a href="/labs/cdn-books.html" target="_blank" rel="noopener">the standalone
 
 </details>
 
-The second input is named `book`. The DOM submit handler passes both fields through one `FormData` object. Leave the note field optional so the negative test can reach SQLite.
-
-The [transaction](/transactions#commit) first creates the notebook or keeps the one with that name. The second statement uses `INSERT … SELECT` to look up its ID. Both statements use `tx`, and the outer query waits for commit. The `finally` block closes this action's connection on success and on error.
-
-`replaceChildren` updates the ordered list in a single call after the join succeeds. On failure the handler writes the error to `output` and preserves the previous list. Read notes explicitly requests another query.
-
-## Prove the relationship and the rollback
-
-1. Enter `Coast` as the notebook and `High tide` as the note. Save. Keep the notebook name, change the note to `Sea mist` and save again. On an empty run you should see the two rows below.
-2. Enter a **new** notebook name such as `Ghost` and clear the note. Save. The second insert fails the nonblank `CHECK` constraint. Leave the error visible until the operation finishes.
-3. Click **Read notes**. Then reload the same page and click **Read notes** again. Neither an empty `Ghost` notebook nor a third note should appear.
-
-![The joined result contains Coast twice, once for High tide and once for Sea mist](/articles/books-result.png)
-
-The result shown here comes from the standalone form above. A plain inner join would hide a notebook left behind by a partial write. The `LEFT JOIN` makes that failure visible as `Ghost · (empty)`. This is why re-reading after the error matters.
-
-Keep the read separate from Save. If the transaction committed but the joined query failed, retrying Save would append another note.
-
-[The Plain JavaScript via a CDN chapter](/frameworks/cdn) · [Build the notes app](/tutorials/notes) · [Test a rollback](/transactions#rollback)
+Once the transaction commits, the page runs the join. If that last read fails, **Read notes** retries it safely. Another **Save** could append a second copy.

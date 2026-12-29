@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildCdnExample, cdnExample } from "./cdn-example";
 import { withPwa } from "@vite-pwa/vitepress";
+import { nav, sidebar } from "./navigation";
 import { pwaOptions } from "./pwa";
 import { isolationHeaders } from "./preview";
 import { appDescription, appName, pageMetadata, siteUrl } from "./seo";
@@ -124,63 +125,8 @@ export default withPwa(
       logo: "/logo.svg",
       search: { provider: "local" },
       outline: { level: [2, 3], label: "On this page" },
-      nav: [
-        { text: "Guide", link: "/getting-started" },
-        { text: "API Reference", link: "/api" },
-        {
-          text: "Learn",
-          items: [
-            { text: "Tutorials", link: "/tutorials/" },
-            { text: "Frameworks", link: "/frameworks/" },
-            { text: "Examples", link: "/examples" },
-          ],
-        },
-        { text: "Blog", link: "/blog/" },
-        { text: "DevTools", link: "/devtools" },
-      ],
-
-      sidebar: [
-        {
-          text: "Getting started",
-          items: [
-            { text: "Try it online", link: "/#playground" },
-            { text: "Why Web SQLite?", link: "/why" },
-            { text: "Quick Start", link: "/getting-started" },
-            { text: "Tutorials", link: "/tutorials/" },
-            { text: "Frameworks", link: "/frameworks/" },
-          ],
-        },
-        {
-          text: "Fundamentals",
-          items: [{ text: "CRUD & parameters", link: "/essentials" }],
-        },
-        {
-          text: "Core concepts",
-          items: [
-            { text: "Transactions", link: "/transactions" },
-            { text: "Persistent storage", link: "/storage" },
-            { text: "Database migrations", link: "/releases" },
-          ],
-        },
-        {
-          text: "Integration",
-          items: [
-            { text: "Browser compatibility", link: "/browser-compatibility" },
-            { text: "Deployment & HTTP headers", link: "/deployment" },
-            { text: "Debugging & logging", link: "/debugging" },
-            { text: "DevTools extension", link: "/devtools" },
-          ],
-        },
-        {
-          text: "Resources",
-          items: [
-            { text: "API Reference", link: "/api" },
-            { text: "Examples", link: "/examples" },
-            { text: "Blog", link: "/blog/" },
-            { text: "Troubleshooting & FAQ", link: "/troubleshooting" },
-          ],
-        },
-      ],
+      nav,
+      sidebar,
 
       socialLinks: [
         { icon: "github", link: "https://github.com/wuchuheng/web-sqlite-js" },
@@ -188,7 +134,7 @@ export default withPwa(
 
       footer: {
         message:
-          'Source and docs · <a href="/LICENSE.txt">MIT + NO CLAUDE</a> · Playground dependency · <a href="/web-sqlite-js.LICENSE.txt">MIT + NO CLAUDE</a>',
+          'Source and docs · <a href="/LICENSE.txt">MIT + NO CLAUDE</a> · <a href="/web-sqlite-js.LICENSE.txt">Library license</a>',
         copyright: "Copyright © 2025-present wuchuheng",
       },
     },

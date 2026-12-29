@@ -4,20 +4,15 @@ description: Group SQLite writes with db.transaction in JavaScript. Try working 
 
 # Transactions
 
-Suppose a new account needs two records, a user and a log entry. A transaction keeps them together. If the second write fails, the first can be undone as well.
+Alice has an account and a log entry. Now Bob signs up. The app needs to save his account and a record of its creation.
 
-Start with Alice and her log entry. Both examples add Bob and his log entry. The outcome depends on how the callback passed to `db.transaction` finishes.
+What should happen if the app cancels Bob’s signup just after the two inserts finish? Run the signup once, then change how the callback ends.
 
-![Resolving the callback commits Bob and his log, while throwing rolls back both changes and leaves only Alice and her log](/diagrams/rollback.svg)
+## Commit two writes in a transaction {#commit}
 
-| Callback            | Users afterward | Log entries |
-| ------------------- | --------------- | ----------- |
-| [Resolves](#commit) | Alice, Bob      | 2           |
-| [Throws](#rollback) | Alice           | 1           |
+Paste this module into a [configured Vite app](/getting-started#usage). It sets up Alice in two temporary tables before it starts Bob’s transaction. Look for Bob’s name in the console and count the log entries.
 
-## Commit two writes {#commit}
-
-Paste this complete module into a [configured Vite app](/getting-started#usage). The temporary tables start fresh on every run. The callback returns Bob's name, and `db.transaction` gives it back to your app after the commit.
+Use **`tx.exec` and `tx.query` inside the callback**. Calling and awaiting `db.exec` or `db.query` there can stall the transaction because the outer connection queues work until the callback finishes.
 
 ```js
 import openDB from "web-sqlite-js";
@@ -45,7 +40,7 @@ try {
 }
 ```
 
-Expected console output after the commit.
+The callback returned Bob’s name. Once the transaction committed, the app received that name and read the two tables again.
 
 ```text
 Bob
@@ -53,11 +48,13 @@ Bob
 [{ total: 2 }]
 ```
 
-Use **`tx.exec` and `tx.query` inside the callback**. Calling and awaiting `db.exec` or `db.query` there can stall the transaction because the outer connection queues work until the callback finishes.
-
 ## Test a rollback {#rollback}
 
-Run this module on its own in a [configured Vite app](/getting-started#usage). It creates both temporary tables, adds Alice and her log, then deliberately throws after both of Bob's writes. Catch the error **outside** the callback so SQLite rolls back the transaction first.
+Take the same two inserts. This time the callback ends with `throw cancelled` immediately after the second insert. Both writes finished. Will Bob still appear when you read the table?
+
+Run the module below on its own. It sets up the same starting rows so you can try this even if you skipped the first run. Catch the error **outside** the callback so the transaction can roll back first.
+
+::: details Run the complete rollback example
 
 ```js
 import openDB from "web-sqlite-js";
@@ -88,13 +85,24 @@ try {
 }
 ```
 
-Expected console output after the rollback.
+:::
+
+Compare the result with the first run. Both of Bob’s rows are gone.
 
 ```text
 [{ username: "Alice" }]
 [{ total: 1 }]
 ```
 
-Alice's rows survive because they were written before the transaction. Bob's rows disappear because they were written inside it. Closing the connection then discards both temporary tables.
+Alice’s rows survive because the app wrote them before the transaction started. Follow the two ways out of Bob’s callback in the diagram. The decision comes after the writes.
+
+![Resolving the callback commits Bob and his log, while throwing rolls back both changes and leaves only Alice and her log](/diagrams/rollback.svg)
+
+| Callback            | Users afterward | Log entries |
+| ------------------- | --------------- | ----------- |
+| [Resolves](#commit) | Alice, Bob      | 2           |
+| [Throws](#rollback) | Alice           | 1           |
+
+Both examples use temporary tables. Closing the connection discards them, so every run starts fresh.
 
 See [`db.transaction`](/api/transaction) for the callback type, or [try a stored table](/storage#check-persistence) that survives a reload.

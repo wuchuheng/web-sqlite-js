@@ -8,11 +8,13 @@ Close the connection and release its name for [reopening](/api/open-db).
 
 `close(): Promise<void>`
 
-**Parameters** — None. **Returns** a promise that resolves with no value when the worker has closed the database. Files remain in storage.
+**Returns** a promise that resolves with no value when the worker has closed the database. Files remain in storage.
 
 **Errors** during worker communication can reject the promise. Await the close before reopening.
 
 ## Example
+
+This module owns the connection, so it can close it in `finally`. If several components share a connection, let its owner close it after the last component finishes.
 
 ```js
 import openDB from "web-sqlite-js";
@@ -26,6 +28,6 @@ try {
 console.log(window.sqlite?.["api-close"]); // undefined
 ```
 
-Close a shared connection only after all its consumers finish.
+The final `undefined` means `api-close` has left [this window's list of open connections](/api#window-sqlite). Reopen the same name to read the saved file.
 
 [All methods](/api#dbinterface) · [Set up your app](/getting-started#setup-http-headers)

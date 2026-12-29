@@ -1,0 +1,95 @@
+### useDb · Wait for the database {#db}
+
+Inside `<script setup>`, get the connection that the plugin opened for this app.
+
+```ts
+import { useDb } from "web-sqlite-js/vue";
+
+const db = useDb();
+```
+
+Use `db.loading` while the file opens, `db.error` if opening fails and `db.sqlite` for the open connection. Read those properties on `db` so Vue can track changes. The form uses a separate `saving` ref while a submit is in progress.
+
+### useQuery · Show the saved tasks {#query}
+
+Start with the list. Call `useQuery` once in `<script setup>`. It reads the table when the database opens, then Vue updates the list as the rows arrive.
+
+```vue
+<script setup lang="ts">
+import { useQuery } from "web-sqlite-js/vue";
+
+type Todo = { id: number; title: string };
+const list = useQuery<Todo>("SELECT id, title FROM todos ORDER BY id");
+</script>
+
+<template>
+  <p v-if="list.loading">Reading tasks…</p>
+  <p v-else-if="list.error" role="alert">{{ list.error.message }}</p>
+  <ol v-else>
+    <li v-for="task in list.rows" :key="task.id">{{ task.title }}</li>
+  </ol>
+</template>
+```
+
+`Todo` describes one row. The browser runs the first read automatically. `list.rows` starts as `undefined` and becomes a `Todo[]`. An empty table gives `[]`. Read `list.rows` directly in the template or script. Keep the `list` object together so Vue can track each new result.
+
+Want the list to follow a search field? Import `ref` from `vue`. Replace the declaration with a getter for the bindings and bind the input with `v-model="prefix"`.
+
+```ts
+const prefix = ref("");
+const list = useQuery<Todo>(
+  "SELECT id, title FROM todos WHERE title LIKE ? ORDER BY id",
+  () => [prefix.value + "%"],
+);
+```
+
+A change to the SQL or bindings reruns the read. To rerun it with the same prefix after a save, call `await list.refresh()`.
+
+### useFirst · Latest task {#first}
+
+For one label, choose the first row with `ORDER BY`. Add this composable beside `list` in `<script setup>`.
+
+```ts
+import { useFirst } from "web-sqlite-js/vue";
+
+const latest = useFirst<Todo>(
+  "SELECT id, title FROM todos ORDER BY id DESC LIMIT 1",
+);
+```
+
+```vue
+<p v-if="latest.loading">Reading…</p>
+<p v-else-if="latest.error">{{ latest.error.message }}</p>
+<p v-else>Latest: {{ latest.row?.title ?? "No tasks yet" }}</p>
+```
+
+`latest.row` is `undefined` before the first result. After success it holds one `Todo` or `null`. This query has its own `latest.refresh()`, so you can update the label independently of the list.
+
+### useExec · Three ways to save a task {#exec}
+
+Import `useExec` from `web-sqlite-js/vue` in `<script setup>`. Use `@submit.prevent` to run the write when the user submits the form.
+
+<!--@include: ./_exec.txt-->
+
+![One submit saves a task. Refreshing both reads updates the list and the latest task.](/diagrams/framework-todos.svg)
+
+### useTransaction · Save a batch {#transaction}
+
+Try `Map, Camera`. For multiple titles, declare `batch` in setup and call its method inside the event handler.
+
+```ts
+import { useTransaction } from "web-sqlite-js/vue";
+
+const batch = useTransaction();
+
+async function saveBatch(titles: string[]) {
+  await batch.transaction(async (tx) => {
+    for (const title of titles) {
+      await tx.exec("INSERT INTO todos(title) VALUES (?)", [title]);
+    }
+  });
+  await Promise.all([list.refresh(), latest.refresh()]);
+}
+```
+
+Use `tx` for both inserts. Let a failed statement reject the callback and catch the error in the form handler. SQLite rolls back the batch. A successful transaction resolves with the callback’s result after commit. Read `batch.loading` and `batch.error` for this action’s state.

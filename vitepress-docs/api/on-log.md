@@ -34,6 +34,6 @@ try {
 }
 ```
 
-See [logging and filtering](/debugging#logging).
+To check that the listener stops, [run two queries with `unsubscribe()` between them](/debugging#logging). Only the first query should reach your listener.
 
 [All methods](/api#dbinterface) · [Set up your app](/getting-started#setup-http-headers)

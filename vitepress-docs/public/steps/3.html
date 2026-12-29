@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mark done · Field notes</title>
+    <link rel="stylesheet" href="../labs/field.css" />
+    <style>
+      output {
+        display: block;
+        margin: 14px 0;
+        color: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Field notes</h1>
+      <form>
+        <input name="body" aria-label="Note" placeholder="Note" required />
+        <button disabled>Save</button>
+      </form>
+      <output>Opening…</output>
+      <ol></ol>
+    </main>
+    <script type="module">
+      const form = document.querySelector("form");
+      const list = document.querySelector("ol");
+      const status = document.querySelector("output");
+
+      let connection;
+      let closing;
+      async function connect() {
+        await closing;
+        const { default: openDB } = await import(
+          "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.0/dist/index.js"
+        );
+        const db = await openDB("lesson-field-notes");
+        try {
+          await db.exec(`CREATE TABLE IF NOT EXISTS notes (
+            id INTEGER PRIMARY KEY,
+            body TEXT NOT NULL CHECK(length(trim(body)) > 0),
+            done INTEGER NOT NULL DEFAULT 0 CHECK(done IN (0, 1))
+          )`);
+          return db;
+        } catch (error) {
+          await db.close();
+          throw error;
+        }
+      }
+
+      addEventListener("pagehide", () => {
+        closing = connection?.close();
+        connection = undefined;
+      });
+      addEventListener("pageshow", (event) => {
+        if (event.persisted) refresh();
+      });
+
+      async function refresh(action) {
+        for (const control of document.querySelectorAll("input, button"))
+          control.disabled = true;
+        status.textContent = "";
+        try {
+          const db = (connection ??= await connect());
+          await action?.(db);
+          const rows = await db.query(
+            "SELECT id, body, done FROM notes ORDER BY id",
+          );
+          status.textContent = rows.length ? "" : "No notes yet.";
+          list.replaceChildren(...rows.map(renderNote));
+        } catch (error) {
+          status.textContent =
+            String(error) + " · Reload to check the saved state.";
+        } finally {
+          for (const control of document.querySelectorAll("input, button"))
+            control.disabled = false;
+        }
+      }
+
+      function renderNote(row) {
+        const item = document.createElement("li");
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = row.done === 1;
+        // #region step
+        box.onchange = () => {
+          const done = Number(box.checked);
+          box.checked = row.done === 1;
+          refresh((db) =>
+            db.exec("UPDATE notes SET done = ? WHERE id = ?", [done, row.id]),
+          );
+        };
+        // #endregion step
+        label.append(box, " " + row.body);
+        item.append(label);
+        return item;
+      }
+
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        const input = form.elements.body;
+        const text = input.value.trim();
+        if (!text) {
+          status.textContent = "Type a note before saving.";
+          return;
+        }
+        refresh(async (db) => {
+          await db.exec("INSERT INTO notes(body) VALUES (?)", [text]);
+          input.value = "";
+        });
+      };
+      await refresh();
+    </script>
+  </body>
+</html>

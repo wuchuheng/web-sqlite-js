@@ -28,6 +28,35 @@
       const list = document.querySelector("ol");
       const status = document.querySelector("output");
 
+      let connection;
+      let closing;
+      async function connect() {
+        await closing;
+        const { default: openDB } = await import(
+          "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.0/dist/index.js"
+        );
+        const db = await openDB("tutorial-notes");
+        try {
+          await db.exec(`CREATE TABLE IF NOT EXISTS notes (
+            id INTEGER PRIMARY KEY,
+            body TEXT NOT NULL CHECK(length(trim(body)) > 0),
+            done INTEGER NOT NULL DEFAULT 0 CHECK(done IN (0, 1))
+          )`);
+          return db;
+        } catch (error) {
+          await db.close();
+          throw error;
+        }
+      }
+
+      addEventListener("pagehide", () => {
+        closing = connection?.close();
+        connection = undefined;
+      });
+      addEventListener("pageshow", (event) => {
+        if (event.persisted) refresh();
+      });
+
       async function refresh(action) {
         for (const control of document.querySelectorAll(
           "input, button, select",
@@ -35,25 +64,15 @@
           control.disabled = true;
         status.textContent = "";
         try {
-          const { default: openDB } = await import(
-            "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.1/dist/index.js"
+          const db = (connection ??= await connect());
+          await action?.(db);
+          // #region part-3
+          const rows = await db.query(
+            "SELECT id, body, done FROM notes WHERE ? = 'all' OR done = ? ORDER BY id",
+            [filter.value, filter.value],
           );
-          const db = await openDB("tutorial-notes");
-          try {
-            await db.exec(`CREATE TABLE IF NOT EXISTS notes (
-              id INTEGER PRIMARY KEY,
-              body TEXT NOT NULL CHECK(length(trim(body)) > 0),
-              done INTEGER NOT NULL DEFAULT 0 CHECK(done IN (0, 1))
-            )`);
-            await action?.(db);
-            const rows = await db.query(
-              "SELECT id, body, done FROM notes WHERE ? = 'all' OR done = ? ORDER BY id",
-              [filter.value, filter.value],
-            );
-            list.replaceChildren(...rows.map(renderNote));
-          } finally {
-            await db.close();
-          }
+          list.replaceChildren(...rows.map(renderNote));
+          // #endregion part-3
         } catch (error) {
           status.textContent =
             String(error) + " · Reload to check the saved state.";
@@ -71,6 +90,7 @@
         const box = document.createElement("input");
         box.type = "checkbox";
         box.checked = row.done === 1;
+        // #region part-2
         box.onchange = () => {
           const done = Number(box.checked);
           box.checked = row.done === 1;
@@ -78,11 +98,13 @@
             db.exec("UPDATE notes SET done = ? WHERE id = ?", [done, row.id]),
           );
         };
+        // #endregion part-2
         label.append(box, " " + row.body);
         item.append(label);
         return item;
       }
 
+      // #region part-1
       form.onsubmit = (event) => {
         event.preventDefault();
         const input = form.elements.body;
@@ -91,15 +113,20 @@
           status.textContent = "Type a note before saving.";
           return;
         }
+        // #region save
         refresh(async (db) => {
           await db.exec("INSERT INTO notes(body) VALUES (?)", [text]);
           input.value = "";
           filter.value = "all";
         });
+        // #endregion save
       };
+      // #endregion part-1
       filter.onchange = () => refresh();
+      // #region download
       form.querySelector('[type="button"]').onclick = () =>
         refresh((db) => db.download());
+      // #endregion download
 
       await refresh();
     </script>

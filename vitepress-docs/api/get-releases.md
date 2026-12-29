@@ -12,6 +12,8 @@ The call rejects if the migration history cannot be read. Use [getInfo](/api/get
 
 ## Example
 
+Before the first migration, the history contains only the initial release.
+
 ```js
 import openDB from "web-sqlite-js";
 
@@ -24,5 +26,7 @@ try {
   await db.close();
 }
 ```
+
+Which version created the `users` table in the [two-migration example](/releases#usage)? In that example, add `console.table(await db.devTool.getReleases())` inside the `try` block. Look for `CREATE TABLE` in the `migrationSQL` column of `1.0.0`. The next entry, `1.1.0`, adds Alice’s role.
 
 [All methods](/api#dbinterface) · [Set up your app](/getting-started#setup-http-headers)

@@ -2,52 +2,115 @@
 description: Export a browser SQLite database twice, compare the rows with an independent SQLite reader and distinguish temporary preview links from saved files.
 ---
 
+<script setup>
+import TutorialSteps from "../.vitepress/theme/components/TutorialSteps.vue"
+
+const steps = [
+  { name: "Save a draft", text: "Save “Draft”. Wait for it to appear beside “In SQLite”. If you already see it, pick a fresh title for each revision." },
+  { name: "Take snapshots", text: "Choose Take snapshot. Now save “Published” and take a second snapshot. Wait for both links. How do the file sizes compare?" },
+  { name: "Check the files", text: "Save Snapshot 1 as first.sqlite3 and Snapshot 2 as second.sqlite3. Verify both downloads before reloading. Run the commands below in their folder with the SQLite shell." },
+]
+</script>
+
 # Keep two snapshots of a draft
 
-<a href="/labs/backup.html" target="_blank" rel="noopener">Open Snapshot lab</a>. Save a first draft, take a snapshot and keep writing. You can download the first file after the second edit and still see the old rows.
+Save a draft, take a snapshot and keep editing. Take another snapshot when you publish. If you download both files now, will the first one still hold just the draft?
 
-![Snapshot lab shows Draft and Published in the database above two file links with matching sizes](/articles/snapshots.png)
+Keep the app open until you’ve downloaded both files. **Reload** removes the links. Use sample text and keep the files private because a snapshot can include other tables too.
 
-The byte counts can match even though the rows differ. SQLite allocates space in pages. Check the contents before trusting a backup.
+<TutorialSteps name="Snapshot lab" src="/labs/backup.html" :steps="steps">
 
-## Set up a local copy
+<template #excerpt="{ step }">
 
-<!--@include: ./_setup.txt-->
+<div v-show="step === 1">
 
-For an independent check, also have the SQLite command-line shell or a desktop SQLite reader ready.
+<<< ../public/labs/backup.html#part-1{js}
 
-## Capture one point in time
+</div>
 
-Save <a href="/labs/backup.html" download="index.html">the complete index.html</a> or copy the source below.
+<div v-show="step === 2">
 
-<details>
-<summary>View index.html</summary>
+<<< ../public/labs/backup.html#part-2{js}
 
-<<< ../public/labs/backup.html
+</div>
 
-</details>
-
-1. The form appends a [bound revision](/essentials#parameter-binding) to `revisions`. Wait for **Take snapshot** to become available again after each save.
-2. The button awaits [`db.export()`](/api#db-export) after the commit. It gets a browser `File` containing the active database. The file can include other tables too. Treat it as private.
-3. `URL.createObjectURL(file)` gives that file a link for this document. Follow each link to save it. Keep this exercise to a few snapshots. A longer-lived app should revoke each object URL when it removes that link.
-
-![The first export contains only A. A second commit adds B to the active file and to the next export](/diagrams/snapshot.svg)
-
-The first file stays fixed while your database continues to change.
-
-## Compare the downloads
-
-On an empty run, save `Draft` and click **Take snapshot**. Save `Published` and take another. Now follow both links, confirm that the files reached disk and rename the downloads `first.sqlite3` and `second.sqlite3`. Run these commands in that directory.
+<div v-show="step === 3">
 
 ```sh
 sqlite3 -readonly first.sqlite3 "PRAGMA integrity_check; SELECT body FROM revisions ORDER BY id;"
 sqlite3 -readonly second.sqlite3 "PRAGMA integrity_check; SELECT body FROM revisions ORDER BY id;"
 ```
 
-Each integrity check should return `ok`. The first query returns only `Draft`. The second returns `Draft` and `Published`. With your own data, check for a distinctive revision and the expected count.
+</div>
+
+</template>
+
+<template #html>
+
+<<< ../public/labs/backup.html
+
+</template>
+
+<template #css>
+
+<<< ../public/labs/field.css
+
+</template>
+
+</TutorialSteps>
+
+## Compare the downloads
+
+The **In SQLite** line shows the open database. Each link points to a snapshot taken at the moment you clicked **Take snapshot**. The browser may suggest the same name twice, so use a different name for each download.
+
+Choose [Check the files](#step-3) for the two commands. Run them in the folder where you saved `first.sqlite3` and `second.sqlite3`, or open each file read-only in a desktop SQLite reader and inspect `revisions`.
+
+Both integrity checks should report `ok`. On a fresh run the first file contains only `Draft`. The second contains `Draft` and `Published`. If you used your own names, look for the new revision in the second file alone.
+
+Here both links show 24,576 bytes. SQLite allocates space in pages. A second row can fit in space the file already has.
+
+![Snapshot lab with Draft and Published in the active database and two links showing 24,576 bytes each](/articles/snapshots.png)
+
+## Capture one point in time
+
+### Save the first revision
+
+[Save a draft](#step-1) trims the input and passes a callback to the page’s `run` helper. With `Draft` in the field the binding is `["Draft"]`.
+
+<<< ../public/labs/backup.html#save{js}
+
+[`db.exec`](/api/exec) resolves with write metadata. The callback waits for success before clearing the field. Then `run` reads the rows for **In SQLite**.
+
+<<< ../public/labs/backup.html#part-3{js}
+
+[`db.query`](/api/query) resolves with an array such as `[{ body: "Draft" }]`. If the insert fails, the helper displays the error and skips this read. Use a fresh title for each revision. The table rejects duplicates.
+
+### Take the snapshot
+
+Wait for **Take snapshot** to become available. The [second step](#step-2) runs a different callback on that same connection.
+
+<<< ../public/labs/backup.html#snapshot{js}
+
+Wait for any transaction to finish, then call [`db.export()`](/api/export). It copies the main database into a browser `File`. The link uses `file.name` as the suggested download name and shows `file.size` in bytes.
+
+Follow `Draft` as A and `Published` as B. The next insert changes the live database while the first file stays as it was.
+
+![The first export contains A. A second commit adds B to the active database and the next export](/diagrams/snapshot.svg)
+
+To compare the current revisions with the files, inspect **tutorial-backup → Tables → revisions** in [Web SQLite DevTools](/devtools). If a read failed after a write, check the saved rows before submitting again. Save any existing snapshots before reloading.
 
 ## Lose a link safely
 
-Try saving `Published` again. The unique title constraint rejects it. After saving both downloads, reload the page. The two links disappear, while the two revisions remain. A temporary link alone cannot protect you from losing site data.
+Once both files are safely on disk, choose **Reload**. The revisions come back. The links disappear.
 
-To repeat, change `tutorial-backup` to a new name in your copy. Keep the original files. This exercise verifies exported data only. For a one-click save request, see [`db.download()`](/api#db-download).
+`URL.createObjectURL(file)` created each link for the lifetime of the page. In a longer-lived app, revoke each URL when you remove the link. Your downloaded files are independent of those URLs.
+
+Using [Svelte](/frameworks/svelte#exec) or [Vue](/frameworks/vue#exec)? Wait for the save to finish before taking a snapshot. A refresh only updates the list on screen.
+
+## Set up a local copy
+
+<a href="/labs/backup.html" download="index.html">Download the complete index.html</a> or <a href="/labs/backup.html" target="_blank" rel="noopener">open Snapshot lab in its own tab</a>.
+
+<!--@include: ./_setup.txt-->
+
+The table requires a unique title for each revision. To repeat the experiment, use fresh titles or change `tutorial-backup` to a new database name in your copy. For a download button that skips the temporary links, see [`db.download()`](/api/download).

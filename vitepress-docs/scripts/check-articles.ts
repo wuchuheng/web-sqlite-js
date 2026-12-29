@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import type { Browser, Locator, Page } from "playwright";
 import type {} from "web-sqlite-js";
+import site from "../package.json" with { type: "json" };
 
-const cdn = "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.1/dist/index.js";
+const cdn = `https://cdn.jsdelivr.net/npm/web-sqlite-js@${site.dependencies["web-sqlite-js"]}/dist/index.js`;
 
 async function checkFile(
   page: Page,
@@ -30,17 +31,20 @@ async function checkFile(
   }
 }
 
-async function assertClosed(page: Page) {
-  assert.deepEqual(
-    await page.evaluate(() => Object.keys(window.sqlite ?? {})),
-    [],
+async function assertInspectable(page: Page, name?: string) {
+  const databases = await page.evaluate(() => Object.keys(window.sqlite ?? {}));
+  assert.equal(
+    databases.length,
+    1,
+    page.url() + " must expose its live connection",
   );
+  if (name) assert.equal(databases[0], name);
 }
 
 async function ready(page: Page) {
   await page.locator("form button:enabled").first().waitFor();
   assert.equal(await page.locator("output").innerText(), "");
-  await assertClosed(page);
+  await assertInspectable(page);
 }
 
 async function checkNotes(page: Page) {
@@ -94,9 +98,48 @@ async function checkNotes(page: Page) {
   );
 }
 
+async function checkSteps(page: Page) {
+  await page.goto("/tutorials/steps");
+  const lesson = page.locator(".lesson");
+  const app = lesson.frameLocator("iframe");
+  const marker = "Steps " + randomUUID();
+  for (let step = 1; step <= 3; step++) {
+    if (step > 1) await lesson.locator("#step-" + step).click();
+    const file = "/steps/" + step + ".html";
+    await lesson.locator(`iframe[src="${file}"]`).waitFor();
+    await lesson.getByRole("button", { name: "index.html" }).click();
+    assert.equal(
+      (await lesson.locator("pre:visible code").innerText()).trim(),
+      readFileSync(new URL("../public" + file, import.meta.url), "utf8").trim(),
+    );
+    if (step === 1) await app.getByText("No notes yet.").waitFor();
+    if (step === 2) {
+      await app.getByLabel("Note", { exact: true }).fill(marker);
+      await app.getByRole("button", { name: "Save" }).click();
+      await app.getByText(marker).waitFor();
+      await app.locator("button:enabled").waitFor();
+    }
+  }
+  await app.getByRole("checkbox").click();
+  await app.locator("input:checked:enabled").waitFor();
+  await lesson.locator("#step-2").click();
+  await lesson.locator('iframe[src="/steps/2.html"]').waitFor();
+  await app.getByText(marker).waitFor();
+  assert.equal(await app.getByRole("checkbox").count(), 0);
+  await lesson.locator("#step-3").click();
+  await app.locator("input:checked:enabled").waitFor();
+  await page.reload();
+  await app.locator("input:checked:enabled").waitFor();
+  assert.deepEqual(
+    (await app.locator("li").allInnerTexts()).map((t) => t.trim()),
+    [marker],
+  );
+}
+
 async function checkTasks(page: Page) {
   await page.goto("/labs/todos.html");
   await ready(page);
+  await assertInspectable(page, "tutorial-tasks");
   const input = page.getByLabel("Tasks");
   await input.fill("Pack, Find map");
   await page.getByText("Add batch").click();
@@ -167,9 +210,15 @@ export async function checkChapter(page: Page, relational: boolean) {
   const read = page.getByRole("button", { name: "Read notes", exact: true });
   const rows = page.locator("main ol li");
 
+  await ready(page);
+  await assertInspectable(page, relational ? "article-books" : "article-notes");
   assert.equal(await rows.count(), 0);
   if (relational) await book.fill("Coast");
   await note.fill(marker);
+  await read.click();
+  await ready(page);
+  assert.equal(await note.inputValue(), marker);
+  assert.equal(await rows.count(), 0);
   await save.click();
   await rows.filter({ hasText: marker }).waitFor();
   await ready(page);
@@ -190,7 +239,7 @@ export async function checkChapter(page: Page, relational: boolean) {
       .locator("output")
       .filter({ hasText: /CHECK constraint/i })
       .waitFor();
-    await assertClosed(page);
+    await assertInspectable(page);
     await read.click();
     await page
       .locator("output")
@@ -199,11 +248,17 @@ export async function checkChapter(page: Page, relational: boolean) {
     await ready(page);
     // The LEFT JOIN would expose an orphan notebook as "Ghost · (empty)".
     assert.deepEqual(await rows.allInnerTexts(), expected);
+    assert.deepEqual(
+      await page.evaluate(() =>
+        window.sqlite!["article-books"]!.query("SELECT name FROM notebooks"),
+      ),
+      [{ name: "Coast" }],
+    );
   }
 
   await page.reload();
-  await read.click();
   await rows.filter({ hasText: marker }).waitFor();
+  await read.click();
   await ready(page);
   assert.deepEqual(await rows.allInnerTexts(), expected);
 }
@@ -237,6 +292,7 @@ export async function checkArticles(browser: Browser, baseURL: string) {
     } finally {
       await demo.close();
     }
+    await checkSteps(page);
     await checkTasks(page);
     await checkBackup(page);
     await page.goto("/labs/cdn-notes.html");

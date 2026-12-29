@@ -1,61 +1,90 @@
 ---
-description: Save a note in Next.js, display the bound SQLite query result and read the same row after a browser reload.
+description: Use web-sqlite-js/react in Next.js to save a field note, refresh the list and read the saved row after a browser reload.
 ---
 
 # How to Use SQLite in Next.js
 
-_Web SQLite project · 29 December 2026 · web-sqlite-js 2.6.1 · Next.js 16.1.6 · Chromium 143_
+You saved a note in the browser. When Next.js sends a fresh copy of the page, where does the note come from?
 
-The browser has the user's local file. The Next.js server can still send the heading, inputs and empty list. Move the database import into the action that runs after hydration.
+In this React Client Component, type a phrase you’ll recognize and choose **Save**. Once it appears, choose **Reload** above the form.
+
+<LiveExample src="/demos/react.html" name="Next.js field notes" />
+
+The input starts empty and your saved words come back in the list. Those two parts of the page come from different places.
+
+## What the server can send
+
+Next.js can send the heading, the input and the disabled buttons. Only the browser can open your local file. After React attaches to that HTML, a step called hydration, [`SqlProvider`](/frameworks/next#provider) from `web-sqlite-js/react` opens the file. Look at the hooks in its child.
+
+```ts
+const db = useDb();
+const list = useQuery<{ body: string }>(select);
+const add = useExec<string>(insert);
+```
+
+`db.loading` keeps the buttons disabled while the file opens. While [`useQuery`](/frameworks/next#query) waits for the initial read, `list.rows` is `undefined`. The JSX uses `list.rows?.map(...)`, so there’s nothing to render yet. When the read completes, each saved row supplies a `body` for the list.
+
+Follow **Read notes** in the diagram. It can repeat the query without submitting the form. If the list failed to refresh after a write, try this button first to avoid a duplicate insert.
+
+![Save inserts High tide and refreshes the list. Read notes runs only the select.](/diagrams/note-events.svg)
+
+The example above runs the client code. To see the server response and test navigation, put the same component on a route in your Next.js app.
 
 ## Prepare the page
 
-Use a TypeScript App Router project with an `app/layout.tsx`. Add the headers in `next.config.ts` or `next.config.mjs`, then restart the dev server. Put the files below in `app/notes/`. Use `src/app/notes/` if your project has a `src` root.
+Use a TypeScript App Router project with `app/layout.tsx`. If your app uses a `src` folder, put the files below under `src/app/`. Install Web SQLite in the project.
 
 ```bash
-npm install web-sqlite-js@2.6.1
+npm install web-sqlite-js
 ```
 
-[Quick Start for Next.js App Router](/getting-started?setup=next#setup-http-headers) shows where to put these response headers. Check the HTML document over HTTPS or localhost. `window.crossOriginIsolated` must be `true`.
+Add [the Next.js headers](/getting-started?setup=next#setup-http-headers) in `next.config.ts` or `next.config.mjs` and restart the dev server. Open the app on localhost or over HTTPS.
+
+::: details How do I know the headers are working?
+
+Check the HTML response for both headers. In the browser console, `window.crossOriginIsolated` should be `true`.
 
 ```http
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-![A form action opens SQLite in the browser, runs a SELECT against the OPFS file and closes before the view updates](/diagrams/note-events.svg)
+:::
 
-The page owns the displayed list. Each action opens the local file, runs the SQL and closes its own connection. This trades extra startup work for simple cleanup in a single-form example.
+## Put the SQL next to the route {#write-the-database-function}
 
-## Write the database function
-
-Create `app/notes/store.ts` beside the component. The import stays inside the function until someone uses the form.
+Create `app/notes/store.ts`. This module defines the file name, the initial table and the two statements. Your local site has its own [origin](/storage#local-storage) and starts with its own copy of `article-notes`.
 
 <<< ./examples/notes.ts
 
-## Render the result
+## Open the file on the client {#render-the-result}
 
-Replace `app/notes/page.tsx` with this component.
+Save the following page as `app/notes/page.tsx`. Keep `"use client";` at the top. [`useExec<string>`](/frameworks/next#exec) returns the `add` function. Each call binds one string to the insert. Submit in the browser so the handler can reach the local file.
 
-```tsx
-"use client";
-
-<!--@include: ./examples/React.tsx-->
+```ts
+if (entry) await add(String(entry.get("body") ?? ""));
+await list.refresh();
 ```
 
-Keep `"use client"` at the top of the page. Its initial render uses the same empty rows on the server and browser. The dynamic import runs only when the hydrated form receives an event. A Server Action would run in a different environment from this profile's OPFS.
+The first call waits for the insert to commit. The second reads the saved rows back into React.
 
-With form data, `notes` binds the submitted text to `?` and inserts it. With no argument it skips the insert. In both cases the final query reads the rows in ID order. [Parameter binding](/essentials#parameter-binding) keeps quotes in the text from changing the SQL.
+::: details app/notes/page.tsx
 
-## Save once, read twice
+<<< ./examples/React.tsx
 
-Open `/notes` and wait for hydration before typing. Type `High tide` with a unique suffix, click **Save** once and wait for it to appear. Reload the same URL in the same profile. The list starts empty. Click **Read notes** twice. Your entry should appear exactly once.
+:::
 
-![Field notes after a read shows High tide once under the empty input](/articles/notes-result.png)
+::: details TypeScript cannot resolve web-sqlite-js/react
 
-The screenshot uses the [plain HTML version](/blog/cdn-sqlite) with [optional styling](/labs/field.css). The empty input after reload and the saved row below it come from different places. Only the database knows the saved text.
+Set `compilerOptions.moduleResolution` to `"bundler"` in `tsconfig.json`.
 
-If Save reports an error, choose **Read notes** before retrying. A commit can succeed even when the next query fails. Check the [reload experiment](/blog/sqlite-after-reload) for an independent test.
+:::
+
+## Compare the response with the page {#save-once-read-twice}
+
+Open `/notes` and save a new phrase. Reload the same URL. In the browser’s Network panel, open the response for the HTML document. Look for **Field notes**, then for your phrase. The heading should be in the response. Your phrase should appear in the rendered list once the browser has read it from SQLite.
+
+You can inspect the row directly in [Web SQLite DevTools](/devtools) under **article-notes → Tables → notes**.
 
 ## Leave the page and return
 
@@ -68,6 +97,6 @@ If your app also has a home route at `/`, place these two links in the existing 
 </nav>
 ```
 
-Click **Home**, return through **Notes**, then choose **Read notes**. Client navigation can replace the component. The saved row should still be there. If the server reports a missing browser API, check that `openDB` is reached only after a form event.
+Choose **Home**, then **Notes**. When the page unmounts, its provider closes the connection. On your return it reopens the file and the query fills the list. The row should be there without another submit.
 
-**Next** · [How to Use a Local Relational Database in Next.js](/blog/next-relational) · [The Next.js chapter](/frameworks/next)
+[Add a notebook and test the route with data from two tables](/blog/next-relational).

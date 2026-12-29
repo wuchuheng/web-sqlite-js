@@ -1,0 +1,89 @@
+`useExec` returns an async function. Declare it beside your queries. SQLite runs the statement only when you call the function, so a render or a keystroke cannot add a task on its own.
+
+#### 1. One value · Add a task {#exec-single}
+
+The form starts with one field. Give `useExec` the type of its value. The returned function takes one string and binds it to the `?`.
+
+```ts
+const add = useExec<string>(
+  "INSERT INTO todos(title) VALUES (?)",
+);
+
+async function onAdd(title: string) {
+  await add(title);
+  await Promise.all([list.refresh(), latest.refresh()]);
+}
+```
+
+Submit `Sam's map`. The apostrophe stays in the title because SQLite receives the text separately from the SQL. After `await add("Sam's map")`, refresh the list and the **Latest** label to show the saved row.
+
+#### 2. A tuple · Rename a task {#exec-tuple}
+
+Now let the user edit a row. You need the new title and the ID of the selected task. Write their types in the order of the two placeholders.
+
+```ts
+const rename = useExec<[string, number]>(
+  "UPDATE todos SET title = ? WHERE id = ?",
+);
+
+async function onRename(id: number, title: string) {
+  const result = await rename(title, id);
+  if (Number(result.changes) === 0) return;
+  await Promise.all([list.refresh(), latest.refresh()]);
+}
+```
+
+For task 7, call `await rename("Trail map", 7)`. The tuple describes **two separate arguments**. TypeScript catches a missing ID or a reversed argument order. If someone already deleted the task, the update matches zero rows.
+
+#### 3. Dynamic SQL · Add or edit in one form {#exec-dynamic}
+
+The form now has two modes. A new task has no ID. An existing task has one. Pass a function to `useExec` so it can choose the statement when the user submits the form.
+
+```ts
+const saveTask = useExec((title: string, id?: number) => {
+  if (id === undefined) {
+    return {
+      sql: "INSERT INTO todos(title) VALUES (?)",
+      params: [title],
+    };
+  }
+  return {
+    sql: "UPDATE todos SET title = ? WHERE id = ?",
+    params: [title, id],
+  };
+});
+```
+
+In the submit handler, call `await saveTask("Buy tickets")` to insert or `await saveTask("Collect tickets", 7)` to update task 7. TypeScript infers both arguments from the function. Pass values in `params` so the SQL stays fixed in each branch. Refresh the affected queries once the write succeeds.
+
+Each call resolves with the [SQLite write result](/api/exec). Catch a rejected write in the handler and keep the draft. If the write succeeded but a refresh failed, retry the reads alone. Submitting the same title again would fail the unique constraint.
+
+::: details What if the SQL has no parameters?
+A button that always adds the same reminder can call the function with no arguments.
+
+```ts
+const remind = useExec(
+  "INSERT INTO todos(title) VALUES ('Pack water')",
+);
+
+async function onRemind() {
+  await remind();
+  await Promise.all([list.refresh(), latest.refresh()]);
+}
+```
+
+This table requires unique titles. A second click rejects if the first reminder still exists.
+:::
+
+::: details Can I bind parameters by name?
+For a longer statement, name the placeholders and return an object with matching keys. Include the SQL prefix in each key.
+
+```ts
+const renameById = useExec((id: number, title: string) => ({
+  sql: "UPDATE todos SET title = $title WHERE id = $id",
+  params: { $id: id, $title: title },
+}));
+```
+
+Call `await renameById(7, "Trail map")`. SQLite matches the values by name, so the order of the object keys doesn't matter.
+:::

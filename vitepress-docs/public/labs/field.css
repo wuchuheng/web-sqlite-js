@@ -1,21 +1,21 @@
 body {
   margin: 0;
   font:
-    17px/1.5 system-ui,
+    15px/1.5 system-ui,
     sans-serif;
-  background: #f8f5ed;
+  background: #f7f4ec;
   color: #153c34;
 }
 main {
   max-width: 48rem;
-  margin: 2rem auto;
-  padding: 0 1.5rem;
+  margin: 1.25rem auto;
+  padding: 0 1.2rem;
 }
 h1 {
   font:
-    600 2rem/1.1 Georgia,
+    600 1.55rem/1.1 Georgia,
     serif;
-  margin: 0 0 1rem;
+  margin: 0 0 0.8rem;
 }
 form {
   display: flex;
@@ -51,6 +51,7 @@ button[type="button"] {
   cursor: wait;
 }
 output,
+p,
 li {
   overflow-wrap: anywhere;
 }
@@ -66,4 +67,38 @@ li {
   background: white;
   padding: 0.7rem 1rem;
   border-left: 4px solid #e99851;
+}
+input:not([type="checkbox"]),
+select,
+button {
+  min-height: 40px;
+}
+input[type="checkbox"] {
+  accent-color: #186044;
+  flex: none;
+}
+label {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  overflow-wrap: anywhere;
+}
+
+:root[data-theme="dark"] body {
+  background: #1c211f;
+  color: #eef6ed;
+}
+:root[data-theme="dark"] :is(li, input, select) {
+  background: #293630;
+  color: inherit;
+}
+:root[data-theme="dark"] button[type="button"] {
+  background: #36574a;
+  color: inherit;
+}
+:root[data-theme="dark"] output {
+  color: #ffa590;
+}
+:root[data-theme="dark"] a {
+  color: #9eddb2;
 }

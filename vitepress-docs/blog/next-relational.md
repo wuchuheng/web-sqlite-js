@@ -1,51 +1,65 @@
 ---
-description: Join notebooks and notes in Next.js. Commit two related writes together and detect a failed rollback with a LEFT JOIN.
+description: Use a SQLite transaction in Next.js to save a notebook and its note together, then test rollback with a LEFT JOIN.
 ---
 
 # How to Use a Local Relational Database in Next.js
 
-_Web SQLite project · 29 December 2026 · web-sqlite-js 2.6.1 · Next.js 16.1.6 · Chromium 143_
+Your Next.js page needs to show each note beside its notebook name. Both tables live in the browser. Where should you join them?
 
-Should a Server Component fetch your notebook names? The data in this example lives in local OPFS. The join belongs in the same browser operation as the write so it sees exactly what that tab committed.
+In this React Client Component, save `High tide` in a new notebook called `Coast`. Pick another name if Coast exists. Keep the notebook name, change the note to `Sea mist` and save again.
 
-Start with [How to Use SQLite in Next.js](/blog/next-sqlite). Keep the working form and its hosting headers. This exercise opens a separate `article-books` file so the first example remains intact.
+<LiveExample src="/demos/react-books.html" name="Next.js notebooks" />
 
-## One notebook, many notes
+## Where the join runs {#one-notebook-many-notes}
+
+Choose **Reload** above the form. Look for `Coast · High tide` and `Coast · Sea mist`. The browser reads one notebook and two notes. The two notes share a notebook ID, shown here as 7.
 
 ![Notebook 7 named Coast links to two notes through notebook_id 7](/diagrams/notebook-join.svg)
 
-The IDs are illustrative. A notebook has a unique name. Each note has its own ID and a required `notes.notebook_id` that references the notebook. Enabling foreign keys on every connection lets SQLite reject a missing parent.
+The client runs this [query](/frameworks/next#query) under `SqlProvider` once the browser opens the file.
 
-## Save the pair
+```ts
+const list = useQuery<{ body: string }>(select);
+```
 
-Keep `app/notes/page.tsx` from the first article. Add this input inside the form immediately before the note field.
+`select` now combines the two columns and names the result `body`. React reads `list.rows` and renders `text.body` for each match. The first value is already `Coast · High tide` by the time it reaches JSX.
+
+In [Web SQLite DevTools](/devtools), check **article-books → Tables**. Compare the `id` for Coast in `notebooks` with `notebook_id` in both `notes` rows.
+
+## Can a failed save leave a notebook? {#prove-the-relationship-and-the-rollback}
+
+Enter a new notebook name such as `Ghost`, clear **Note** and choose **Save**. Look for a `CHECK` error. The transaction failed before the handler could request fresh rows, so React still shows the previous list.
+
+What would an empty notebook look like? The `LEFT JOIN` starts from all notebooks, keeping even those with no matching notes. The query would display **Ghost · (empty)**.
+
+Choose **Read notes** and wait for the error to clear. Both Coast notes should remain and there should be no Ghost row. If the read itself fails, repeat just the read. Submitting a valid note twice could save two copies.
+
+## Give the Client Component a transaction {#save-the-pair}
+
+The embedded form lets you test SQLite. To try a Next.js route change, start with the [App Router form](/blog/next-sqlite). Keep the headers, the `"use client";` directive and the `SqlProvider` on the page.
+
+Replace `app/notes/store.ts` with this store. It opens `article-books` on your local site, leaving the earlier `article-notes` file intact.
+
+::: details app/notes/store.ts
+
+<<< ./examples/books.ts
+
+:::
+
+In `app/notes/page.tsx`, add the notebook input before the note field.
 
 ```html
 <input name="book" aria-label="Notebook" placeholder="Notebook" />
 ```
 
-Keep the input inside the client form and preserve `"use client"`. Submitting a server form would move the work away from the file. The existing submit handler captures both values for the local transaction.
+Prepare [`useTransaction`](/frameworks/next#transaction) from `web-sqlite-js/react` beside `useQuery` in the child component. The form sends the two bound values to SQLite in the browser.
 
-Replace `app/notes/store.ts` with the following code. Keep the exported function name so the component can call it unchanged.
+<!--@include: ./examples/write-pair.txt-->
 
-<<< ./examples/books.ts
+The first insert creates or reuses a notebook. The second finds its ID and writes the note. Let an error leave the callback so the [transaction rolls back](/transactions#rollback).
 
-The [transaction](/transactions#commit) first creates the notebook or keeps the one with that name. The second statement uses `INSERT … SELECT` to look up its ID. Both statements use `tx`, and the outer query waits for commit. The `finally` block closes this action's connection on success and on error.
+## Leave the route and come back
 
-The client component calls `setRows` with the joined strings after the query. Navigating away can discard that state. After returning, **Read notes** rebuilds it from the browser's file. A server cache refresh alone cannot query OPFS.
+In your app at `/notes`, save a new notebook and note. Wait for the joined row. Follow the [Home and Notes links](/blog/next-sqlite#leave-the-page-and-return) through `next/link`.
 
-## Prove the relationship and the rollback
-
-1. Enter `Coast` as the notebook and `High tide` as the note. Save. Keep the notebook name, change the note to `Sea mist` and save again. On an empty run you should see the two rows below.
-2. Enter a **new** notebook name such as `Ghost` and clear the note. Save. The second insert fails the nonblank `CHECK` constraint. Leave the error visible until the operation finishes.
-3. Click **Read notes**. Then reload the same page and click **Read notes** again. Neither an empty `Ghost` notebook nor a third note should appear.
-
-![The joined result contains Coast twice, once for High tide and once for Sea mist](/articles/books-result.png)
-
-The result shown here comes from the [standalone form](/blog/cdn-relational). A plain inner join would hide a notebook left behind by a partial write. The `LEFT JOIN` makes that failure visible as `Ghost · (empty)`. This is why re-reading after the error matters.
-
-Open `/notes` and wait for hydration before typing. To test a client transition, use Link from `next/link` in your layout to visit another route and return. Select **Read notes** again. The stored list should match even if the page component was recreated.
-
-Keep the read separate from Save. If the transaction committed but the joined query failed, retrying Save would append another note.
-
-[The Next.js chapter](/frameworks/next) · [Build the notes app](/tutorials/notes) · [Test a rollback](/transactions#rollback)
+When the page unmounts, its provider closes the connection. On your return, the provider opens the same file and the page reads the join again. Look for the notebook name beside the note without another submission.

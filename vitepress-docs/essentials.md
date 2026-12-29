@@ -4,20 +4,13 @@ description: Create, read, update and delete SQLite rows in JavaScript. Bind SQL
 
 # Working with SQLite
 
-Learn the four common operations on a row, often called **CRUD**. You'll create Alice's contact, read it, update her email and delete the contact.
+Alice has a new work email. Update her contact, check what changed and remove the contact when you’re done. You’ll practice the four operations often called **CRUD** — create, read, update and delete.
 
 ## Open and close a database {#open-and-close}
 
 [`openDB`](/api/open-db) takes a database name and returns a promise. Use `await` to get the connection before running SQL. In the code below, `db` is that connection and `users` is a table inside it.
 
-| Task         | SQL      | JavaScript result                            |
-| ------------ | -------- | -------------------------------------------- |
-| Create a row | `INSERT` | `db.exec` returns write metadata             |
-| Read rows    | `SELECT` | `db.query` returns an array                  |
-| Update a row | `UPDATE` | `db.exec` reports how many rows matched      |
-| Delete a row | `DELETE` | `db.exec` reports how many rows were deleted |
-
-In an app, share one connection until you're done and then await `db.close()`. Opening `address-book` and `address-book.sqlite3` at the same time would open the same database twice and cause a [duplicate-open error](/troubleshooting#duplicate-open).
+Share the connection until you’re done and then await `db.close()`. Both `address-book` and `address-book.sqlite3` refer to the same database. [Opening it twice](/troubleshooting#duplicate-open) in one window fails.
 
 In [Quick Start](/getting-started#usage), the app waits for the insert to finish before it reads Alice. A worker runs both statements. The database file stays in [the browser’s private storage](/storage).
 
@@ -25,7 +18,11 @@ In [Quick Start](/getting-started#usage), the app waits for the insert to finish
 
 ## Run all four operations {#execute}
 
-After [setting up the headers](/getting-started#setup-http-headers), replace your Vite entry module with this complete example. The [temporary table](https://www.sqlite.org/tempfiles.html#temp_databases) belongs to this connection. It disappears on close, so you can repeat the exercise without changing the saved user in Quick Start.
+In your [configured Vite project](/getting-started#setup-http-headers), replace the entry module with the example below. It uses a [temporary table](https://www.sqlite.org/tempfiles.html#temp_databases) that disappears when the connection closes. The original contact from Quick Start stays intact.
+
+Watch the email address in the console. The same lookup runs three times, first on the new contact, then after the update and finally after the delete.
+
+The `WHERE id = ?` condition limits each change to one contact. Without a `WHERE` clause, an update or delete affects every row in the table.
 
 ```js
 import openDB from "web-sqlite-js";
@@ -69,7 +66,7 @@ try {
 }
 ```
 
-Compare the three console entries. Each call to `findAlice()` runs a fresh query.
+The second lookup should show the work address. The last one should give you an empty array, because Alice’s row is gone.
 
 | Console label | Rows                                |
 | ------------- | ----------------------------------- |
@@ -77,7 +74,16 @@ Compare the three console entries. Each call to `findAlice()` runs a fresh query
 | After update  | `[{ email: "alice@work.example" }]` |
 | After delete  | `[]`                                |
 
-The `WHERE id = ?` condition limits each change to one contact. Without a `WHERE` clause, an update or delete affects every row in the table.
+::: details Match each operation to its SQL and return value
+
+| Task         | SQL      | JavaScript result                            |
+| ------------ | -------- | -------------------------------------------- |
+| Create a row | `INSERT` | `db.exec` returns write metadata             |
+| Read rows    | `SELECT` | `db.query` returns an array                  |
+| Update a row | `UPDATE` | `db.exec` reports how many rows matched      |
+| Delete a row | `DELETE` | `db.exec` reports how many rows were deleted |
+
+:::
 
 ## Parameter binding {#parameter-binding}
 

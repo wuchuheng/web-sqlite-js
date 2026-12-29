@@ -4,7 +4,9 @@ description: Look up web-sqlite-js methods for opening a browser database, bindi
 
 # API Reference
 
-Choose a task to see a signature, a runnable module and failure cases. These examples use the [2.6.1 core package](/getting-started) and run in the browser.
+Start with [`openDB`](/api/open-db) to open a file in the browser. Use [`db.exec`](/api/exec) to save a change and [`db.query`](/api/query) to read rows. Each method below has a runnable example.
+
+For a component, use the [framework API index](/frameworks/#operations) to find a hook or Angular service method with a working example.
 
 ## Method index {#dbinterface}
 
@@ -38,16 +40,20 @@ These methods work without the [Chrome extension](/devtools). Development versio
 
 ## window.sqlite {#window-sqlite}
 
-Read the current window's connections in the console or through [DevTools](/devtools). Both `openDB("users")` and `openDB("users.sqlite3")` use the key `users`. Only one of them can be open at a time in the same window. Each iframe has its own collection.
+To see which databases are open, run this in the console of the window or iframe that opened them.
 
 ```js
-const db = window.sqlite?.["users"];
-if (db) console.table(await db.query("SELECT 1 AS ok"));
+Object.keys(window.sqlite ?? {});
 ```
 
-The registry reserves each name as soon as opening starts. Only a successful open adds an entry. The name remains reserved until the worker confirms close.
+Each iframe has its own collection. If the list is empty, check the console's frame selector or open [Web SQLite DevTools](/devtools). A closed database disappears from the list even when its file is still on disk.
 
-Each snapshot is read-only. Its values are the actual application connections, so SQL writes and calls to `close()` affect the application. To see later changes, read `window.sqlite` again. Listeners can subscribe before the first import.
+`openDB("users")` and `openDB("users.sqlite3")` share the key `users`. Only one can open at a time in this window. The name is reserved during opening, appears in the list on success and becomes available again when the worker confirms close.
+
+If you see `users`, try `await window.sqlite["users"].query("SELECT 1 AS ok")`. The collection is a read-only snapshot, but each value is a **live connection**. Writes and calls to `close()` affect the app.
+
+::: details Track opens and closes
+Read `window.sqlite` again after each event to get the latest list. You can subscribe before the first import.
 
 | Event on `window`   | When it fires                                             | What to read                                     |
 | ------------------- | --------------------------------------------------------- | ------------------------------------------------ |
@@ -80,6 +86,7 @@ const stop = watchDatabases(console.log);
 ```
 
 If another script already owns `window.sqlite`, the library leaves it untouched and skips these events. The legacy `window.__web_sqlite.databases["users.sqlite3"].db` and `onDatabaseChange` interface remain available.
+:::
 
 ## ReleaseConfig {#releaseconfig}
 

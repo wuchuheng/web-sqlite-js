@@ -19,8 +19,10 @@ Create a development copy, run the migration and optional seed, then switch to t
 
 ## Example
 
+Watch for `dev` in the console. That confirms the app switched to the new copy. This example deliberately calls [`rollback`](/api/rollback) in `finally`, so the second log shows the original version, `0.0.0`.
+
 <!--@include: ../.vitepress/api/DevelopmentCopy.md-->
 
-The [rollback](/api/rollback) restores the original schema. Formal versions use the [migration history](/releases#usage) supplied to `openDB`.
+To make a tested change available to every installation, add it to the [migration history](/releases#usage) supplied to `openDB`.
 
 [All methods](/api#dbinterface) · [Set up your app](/getting-started#setup-http-headers)

@@ -1,0 +1,101 @@
+### useDb · Wait for the database {#db}
+
+Call `useDb()` inside a component under `SqlProvider`. The provider opens the file once and shares the connection with its children. You can show its status above the form.
+
+```tsx
+import { useDb } from "web-sqlite-js/react";
+
+function DatabaseStatus() {
+  const { sqlite, loading, error } = useDb();
+  if (loading) return <p>Opening the database…</p>;
+  if (error) return <p role="alert">{error.message}</p>;
+  return sqlite ? <p>Ready to save</p> : null;
+}
+```
+
+On success, `sqlite` is the shared database. The form tracks a pending submit separately with `useState`.
+
+### useQuery · Render a list {#query}
+
+Start with a list that can read the tasks you saved. `useQuery` is a React hook. It runs the query and updates the component when the rows arrive. Call it at the top of `Tasks`, inside the provider.
+
+```tsx
+import { useQuery } from "web-sqlite-js/react";
+
+type Todo = { id: number; title: string };
+
+function Tasks() {
+  const list = useQuery<Todo>("SELECT id, title FROM todos ORDER BY id");
+
+  if (list.loading) return <p>Reading tasks…</p>;
+  if (list.error) return <p role="alert">{list.error.message}</p>;
+
+  return (
+    <ol>
+      {list.rows?.map((task) => <li key={task.id}>{task.title}</li>)}
+    </ol>
+  );
+}
+```
+
+`Todo` describes **one row**. `useQuery` runs a read-only statement when the component mounts in the browser. Before the first result, `rows` is `undefined`. A successful read gives you a `Todo[]`, including `[]` for an empty table.
+
+To filter by a prop, replace the declaration with this one. `afterId` is a number supplied by the parent.
+
+```tsx
+const list = useQuery<Todo>(
+  "SELECT id, title FROM todos WHERE id > ? ORDER BY id",
+  [afterId],
+);
+```
+
+React can render the same component many times. The hook reads again when the SQL or binding values change. A fresh array containing the same ID reuses the result. Call `await list.refresh()` to reread the current selection.
+
+### useFirst · Show the latest task {#first}
+
+The label beside the form needs one task. Add `useFirst` to the import from `web-sqlite-js/react`. Put this declaration next to `list` inside `Tasks`, before the loading check. Choose which row comes first in SQL.
+
+```tsx
+const latest = useFirst<Todo>(
+  "SELECT id, title FROM todos ORDER BY id DESC LIMIT 1",
+);
+```
+
+In the component’s JSX, distinguish a failed read from a successful read with no match.
+
+```tsx
+<p>
+  Latest: {latest.loading ? "Reading…" :
+    latest.error ? latest.error.message :
+    latest.row?.title ?? "No tasks yet"}
+</p>
+```
+
+`latest.row` starts as `undefined` and becomes a `Todo` or `null`. `latest.refresh()` reruns just this query. A filter on the list won’t affect the label unless you also put it in this query.
+
+### useExec · Three ways to save a task {#exec}
+
+Import `useExec` from `web-sqlite-js/react`. Put the declarations at the top of `Tasks` and call the functions from event handlers.
+
+<!--@include: ./_exec.txt-->
+
+![One submit saves a task. Refreshing both reads updates the list and the latest task.](/diagrams/framework-todos.svg)
+
+### useTransaction · Save a batch {#transaction}
+
+Try `Map, Camera`. If either title is a duplicate, the whole submission should fail. Import `useTransaction` from `web-sqlite-js/react`. Declare the hook in `Tasks` and start the transaction from the handler.
+
+```tsx
+const batch = useTransaction();
+
+async function saveBatch(titles: string[]) {
+  await batch.transaction(async (tx) => {
+    for (const title of titles) {
+      await tx.exec("INSERT INTO todos(title) VALUES (?)", [title]);
+    }
+  });
+  await Promise.all([list.refresh(), latest.refresh()]);
+}
+```
+
+Use `tx` for every statement in the callback. Let errors escape so SQLite can roll back. The outer promise returns the callback’s result after commit. Catch failures in the submit handler. `batch.loading` and `batch.error` describe the action. Both queries refresh only after a successful commit.

@@ -4,7 +4,7 @@ description: Configure COOP and COEP response headers for browser SQLite and ver
 
 # Deployment and HTTP headers
 
-Choose the server that returns your app's **HTML**. It sends two response headers so the browser can isolate the page and enable shared memory. Putting these headers on a database API or in a client-side `fetch` request leaves the page unchanged.
+Your first query works on localhost. After deployment, the same page reports that shared memory is unavailable. Start with the server that returns your app’s **HTML**. It sends two response headers so the browser can isolate the page and enable shared memory. Putting these headers on a database API or in a client-side `fetch` request leaves the page unchanged.
 
 | Where does the page come from?                 | What to configure                                                          |
 | ---------------------------------------------- | -------------------------------------------------------------------------- |
@@ -12,7 +12,9 @@ Choose the server that returns your app's **HTML**. It sends two response header
 | A Node.js server                               | [Next.js](#nextjs) or [Express middleware](#express).                      |
 | A static build or exported site                | The production host, such as [Cloudflare](#cloudflare) or [Nginx](#nginx). |
 
-For example, a Vite app hosted on Cloudflare needs both the [local Vite settings](#vite) and a [published `_headers` file](#cloudflare). [Verify each URL](#verify) after changing its configuration.
+**Check each URL separately.** Open your app and enter `window.crossOriginIsolated` in the browser console. Expect `true`. If it’s `false`, [inspect the document response](#verify).
+
+For a Vite app hosted on Cloudflare, start with [the local settings](#vite). Once the local check passes, [configure the published site](#cloudflare) and repeat the check there.
 
 ::: tip Check external resources
 Cross-origin isolation affects popups and third-party resources. Test sign-in, embedded content, fonts and scripts. A resource blocked by `require-corp` may need to be served locally or with the appropriate CORS or CORP policy. See [MDN's isolation guide](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated).
@@ -24,15 +26,7 @@ Add [`server.headers`](https://vite.dev/config/server-options#server-headers) an
 
 <!--@include: ./.vitepress/ViteHeaders.md-->
 
-Restart the dev server. These settings apply to local development and preview. Configure your production host separately.
-
-## Next.js {#nextjs}
-
-For the Next.js server, add [headers](https://nextjs.org/docs/app/api-reference/config/next-config-js/headers) to `next.config.mjs`. For a static export, set them on the host serving the exported files.
-
-<!--@include: ./.vitepress/quick-start/NextHeaders.md-->
-
-Open the database in the browser, for example in a client-side event handler. The server rendering your page has no access to the visitor's OPFS files.
+Restart the dev server. Check `window.crossOriginIsolated` on its URL. A passing result covers that local page. The browser will check the headers again when you open the deployed app.
 
 ## Cloudflare
 
@@ -45,6 +39,14 @@ For [Workers Static Assets](https://developers.cloudflare.com/workers/static-ass
 ```
 
 Run your app's build and check that `_headers` is next to the published `index.html`. Redeploy the assets, then [verify the production URL](#verify). If Worker code generates the HTML, set the headers on that response in the Worker.
+
+## Next.js {#nextjs}
+
+For the Next.js server, add [headers](https://nextjs.org/docs/app/api-reference/config/next-config-js/headers) to `next.config.mjs`. For a static export, set them on the host serving the exported files.
+
+<!--@include: ./.vitepress/quick-start/NextHeaders.md-->
+
+Open the database in the browser, for example in a client-side event handler. The server rendering your page has no access to the visitor's OPFS files.
 
 ## Nginx
 

@@ -4,7 +4,9 @@ description: Check whether your browser and site support SQLite WebAssembly, Web
 
 # Browser compatibility
 
-Check the browser **on the page that will run SQLite**. A browser can open the demo here and still fail on your own site if the host sends different headers. Run this in the browser console.
+Can someone save a note on their phone and see it after a reload? The quickest way to find out is to [try it on your site](/getting-started#usage). The same browser can pass here and fail on another site if its server sends different headers.
+
+If the database won’t open, run this in your app’s browser console.
 
 ```js
 console.table({
@@ -28,21 +30,27 @@ Look for `true` on every line. These checks show which APIs the page can see. Th
 | `storage`                     | [Test access to the storage directory](/troubleshooting#storage).                             |
 | `gzip`, `worker` or `wasm`    | Check the [required APIs](#required-web-apis) and try a current browser on the target device. |
 
-If every check passes, [write a row](/getting-started#usage), then [read it back after a reload](/storage#check-persistence). Do this with the deployed build as well.
+Page isolation and file access are separate checks. If `isolated` is `true` but `storage` is `false`, start with the browser’s storage settings.
+
+If every check passes, [write a row](/getting-started#usage) and [read it back after a reload](/storage#check-persistence). Repeat this in production.
 
 ## Which browser should I use? {#minimum-browser-versions}
 
-Test the current version of Chrome, Edge, Firefox or Safari on the devices you support. A version number alone cannot confirm availability. Browser policies can restrict storage, and your app's build determines the worker format. Include your actual production bundle in the test, especially if it loads [module workers](https://developer.mozilla.org/en-US/docs/Web/API/Worker/Worker).
+Try the current Chrome, Edge, Firefox or Safari on the devices you support. Browser policies can restrict storage. Test your deployed app so the browser loads the same worker code your users will run, especially if you bundle [module workers](https://developer.mozilla.org/en-US/docs/Web/API/Worker/Worker).
 
-The [Playground](/#practice) and [Quick Start](/getting-started#usage) use `web-sqlite-js@2.6.1`. On the practice page, insert a row, reload and check that the row is still there. To confirm which library and SQLite versions ran, open the console on that page.
+::: details Which browsers passed the example checks?
+
+On Linux with Playwright and Web SQLite 2.7.0, Chromium 143 and Firefox 144 both reopened a development copy after a reload and rolled back to the previous release. In each browser, [`db.download()`](/api/download) and [`db.export()`](/api/export) produced identical bytes. The files contained the expected rows and passed SQLite’s `PRAGMA integrity_check`.
+
+In the same test, Playwright WebKit 26.0 reported `isolated: true` but lacked `navigator.storage.getDirectory`. Test Safari on the device you plan to support.
+
+To see which library and SQLite versions the [Playground](/#practice) is running, open the console on that page.
 
 ```js
 console.table(await window.sqlite["local-demo"].devTool.getInfo());
 ```
 
-We tested `2.6.1` locally with Playwright on Linux. Chromium 143 and Firefox 144 both reopened a development copy after a reload and rolled back to the previous release. In each browser, [`db.download()`](/api/download) saved the same bytes as [`db.export()`](/api/export). Both downloads contained the expected rows and passed SQLite’s `PRAGMA integrity_check`.
-
-In our Playwright WebKit 26.0 environment, `crossOriginIsolated` was true but `navigator.storage.getDirectory` was missing. Check [file access](/troubleshooting#storage) on your target device even if the isolation checks pass.
+:::
 
 ## SharedArrayBuffer and page requirements {#important-security-requirements}
 

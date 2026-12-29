@@ -8,6 +8,8 @@ description: Inspect SQL on the live connection, preserve duplicate aliases and 
 
 Run a script once on the application's connection. The first result set keeps column order and duplicate aliases. Even an empty result includes the column names.
 
+**Writes affect the app.** Finish any open transaction first. If a later statement fails, earlier commits can persist. To make several statements succeed or fail together, include `BEGIN` and `COMMIT` in the same call. The worker rolls back an unfinished transaction and rejects the call.
+
 ## Example
 
 ```js
@@ -25,10 +27,18 @@ try {
 }
 ```
 
-- `rows` contains up to 10,000 rows. If `truncated` is true, narrow the query before exporting.
-- `duration` is in milliseconds. `changes` counts changes during the script, including trigger writes. A rollback does not undo that counter. `lastInsertRowid` appears when the connection's last insert ID changes.
-- **Writes affect the app.** Finish any open transaction first. Include `BEGIN` and `COMMIT` in the same call for atomic changes. The worker rolls back an unfinished transaction and rejects the call.
+Both columns are called `value`. Use the position to tell them apart. Here `result.rows[0][0]` is `7` and `result.rows[0][1]` is `null`.
 
-To stop a live script use `db.devTool.execute(sql, params, { signal: controller.signal })` and call `controller.abort()`. An `AbortError` confirms cancellation. Previously committed statements can persist. Check the database before deciding whether to run a failed write again. Live inspection stops returning rows at 10,000 rows or 8 MiB of values. Live commands and individual snapshot requests time out after 60 seconds. Ordinary app worker requests retain their five-second deadline. Use transactions for bulk writes.
+## Check the result
+
+- `truncated` is true if the result omitted rows to stay within 10,000 rows or 8 MiB of values. Narrow the query or read a large result in [snapshot batches](/api/open-cursor).
+- `changes` counts changes during the script, including trigger writes. A rollback does not undo that counter.
+- `lastInsertRowid` appears when the connection's last insert ID changes. `duration` measures execution time in milliseconds.
+
+## Cancel a script
+
+Pass `{ signal: controller.signal }` as the third argument and call `controller.abort()`. An `AbortError` confirms cancellation. **Check the affected rows before retrying** because the script may already have committed some changes.
+
+Live inspection commands and individual cursor worker requests time out after 60 seconds. Ordinary app worker requests retain their [five-second deadline](/troubleshooting#worker-timeout).
 
 [All methods](/api#dbinterface) · [Set up your app](/getting-started#setup-http-headers)

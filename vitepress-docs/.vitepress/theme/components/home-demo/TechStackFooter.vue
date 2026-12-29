@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from "vue";
+import { chromeStore } from "../../../navigation";
 import ExpectedOutput from "./ExpectedOutput.md";
 import FirstQuery from "./FirstQuery.md";
 
@@ -18,65 +19,45 @@ function watchVideo() {
   <div class="details">
     <section class="example">
       <div>
-        <h2>Your first query</h2>
+        <h2>Save a contact in your app</h2>
         <p>
-          After installing the package,
+          Start with an address book and one contact, Alice.
+          <a href="/getting-started.html#quick-start">Install the library</a>
+          and
           <a href="/getting-started.html#setup-http-headers"
             >set two HTTP headers</a
-          >. Paste this into your app’s JavaScript module to create a table,
-          save a user and read the row back.
+          >. Put this code in your app’s entry module and open the browser
+          console.
         </p>
       </div>
       <div class="vp-doc"><FirstQuery /></div>
       <div>
-        <h3>Expected output</h3>
+        <h3>What the query returns</h3>
         <div class="output"><ExpectedOutput /></div>
-        <a class="link" href="/essentials.html">Try the CRUD tutorial →</a>
+        <p>
+          Now remove both <code>db.exec</code> calls and reload the page. You’ll
+          see Alice again. This time the app only reads the saved row.
+        </p>
+        <a class="link" href="/essentials.html">Change Alice’s email →</a>
         <p><a href="/tutorials/notes.html">Build a notes app →</a></p>
       </div>
-    </section>
-
-    <section>
-      <h2>How it works</h2>
-      <p>
-        Web SQLite (<code>web-sqlite-js</code>) is a JavaScript and TypeScript
-        library. One <a href="/examples/cdn.html">JavaScript file</a> includes
-        the Web Worker and SQLite WebAssembly. It stores the database in the
-        browser’s <a href="/storage.html">Origin Private File System (OPFS)</a>.
-        Data survives page reloads on the same origin in the same browser
-        profile. Clearing site data can remove it.
-      </p>
-      <div class="architecture">
-        <ImagePreviewer mobile="/diagrams/architecture-mobile.svg"
-          ><img
-            src="/diagrams/architecture.svg"
-            width="986"
-            height="185"
-            loading="lazy"
-            alt="Your app sends SQL to a Web Worker and receives results. SQLite runs in the worker and reads and writes a local database file in OPFS."
-        /></ImagePreviewer>
-      </div>
-      <nav class="guides" aria-label="Advanced guides">
-        <a class="link" href="/why.html">Why Web SQLite? →</a>
-        <a class="link" href="/transactions.html">Transactions →</a>
-        <a class="link" href="/releases.html">Schema migrations →</a>
-      </nav>
     </section>
 
     <section class="extension">
       <div>
         <h2>Inspect your database</h2>
         <p>
-          <a href="/devtools.html">Inspect the practice database</a> in Chrome
-          DevTools or read <code>window.sqlite["local-demo"]</code> in the page
-          console.
+          Try it with the row you saved in the playground. Open the SQLite panel
+          in Chrome DevTools,
+          <a href="/devtools.html">select the practice database</a> and look in
+          the <code>users</code> table.
         </p>
         <a
           class="link"
-          href="https://github.com/wuchuheng/web-sqlite-js-devtools#load-the-extension"
+          :href="chromeStore"
           target="_blank"
           rel="noopener noreferrer"
-          >Load the DevTools extension
+          >Install from Chrome Web Store
           <svg
             aria-hidden="true"
             width="16"
@@ -131,6 +112,36 @@ function watchVideo() {
           @error="videoFailed = true"
         ></video>
       </dialog>
+    </section>
+
+    <section>
+      <h2>Where does the data go?</h2>
+      <p>
+        Web SQLite runs SQL in a Web Worker. The worker and SQLite WebAssembly
+        ship in <a href="/examples/cdn.html">one JavaScript file</a>, so your
+        app can run queries without a database server.
+      </p>
+      <p>
+        The database lives in the browser’s
+        <a href="/storage.html">Origin Private File System (OPFS)</a>. Return to
+        the same site in the same browser profile to reopen it. Rows don’t sync
+        across devices, and clearing site data can erase them.
+      </p>
+      <div class="architecture">
+        <ImagePreviewer mobile="/diagrams/architecture-mobile.svg"
+          ><img
+            src="/diagrams/architecture.svg"
+            width="986"
+            height="185"
+            loading="lazy"
+            alt="Your app sends SQL to a Web Worker and receives results. SQLite runs in the worker and reads and writes a local database file in OPFS."
+        /></ImagePreviewer>
+      </div>
+      <nav class="guides" aria-label="Advanced guides">
+        <a class="link" href="/why.html">Why Web SQLite? →</a>
+        <a class="link" href="/transactions.html">Transactions →</a>
+        <a class="link" href="/releases.html">Schema migrations →</a>
+      </nav>
     </section>
 
     <a class="finish" href="/getting-started.html"

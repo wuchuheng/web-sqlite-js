@@ -1,20 +1,35 @@
+"use client";
+
 import { useState } from "react";
-import { notes } from "./store";
+import { SqlProvider, useDb, useQuery, useExec } from "web-sqlite-js/react";
+import { database, releases, select, insert } from "./store";
 
 export default function App() {
-  const [rows, setRows] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  return (
+    <SqlProvider db={database} releases={releases}>
+      <Notes />
+    </SqlProvider>
+  );
+}
+
+function Notes() {
+  const db = useDb();
+  const list = useQuery<{ body: string }>(select);
+  const add = useExec<string>(insert);
+  const [pending, setPending] = useState(false);
+  const busy = db.loading || !!db.error || list.loading || pending;
   const [error, setError] = useState("");
 
   async function run(entry?: FormData) {
-    setBusy(true);
     setError("");
+    setPending(true);
     try {
-      setRows(await notes(entry));
+      if (entry) await add(String(entry.get("body") ?? ""));
+      await list.refresh();
     } catch (reason) {
       setError(String(reason));
     } finally {
-      setBusy(false);
+      setPending(false);
     }
   }
 
@@ -28,15 +43,15 @@ export default function App() {
         }}
       >
         <input name="body" aria-label="Note" placeholder="Note" />
-        <button disabled={busy}>Save</button>
+        <button disabled={busy || !!list.error}>Save</button>
         <button disabled={busy} type="button" onClick={() => run()}>
           Read notes
         </button>
       </form>
-      <output>{error}</output>
+      <output>{db.error?.message ?? list.error?.message ?? error}</output>
       <ol>
-        {rows.map((text, i) => (
-          <li key={i}>{text}</li>
+        {list.rows?.map((text, i) => (
+          <li key={i}>{text.body}</li>
         ))}
       </ol>
     </main>

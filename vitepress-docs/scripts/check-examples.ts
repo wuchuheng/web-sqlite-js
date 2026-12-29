@@ -17,9 +17,11 @@ export async function checkExamples(browser: Browser, baseURL: string) {
     async function check(section: string, expected: unknown[]) {
       const [path, id] = section.split("#");
       await page.goto(`/${path}.html#${id}`);
+      if (section === "transactions#rollback")
+        await page.getByText("Run the complete rollback example").click();
       const code = await page
         .locator(
-          `#${id} ~ .language-js pre code, #${id} ~ div > .language-js pre code`,
+          `#${id} ~ .language-js pre code, #${id} ~ :is(div, details) > .language-js pre code`,
         )
         .first()
         .innerText({ timeout: 5000 });
@@ -88,6 +90,8 @@ export async function checkExamples(browser: Browser, baseURL: string) {
       await versions.getFileHandle("0.0.0.sqlite3");
     });
     await check("storage#check-persistence", [[alice]]);
+    await check("debugging#debug-mode", [[{ body: "Buy milk" }]]);
+    await check("releases#usage", [[{ ...alice, role: "reader" }]]);
     await check("api/open-db#example", [[{ id: 1, ...alice }]]);
     await check("api/exec#example", [1]);
     await check("api/query#example", [[alice]]);

@@ -1,44 +1,80 @@
 ---
-description: Set up Web SQLite in Next.js. Choose a browser entry point, share query results and decide when to close each connection.
+description: Build a Next.js todo app with SqlProvider from web-sqlite-js/react. Save tasks, refresh queries and verify a transaction in the browser.
 ---
 
 # Next.js
 
-The browser has the user's local file. The Next.js server can still send the heading, inputs and empty list. Move the database import into the action that runs after hydration.
+Next.js can send the form before it knows which tasks you’ve saved. Put `SqlProvider` and the hooks from `web-sqlite-js/react` in a Client Component to read those tasks in the browser.
 
-## Start with one form
+## Try the todo app {#todos}
 
-[Quick Start for Next.js App Router](/getting-started?setup=next#setup-http-headers) · [How to Use SQLite in Next.js](/blog/next-sqlite)
+Enter a new title and choose **Add**. Look beside **Latest**, then choose **Reload**. This example runs the React component and shares the React demo’s database.
 
-Use a TypeScript App Router project with an `app/layout.tsx`. Add the headers in `next.config.ts` or `next.config.mjs`, then restart the dev server. Put the files below in `app/notes/`. Use `src/app/notes/` if your project has a `src` root.
+<LiveExample src="/demos/react-todos.html" name="Next.js todo list">
 
-Open `app/notes/page.tsx`. Keep `"use client"` at the top of the page. Its initial render uses the same empty rows on the server and browser. The dynamic import runs only when the hydrated form receives an event. A Server Action would run in a different environment from this profile's OPFS.
+::: code-group
 
-![A browser event opens a local database, reads a list and closes the connection before updating the view](/diagrams/note-events.svg)
+<<< ./examples/React.tsx [page.tsx]
 
-## Share the result
+<<< ./examples/todos.ts [todos.ts]
 
-Place shared client state above the editor and list in the smallest client subtree that needs it. Pass serializable defaults through the server boundary. Create browser resources from client actions, never as a side effect of evaluating a shared module.
+:::
 
-The first example keeps the lifetime small. Each action opens `article-notes`, optionally inserts a bound value, selects the ordered rows and closes in `finally`. Keep one operation in flight for this database. When a shared connection makes sense, open it once in its owner and pass the actions to consumers.
+</LiveExample>
 
-| Event               | What changes                                                  |
-| ------------------- | ------------------------------------------------------------- |
-| Edit the draft      | Only the input changes.                                       |
-| Save                | Insert one row, then replace the displayed list from a query. |
-| Read notes          | Run a fresh query without submitting the form.                |
-| Another view writes | The current list keeps its last result until you read again.  |
+In [Web SQLite DevTools](/devtools), select **todos-react → Tables → todos**. The example keeps its rows on this site. Your own app will have a separate file on its origin.
 
-## Clean up and verify
+## Run it in your project {#start-with-one-form}
 
-A route transition can unmount a page while its save finishes. This example closes in the store's `finally`. Keep any longer-lived connection in a stable client layout and let only that layout own its cleanup.
+```bash
+npm install web-sqlite-js
+```
 
-Open `/notes` and wait for hydration before typing. To test a client transition, use Link from `next/link` in your layout to visit another route and return. Select **Read notes** again. The stored list should match even if the page component was recreated.
+[Set the App Router headers](/getting-started?setup=next#setup-http-headers) in `next.config.ts` or `next.config.mjs` and restart Next.js. To try route navigation, copy both files from [the example](#todos) to `app/tasks/` or `src/app/tasks/`.
 
-Save a distinctive note, reload on the same origin and choose **Read notes**. Verify a single copy. If a refresh fails after a write, retry the read alone. See [persistent storage](/storage) for profile and retention limits.
+## Connect with SqlProvider {#provider}
+
+Keep `"use client"` at the top of `page.tsx`. Wrap `Tasks` in the provider and call the hooks inside `Tasks`.
+
+```tsx
+"use client";
+
+import { SqlProvider } from "web-sqlite-js/react";
+import { releases } from "./todos";
+
+export default function App() {
+  return (
+    <SqlProvider db="todos-react" releases={releases}>
+      <Tasks />
+    </SqlProvider>
+  );
+}
+```
+
+Visit `/tasks` in your app and add an unused title such as `Collect keys`. Follow a link to another route, then come back. Look for `Collect keys` before you touch the form.
+
+::: details Add navigation to a starter app
+If your app has a home page at `/`, import `Link` from `"next/link"` in your root `layout.tsx`. Place `<Link href="/">Home</Link>` and `<Link href="/tasks">Tasks</Link>` beside `{children}` in the layout’s body.
+:::
+
+Now reload the page. The initial HTML and the first client render share the same loading state. After hydration the provider opens the file in this browser, applies the schema from `todos.ts` and lets the two queries read the saved task.
+
+This page owns the connection. When the page unmounts, it closes. A new mount reopens the same file. If several routes need one connection, put the provider in a client wrapper in their shared layout.
+
+::: details TypeScript can’t resolve the React entry
+If TypeScript cannot resolve `web-sqlite-js/react`, set `compilerOptions.moduleResolution` to `"bundler"` in `tsconfig.json`.
+:::
+
+## What runs in the browser? {#share-the-result}
+
+A Server Action can’t open the browser’s local file. Keep the reads and the submit handler inside the Client Component.
+
+<!--@include: ./_react.txt-->
+
+## Verify a rollback {#clean-up-and-verify}
+
+Stay on this page and try `Boots, Map`. Use a fresh first title and a repeated second one. The error leaves the callback, rolling back the first insert. Choose **Refresh**. `Boots` should be missing, with `Camera` still beside **Latest**.
 
 ## Continue
 
-- [How to Use a Local Relational Database in Next.js](/blog/next-relational)
-- [Build the notes app](/tutorials/notes)
-- For the same two operations without a framework, see [plain JavaScript via a CDN](/frameworks/cdn).
+[Save related rows in Next.js](/blog/next-relational). If your React version falls outside the [supported range](/frameworks/#adapters), use the [core API](/api/open-db) in the browser.

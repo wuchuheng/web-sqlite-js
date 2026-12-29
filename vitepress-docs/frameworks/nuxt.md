@@ -1,44 +1,82 @@
 ---
-description: Set up Web SQLite in Nuxt. Choose a browser entry point, share query results and decide when to close each connection.
+description: Build a Nuxt todo app with createSql from web-sqlite-js/vue. Save tasks, refresh queries and verify a transaction in the browser.
 ---
 
 # Nuxt
 
-Nuxt can send the first screen before it knows which browser profile is visiting. Render an empty list on both sides, then let a browser event load the OPFS database.
+In Nuxt, the app can keep a database connection while a page comes and goes. Register `createSql` from `web-sqlite-js/vue` in a Nuxt plugin. Let each page create the queries it needs.
 
-## Start with one form
+## Try the todo app {#todos}
 
-[Quick Start for Nuxt 4](/getting-started?setup=nuxt#setup-http-headers) · [How to Use SQLite in Nuxt](/blog/nuxt-sqlite)
+Add one fresh title and choose **Reload**. Look for it in the list and beside **Latest**. This example runs the Vue component and shares the Vue demo’s file.
 
-Use Nuxt 4 with `<NuxtPage />` in `app/app.vue`. Configure `routeRules` in `nuxt.config.ts` and restart. Put the form and store together under `app/features/notes/`, outside the pages directory.
+<LiveExample src="/demos/vue-todos.html" name="Nuxt todo list">
 
-Open `app/features/notes/FieldNotes.vue`. `<script setup>` can run while rendering on the server. Its initial refs contain deterministic values. Only the hydrated submit or click event reaches `import("web-sqlite-js")` in the store. A server-side data fetch cannot see the user's local file.
+::: code-group
 
-![A browser event opens a local database, reads a list and closes the connection before updating the view](/diagrams/note-events.svg)
+<<< ./examples/Vue.vue [Vue.vue]
 
-## Share the result
+<<< ./examples/todos.ts [todos.ts]
 
-Let the feature component own the refs and pass read-only rows to a list child. Keep only serializable display data in any SSR state you share. Open a database from a client event or a client-only owner.
+<<< ./examples/vue-main.ts [Demo entry]
 
-The first example keeps the lifetime small. Each action opens `article-notes`, optionally inserts a bound value, selects the ordered rows and closes in `finally`. Keep one operation in flight for this database. When a shared connection makes sense, open it once in its owner and pass the actions to consumers.
+:::
 
-| Event               | What changes                                                  |
-| ------------------- | ------------------------------------------------------------- |
-| Edit the draft      | Only the input changes.                                       |
-| Save                | Insert one row, then replace the displayed list from a query. |
-| Read notes          | Run a fresh query without submitting the form.                |
-| Another view writes | The current list keeps its last result until you read again.  |
+</LiveExample>
 
-## Clean up and verify
+To inspect the example’s rows, open [Web SQLite DevTools](/devtools) and select **todos-vue → Tables → todos**. Your Nuxt server’s URL has its own browser storage.
 
-When a page unmounts, a pending operation still owns its connection until its `finally` runs. If you move ownership to a client plugin, descendants should release their listeners on unmount and leave the shared handle to that plugin.
+## Run it in your project {#start-with-one-form}
 
-Open `/notes` and wait for hydration before typing. To test a client transition, use `NuxtLink` in your layout to visit another route and return. Select **Read notes** again. The stored list should match even if the page component was recreated.
+```bash
+npm install web-sqlite-js
+```
 
-Save a distinctive note, reload on the same origin and choose **Read notes**. Verify a single copy. If a refresh fails after a write, retry the read alone. See [persistent storage](/storage) for profile and retention limits.
+Use Nuxt 4 with `<NuxtPage />` in `app/app.vue`. [Set route headers](/getting-started?setup=nuxt#setup-http-headers) in `nuxt.config.ts` and restart Nuxt.
+
+Take **Vue.vue** and **todos.ts** from [the example](#todos). **Demo entry** only mounts the standalone demo.
+
+## Connect with createSql {#provider}
+
+Place `Vue.vue` and `todos.ts` in `app/features/tasks/`. Create `app/plugins/sql.ts` to install the plugin on the Vue app that Nuxt provides.
+
+```ts
+import { createSql } from "web-sqlite-js/vue";
+import { releases } from "~/features/tasks/todos";
+
+export default defineNuxtPlugin((nuxtApp) => {
+  nuxtApp.vueApp.use(createSql("todos-vue", { releases }));
+});
+```
+
+Keep the plugin available during server rendering. The component’s `<script setup>` needs the injected service on both sides. The server can render the loading state. Only the browser opens the file and applies the schema.
+
+Render the component in `app/pages/tasks.vue`.
+
+```vue
+<script setup lang="ts">
+import Tasks from "~/features/tasks/Vue.vue";
+</script>
+
+<template><Tasks /></template>
+```
+
+## Leave the page and return {#share-the-result}
+
+Visit `/tasks` locally and add an unused title such as `Book train`. Follow a `NuxtLink` to another page and come back. Your task should reappear before you do anything else.
+
+::: details Add navigation to a starter app
+If you have a home page at `app/pages/index.vue`, put `<NuxtLink to="/">Home</NuxtLink>` and `<NuxtLink to="/tasks">Tasks</NuxtLink>` beside `<NuxtPage />` in `app/app.vue`.
+:::
+
+With a normal page unmount, the old component’s queries go away. The plugin still belongs to the app. When the component mounts again it asks for fresh rows on that shared connection. Try a full reload too. Even a new app instance can reopen the same file.
+
+<!--@include: ./_vue.txt-->
+
+## Verify a rollback {#clean-up-and-verify}
+
+Try `Boots, Map` with a fresh first title and one you just saved. The duplicate error leaves the callback and rolls back the batch. Choose **Refresh**. Check that `Camera` is still latest and `Boots` is absent.
 
 ## Continue
 
-- [How to Use a Local Relational Database in Nuxt](/blog/nuxt-relational)
-- [Build the notes app](/tutorials/notes)
-- For the same two operations without a framework, see [plain JavaScript via a CDN](/frameworks/cdn).
+[Store related notes in Nuxt](/blog/nuxt-relational). If your Vue version falls outside the [supported range](/frameworks/#adapters), use the [core API](/api/open-db) in the browser.

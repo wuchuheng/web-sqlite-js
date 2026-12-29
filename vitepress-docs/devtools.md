@@ -1,44 +1,104 @@
 ---
-description: Inspect local SQLite tables, run SQL and follow changes in Chrome with the Web SQLite DevTools extension.
+description: Install Web SQLite DevTools from the Chrome Web Store, inspect your first table and run SQL against the database your app has open.
+next: false
 ---
+
+<script setup>
+import { chromeStore } from "./.vitepress/navigation";
+</script>
 
 # Web SQLite DevTools
 
-Use the Chrome extension to compare what your app shows with the rows stored in SQLite. This walkthrough uses the homepage **Playground** so you can inspect a real database without setting up a project.
+See what your app actually saved. Install the extension, open the Playground and follow a new row into the **SQLite** panel in Chrome DevTools.
 
-The extension is optional. You can also inspect a connection in the page console or use [`db.devTool`](/api#db-devtool) to try schema changes.
+<div class="devtools-actions">
+  <a :href="chromeStore" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-chrome" aria-hidden="true"></i> Install from Chrome Web Store <span aria-hidden="true">↗</span></a>
+  <a href="/#practice">Open Playground</a>
+</div>
 
-## Load the Chrome extension
+## Inspect your first table {#load-the-chrome-extension}
 
-This walkthrough uses the [unpacked Web SQLite DevTools 2.0.1](https://github.com/wuchuheng/web-sqlite-js-devtools#readme) with the [Playground](/#playground), which runs `web-sqlite-js@2.6.1`. The [Chrome Web Store build](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) may have different controls. Enable one copy of the extension at a time. The launcher uses `build/` and the Vite development server writes to `build-dev/`.
+1. In the Chrome Web Store, select **Add to Chrome** and confirm installation.
+2. Open the [Playground in practice mode](/#practice). If it was already open, reload the tab. Leave the page open.
+3. Open Chrome DevTools, choose **SQLite**, then select **local-demo → Tables → users**. On a fresh visit, look for `foo` and `bar` in both the Playground and the panel. If you’ve been here before, you may see your earlier rows too.
 
-If you run `./start-chromuim.sh` from the extension checkout, Chromium opens the practice page directly. If it reuses an existing process for that profile, reload the extension in `chrome://extensions`, then close and reopen DevTools. Opening **SQLite** tries to restore a missing page connection once. If the connection is still missing, check site access and reload the inspected page.
+[No database listed?](#why-is-the-database-missing) The extension shows open connections in the inspected tab. You can also [inspect the connection in the console](#inspect-the-live-connection) without installing the extension.
 
-Open **Settings** with **Ctrl+/** or **⌘+/**. **About** shows the extension version. Use the sun or moon button to switch themes. The panel remembers your choice.
+## Check a saved row {#inspect-a-table}
 
-**Open databases** shows each connection's current version and the size of its active SQLite file. The creation time comes from the initial version in the local release history. Historical copies and metadata are excluded from the size.
-
-## Inspect a table
-
-1. In the [Playground](/#playground), choose **Try it live**. If you already see **Replay demo**, you are in practice mode.
-2. Open Chrome DevTools, choose **SQLite** and select `local-demo`. The header shows **Current migration**, the **web-sqlite-js** library used by the selected connection and its **SQLite** engine version. Open **Tables** and select **users**. In a narrow panel, use the database and object pickers at the top.
-3. In the Playground, enter the statement below if needed and choose **Run SQL** once. After the write commits, look for Sam in the SQLite panel. The ID and row count depend on your previous inserts.
+In the **Playground** SQL editor, paste the following insert and choose **Run SQL** once. If Sam is already there, use a fresh name in both statements on this page.
 
 ```sql
 INSERT INTO users (username, email) VALUES ('Sam', 'sam@example.com');
 ```
 
-![The SQLite panel shows foo, bar and Sam in the users table of local-demo.](/web-sqlite-devtools.png)
+Find the new name in **Tables → users**. Here Sam appears under the two original rows. Your ID and row count may differ.
 
-Use **Query** to check your own result. Press **Ctrl+Enter** or **⌘+Enter** to run the editor text or just the selected SQL.
+![The SQLite panel shows foo, bar and the newly inserted Sam in the users table of local-demo.](/web-sqlite-devtools.png)
+
+**Reload the Playground.** Select `local-demo` again. Can the panel still find your row?
+
+Open **Query** in the SQLite panel. It uses the app’s live connection, so writes here change the app’s data. Run this read with **Ctrl+Enter** or **⌘+Enter**. If you select part of the text, only the selection runs.
 
 ```sql
 SELECT id, username, email FROM users WHERE username = 'Sam';
 ```
 
+Check that the returned name and email match the row you just added. To follow the same experiment in an embedded tutorial, [find the example’s frame](#examples).
+
+::: details Keep a row in view while the app writes
+
+If you see **Auto refresh** beside **Refresh rows** at the bottom of the grid, turn it off to keep your place while the app writes. When **Data changed** appears, click **Refresh rows** once or switch **Auto refresh** back on. The panel remembers your choice.
+
+Editing a row pauses updates. If the table changes while you type, the panel keeps your draft visible and blocks saving it over newer data. Copy any values you want to keep, then cancel and review the latest row. The panel uses [commit notifications](/api/on-change) to skip writes to unrelated tables when the connection supplies table names.
+
+:::
+
+## Inspect a running example {#examples}
+
+Open a tutorial and leave its example on screen. Choose **SQLite** in Chrome DevTools for that tab. Each embedded app runs in its own frame. When several examples are open, the panel can show several connections. If two names match, use the **Frame** number to pick the one you want.
+
+| Example                                                                                      | Database                                         | Table                |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------- |
+| [React](/frameworks/react) or [Next.js](/frameworks/next)                                    | `todos-react`                                    | `todos`              |
+| [Vue](/frameworks/vue) or [Nuxt](/frameworks/nuxt)                                           | `todos-vue`                                      | `todos`              |
+| [Angular](/frameworks/angular), [Svelte](/frameworks/svelte) or [SolidJS](/frameworks/solid) | `todos-angular`, `todos-svelte` or `todos-solid` | `todos`              |
+| [First note](/blog/react-sqlite) in any framework                                            | `article-notes`                                  | `notes`              |
+| [Related notes](/blog/react-relational) in any framework                                     | `article-books`                                  | `notebooks`, `notes` |
+| [Field notes in three steps](/tutorials/steps)                                               | `lesson-field-notes`                             | `notes`              |
+| [Finished notebook](/tutorials/notes)                                                        | `tutorial-notes`                                 | `notes`              |
+| [Snapshot lab](/tutorials/backup)                                                            | `tutorial-backup`                                | `revisions`          |
+| [Task tutorial](/tutorials/todos)                                                            | `tutorial-tasks`                                 | `tasks`              |
+
+Add `Pack water` in the [React example](/frameworks/react#todos). Open **todos-react → Tables → todos** and find the title you entered.
+
+![The SQLite panel shows Pack water in the todos table of the embedded todos-react database.](/articles/devtools-todos.png)
+
+If you use the Console, select the demo frame from Chrome’s execution context menu before checking `window.sqlite`. Reloading the example creates a new connection, so select it again if necessary.
+
+## Follow the connection lifecycle {#run-a-query}
+
+On the [practice page](/#practice), watch what happens to the panel when you switch databases.
+
+1. Choose **local-demo → Query** and enter `SELECT * FROM users` as a draft.
+2. On the page, choose **Replay demo**. The app closes `local-demo` and opens `local-playback`. The old selection disappears and **Run SQL** becomes unavailable.
+3. Choose **Try it live** again. Select the new `local-demo` entry and open **Query**. The panel keeps your draft while the page and panel stay open. Review it before running it.
+
+Closing DevTools leaves the application’s connections open.
+
+## Inspect the query and its log
+
 Choose **Format** to indent the selected SQL or the whole script when nothing is selected. Formatting leaves the database untouched. Press **Ctrl+Z** or **⌘+Z** to undo the edit.
 
-**Query runs on the application's connection.** Writes affect its data. Open **Log** to see highlighted SQL. Expand an entry to inspect the full statement and any bound values. Use **All versions** to filter by migration version. **Open in editor** loads the selected statement for review without running it.
+Open **Log** to see highlighted SQL. Expand an entry to inspect the full statement and any bound values. Use **All versions** to filter by migration version. **Open in editor** loads the selected statement for review without running it.
+
+The header shows **Current migration**, the **web-sqlite-js** library version and the **SQLite** engine version. In a narrow panel, use the database and object pickers at the top.
+
+### Panel settings
+
+Open **Settings** with **Ctrl+/** or **⌘+/**. **About** shows the extension version. Use the sun or moon button to switch themes. The panel remembers your choice.
+
+**Open databases** shows each connection's current version and the size of its active SQLite file. The creation time comes from the initial version in the local release history. Historical copies and metadata are excluded from the size.
 
 ## Work with large results
 
@@ -79,7 +139,7 @@ console.log(migration?.migrationSQL, migration?.seedSQL);
 
 Choose **Try it live** to switch to the practice database, `local-demo`. It starts at `0.0.0` with zero migrations. Ordinary SQL can create tables and insert rows without recording a migration. To see the current table definition, open **Tables → users → DDL**.
 
-Use the **Development tools** wrench in **Migrations** to work with the active database.
+Use the **Development tools** wrench in **Migrations** to work with the active database. Save any data you need before rolling back. Rollback deletes the newer development copies and their rows.
 
 | Action           | What happens                                                                                                                                                                        |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -87,7 +147,7 @@ Use the **Development tools** wrench in **Migrations** to work with the active d
 | **Seed preview** | Choose **Preview seed** to run only the supplied SQL on an in-memory copy of the current database. The preview skips your migration draft and leaves the app and history unchanged. |
 | **Roll back**    | When the current version is `dev`, choose a target, select **Review rollback** and then **Confirm rollback**. This deletes every newer development copy and its data.               |
 
-For example, in **Seed preview**, try `UPDATE users SET username = 'Test' WHERE username = 'Sam'`. Run the query above again. Sam should still be there.
+For example, in **Seed preview**, try `UPDATE users SET username = 'Test' WHERE username = 'Sam'`. After the preview, [look up Sam again](#inspect-a-table) on the live connection. The name should still be Sam.
 
 A development copy stays active across reloads. To ship a tested change, return to the latest formal release and add the migration to the app's `releases` list. See [how the two modes work](/releases#release-and-dev) and [how to ship a tested change](/releases#ship-a-migration).
 
@@ -117,14 +177,6 @@ Choose the download that matches what you need.
 
 - **Export** in the panel uses [`db.export()`](/api/export) to capture the active main database. The Playground's **Download database** button calls [`db.download()`](/api/download) directly. Both suggest `<name>-<version>.sqlite3`, for example `local-playback-1.0.0.sqlite3`.
 - **Download** beside an OPFS file saves only that file, under its original name. Use it for metadata or a previous migration. Pause writes before copying raw files or exporting from older libraries without `db.export()`.
-
-## Follow the connection lifecycle {#run-a-query}
-
-1. In **Query**, enter `SELECT * FROM users` as a draft.
-2. On the page, choose **Replay demo**. The app closes `local-demo` and opens `local-playback`. The old selection disappears and **Run SQL** becomes unavailable.
-3. Choose **Try it live** again. Select the new `local-demo` entry and open **Query**. The panel keeps your draft while the same page and panel stay open. Review it before running it.
-
-Each frame has its own connections. If two frames use the same name, select the entry for the frame you want. Closing DevTools leaves the application's connections open.
 
 ## Inspect an extension's offscreen document {#offscreen}
 
@@ -171,4 +223,15 @@ Run `npx vite build --mode development --outDir dist-debug`, load `dist-debug/` 
 - **The list is empty.** The extension shows connections open in the inspected tab. Check that you are on the page running SQLite and that `openDB` succeeded.
 - **The document is unavailable.** Reloading the page replaces the previous connection. Select the new database in the sidebar. If the list stays empty, choose **Retry** when offered and check the extension's site access.
 - **The rows keep changing.** Automatic playback uses `local-playback`. Choose **Try it live** on the page, then select the practice database in DevTools.
-- **Quick Start printed a row, but the connection disappeared.** [Quick Start](/getting-started#usage) closes the connection in `finally`. In a local app, keep the connection open while inspecting it, then await [`db.close()`](/api/close). The file stays in [browser storage](/storage).
+- **Quick Start printed a row, but the connection disappeared.** The [plain JavaScript example](/getting-started?setup=vanilla#usage) closes its connection in `finally`. The [framework examples](#examples) keep theirs open while mounted. In a local app, keep the connection open while inspecting it, then await [`db.close()`](/api/close). The file stays in [browser storage](/storage).
+
+## For extension contributors
+
+<details>
+<summary>Load an unpacked build from source</summary>
+
+Follow the [extension repository instructions](https://github.com/wuchuheng/web-sqlite-js-devtools#readme). Enable one copy of the extension at a time. The launcher uses `build/` and the Vite development server writes to `build-dev/`.
+
+If you run `./start-chromuim.sh` from the extension checkout, Chromium opens the practice page directly. If it reuses an existing process for that profile, reload the extension in `chrome://extensions`, then close and reopen DevTools. Opening **SQLite** tries to restore a missing page connection once. If the connection is still missing, check site access and reload the inspected page.
+
+</details>

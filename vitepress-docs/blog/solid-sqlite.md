@@ -1,56 +1,92 @@
 ---
-description: Save a note in SolidJS, display the bound SQLite query result and read the same row after a browser reload.
+description: Use web-sqlite-js/solid in SolidJS to save a field note, refresh the list and read the saved row after a browser reload.
 ---
 
 # How to Use SQLite in SolidJS
 
-_Web SQLite project · 29 December 2026 · web-sqlite-js 2.6.1 · SolidJS 1.9.12 · Chromium 143_
+In Solid, a single keystroke can trigger an update. How do you wait until the whole note is ready before writing it to SQLite?
 
-Solid tracks reads of signals. Putting an insert inside a reactive computation could tie database writes to typing. Give Save its own event handler and let signals describe the result.
+Type `H`, then `i`, then `g`. Pause and check the list.
+
+<LiveExample src="/demos/solid.html" name="SolidJS field notes" />
+
+Choose **Read notes**. You should see no new row. Now finish typing `High tide` and choose **Save** once. The complete phrase appears.
+
+## A keystroke and a submission
+
+Solid runs the component setup once for this instance. Prepare the [insert](/frameworks/solid#exec) there. The function returned by `useExec<string>` binds one string to the statement’s single `?`.
+
+```ts
+const add = useExec<string>(insert);
+```
+
+Typing changes the input. Only the submit handler reads the field and passes `entry` to `run`.
+
+```ts
+if (entry) await add(String(entry.get("body") ?? ""));
+await list.refresh();
+```
+
+A reactive effect that reads a changing draft could write on each keystroke. In this form the write stays in the handler. Follow the two buttons to see where the reads meet.
+
+![Save inserts High tide, then reads the list. Read notes skips the insert.](/diagrams/note-events.svg)
+
+If a write succeeds and the read fails, choose **Read notes**. You can repeat the query without adding another row.
 
 ## Prepare the page
 
-Use a SolidJS TypeScript Vite app with `src/index.tsx` rendering `App`. Merge the headers into `vite.config.ts` beside the Solid plugin.
+Use a SolidJS + TypeScript Vite app with `src/index.tsx` rendering `App`. Install Web SQLite in the project.
 
 ```bash
-npm install web-sqlite-js@2.6.1
+npm install web-sqlite-js
 ```
 
-[Quick Start for SolidJS + Vite](/getting-started?setup=solid#setup-http-headers) shows where to put these response headers. Check the HTML document over HTTPS or localhost. `window.crossOriginIsolated` must be `true`.
+Add [the Vite server headers](/getting-started?setup=solid#setup-http-headers) in `vite.config.ts` alongside the Solid plugin. Open the app on localhost or over HTTPS.
+
+::: details How do I know the headers are working?
+
+Check the HTML response for both headers. In the browser console, `window.crossOriginIsolated` should be `true`.
 
 ```http
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-![A form action opens SQLite in the browser, runs a SELECT against the OPFS file and closes before the view updates](/diagrams/note-events.svg)
+:::
 
-The page owns the displayed list. Each action opens the local file, runs the SQL and closes its own connection. This trades extra startup work for simple cleanup in a single-form example.
+## Give the note a home {#write-the-database-function}
 
-## Write the database function
-
-Create `src/store.ts` beside the component. The import stays inside the function until someone uses the form.
+Create `src/store.ts`. The first time the app opens `article-notes`, SQLite creates the table below. Your app has its own [storage](/storage#local-storage), so it starts with an empty list.
 
 <<< ./examples/notes.ts
 
-## Render the result
+## Let Solid track the result {#render-the-result}
 
-Replace `src/App.tsx` with this component.
+In `src/App.tsx`, place [`SqlProvider`](/frameworks/solid#provider) from `web-sqlite-js/solid` above `Notes`. In the child, declare the [query](/frameworks/solid#query) beside the write.
+
+```ts
+const db = useDb();
+const list = useQuery<{ body: string }>(select);
+```
+
+While the provider opens the file, `db.loading()` keeps the buttons disabled. The query runs when the connection opens. For one saved note it might return `[{ body: "High tide" }]`. Read that array inside JSX so Solid sees the next refresh.
+
+```tsx
+<Index each={list.rows()}>{(text) => <li>{text().body}</li>}</Index>
+```
+
+The two calls do different jobs. `list.rows()` reads the latest array without sending another SQL statement. `Index` gives the callback an accessor for one item. `text()` reads that item and `.body` picks out the words you saved.
+
+Copy the full component to try it locally.
+
+::: details src/App.tsx
 
 <<< ./examples/Solid.tsx
 
-Reading `busy()` inside JSX lets Solid update both buttons. Calling `setRows` after the query updates the list. The `Index` callback receives an accessor for each string, so the list item calls `text()`.
+:::
 
-With form data, `notes` binds the submitted text to `?` and inserts it. With no argument it skips the insert. In both cases the final query reads the rows in ID order. [Parameter binding](/essentials#parameter-binding) keeps quotes in the text from changing the SQL.
+## Start again without typing {#save-once-read-twice}
 
-## Save once, read twice
+Save a new phrase in your app and reload. The provider closes the connection on disposal. When the app mounts again, the initial query reads the saved row before you type a letter. Check **article-notes → Tables → notes** in [Web SQLite DevTools](/devtools).
 
-Type `High tide` with a unique suffix, click **Save** once and wait for it to appear. Reload the same URL in the same profile. The list starts empty. Click **Read notes** twice. Your entry should appear exactly once.
-
-![Field notes after a read shows High tide once under the empty input](/articles/notes-result.png)
-
-The screenshot uses the [plain HTML version](/blog/cdn-sqlite) with [optional styling](/labs/field.css). The empty input after reload and the saved row below it come from different places. Only the database knows the saved text.
-
-If Save reports an error, choose **Read notes** before retrying. A commit can succeed even when the next query fails. Check the [reload experiment](/blog/sqlite-after-reload) for an independent test.
-
-**Next** · [How to Use a Local Relational Database in SolidJS](/blog/solid-relational) · [The SolidJS chapter](/frameworks/solid)
+Next, [find out why one notebook appears twice in the list](/blog/solid-relational).

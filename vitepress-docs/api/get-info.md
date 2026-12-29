@@ -33,4 +33,6 @@ try {
 }
 ```
 
+On a fresh database, `0.0.0` tells you no migration has run yet. To check the installed package and SQLite engine together, replace the log line with `console.log(info.libraryVersion, info.sqliteVersion)`. Both values come from the running app.
+
 [All methods](/api#dbinterface) · [Set up your app](/getting-started#setup-http-headers)

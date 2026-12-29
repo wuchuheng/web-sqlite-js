@@ -4,25 +4,25 @@ description: Try web-sqlite-js in the browser playground, load it from a CDN or 
 
 # Examples
 
-The Playground and Quick Start use `web-sqlite-js@2.6.1`. Choose where to run your first example.
+## Save a row in this browser
 
-| Where                                                                                 | What to try                                                                          |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [Live demo](/#playground)                                                             | Choose **Try it live** and run the insert below. Reload to see Sam again.            |
-| <a href="/examples/cdn.html" target="_blank" rel="noopener">Plain HTML with a CDN</a> | See a note saved in this browser. Open the page source to see the JavaScript module. |
-| [Your own Vite project](/getting-started)                                             | Set up the response headers, then run JavaScript in the entry module.                |
-
-In the practice editor, use this statement if it is not already filled in. Choose **Run SQL** once, then reload the page. You can also [inspect this row in DevTools](/devtools).
+Open the [Playground](/#practice). You’ll see a table of users stored in this browser. Paste this statement into the SQL editor and change `Sam` to a name you’ll recognize.
 
 ```sql
 INSERT INTO users (username, email) VALUES ('Sam', 'sam@example.com');
 ```
 
-The Playground accepts SQL. The examples below use JavaScript to call SQLite from your app.
+Choose **Run SQL** once. When the name appears, reload the page. The editor now shows a query, and your new row is still in the table. You can [inspect the row in DevTools](/devtools#inspect-a-table).
+
+## Run a single HTML file
+
+<a href="/examples/cdn.html" target="_blank" rel="noopener">Open the CDN example</a>. The page saves the note `Hello from CDN` and displays the row it just read. View the page source to see the script, or [run it locally with plain HTML](/getting-started?setup=cdn).
 
 ## Save a note and mark it complete
 
-Replace your Vite entry module with the code below. It creates a separate `notes-example` database. A new note starts with `done = 0`. An update changes it to `1`, and the query selects completed notes.
+Now give the notes a **Done** flag. A new note starts at `0`. Marking it complete sets the flag to `1`, so you can show just the finished notes.
+
+Put this in `src/main.js` or `src/main.ts` in your [Vite app](/getting-started). It opens a separate database called `notes-example`.
 
 ```js
 import openDB from "web-sqlite-js";

@@ -1,7 +1,7 @@
 ---
 pageClass: quick-start
 outline: 2
-description: Install web-sqlite-js, configure HTTP response headers for your framework and run SQLite in the browser. Choose a JavaScript, framework or plain HTML example.
+description: Save a row in a local SQLite database, reload your page and read it back. Follow the steps for JavaScript, plain HTML or your framework.
 ---
 
 <script setup>
@@ -37,9 +37,9 @@ function chooseSetup(event) {
 
 # Quick Start {#getting-started}
 
-Save a row in your browser and read it back after a reload. These examples and the [Playground](/#playground) use **Web SQLite 2.6.1**.
+Web SQLite lets JavaScript and TypeScript apps run SQL in the browser. The browser keeps the database file for your site, so you can close the tab and come back to your data without running a database server.
 
-**Upgrading from 2.3.x or 2.4.0-beta.0?** Back up your data first. Web SQLite uses a [different OPFS directory](/releases#version-files) and leaves older databases in place. It does not import those rows automatically.
+[Try it in the Playground](/#practice) or choose your setup below. You’ll save a row in your app, reload the page and read it back.
 
 <label class="setup-picker">
   <span>Your setup</span>
@@ -55,12 +55,14 @@ Save a row in your browser and read it back after a reload. These examples and t
 <!-- Keep every snippet in the HTML. VitePress omits static code blocks from the hydration bundle. -->
 <div v-show="setup === 'cdn'">
 
-Create an empty folder with an `index.html` file. The example in step 3 loads Web SQLite from jsDelivr, so you can skip the npm install.
+Create an empty folder with an `index.html` file. In step 3, the page will import Web SQLite directly from jsDelivr.
 
 <a href="/examples/cdn.html" target="_blank" rel="noopener">Open a working HTML example</a>
 
 </div>
 <div v-show="setup !== 'cdn'">
+
+Run this in your project folder. The package includes SQLite and the worker that runs your queries.
 
 ::: code-group
 
@@ -90,7 +92,7 @@ deno add npm:web-sqlite-js
 
 ## 2. Configure HTTP headers {#setup-http-headers}
 
-Serve your page over HTTPS or localhost. These two headers on the HTML response enable the shared memory SQLite needs.
+Serve your page over HTTPS or localhost. Your server needs to send two headers with the page so SQLite can use shared memory.
 
 <div v-show="setup === 'next'">
 
@@ -182,27 +184,24 @@ Restart with `npm run dev`.
 
 </div>
 
-<details>
-<summary id="verify">Check the headers</summary>
+<span id="verify"></span>
 
-In your page’s browser console, `window.crossOriginIsolated` should return `true`. If it returns `false`, [check the HTML response](/troubleshooting#sharedarraybuffer).
+Open the URL your server printed. In the browser console, enter `window.crossOriginIsolated`. If you see `true`, you’re ready to save a row. If you see `false`, [check the HTML response](/troubleshooting#sharedarraybuffer).
 
-</details>
-
-## 3. Use SQLite {#usage}
+## 3. Save a row and read it back {#usage}
 
 <span id="basic-usage"></span>
 
 <div v-show="setup === 'vanilla'">
 
-Run this in `src/main.js` or `src/main.ts` to save a row locally and read it back.
+Put this code in `src/main.js` or `src/main.ts`. You’ll save Alice’s contact details in a database called `quick-start` and find her by ID.
 
 <!--@include: ./.vitepress/theme/components/home-demo/FirstQuery.md-->
 
 </div>
 <div v-show="setup === 'cdn'">
 
-Save this as `index.html`, then open the localhost URL from step 2. Opening the file directly skips the headers.
+Save this as `index.html`. Open the localhost URL from step 2 so the browser receives the headers. The page saves Alice’s contact details in a database called `quick-start` and finds her by ID.
 
 ```html
 <!doctype html>
@@ -210,7 +209,7 @@ Save this as `index.html`, then open the localhost URL from step 2. Opening the 
 <script type="importmap">
   {
     "imports": {
-      "web-sqlite-js": "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.1/dist/index.js"
+      "web-sqlite-js": "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.0/dist/index.js"
     }
   }
 </script>
@@ -222,121 +221,164 @@ Save this as `index.html`, then open the localhost URL from step 2. Opening the 
 ```
 
 </div>
-<div v-show="setup === 'react' || setup === 'next'">
+<div v-show="setup === 'react'">
 
-<p v-if="setup === 'next'">Try this in <code>app/page.tsx</code> or <code>src/app/page.tsx</code>. Click <strong>Run SQL</strong> to open the database in the browser.</p>
-<p v-else>Try this in <code>src/App.jsx</code> or <code>src/App.tsx</code>. Click <strong>Run SQL</strong> to save and read a row.</p>
+Copy both files into `src/` in a React + TypeScript project. In `src/App.tsx`, `SqlProvider` opens the database. The `Tasks` component reads the list with `useQuery` and saves each new title with `useExec`. [Try the React form](/frameworks/react#todos).
 
-```jsx
-"use client";
+::: code-group
 
-import { useState } from "react";
+<<< ./frameworks/examples/React.tsx [App.tsx]
 
-<!--@include: ./.vitepress/quick-start/run-query.js-->
-export default function App() {
-  const [busy, setBusy] = useState(false);
+<<< ./frameworks/examples/todos.ts [todos.ts]
 
-  async function run() {
-    setBusy(true);
-    try {
-      await runQuery();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <button disabled={busy} onClick={run}>Run SQL</button>;
-}
-```
+:::
 
 </div>
-<div v-show="setup === 'vue' || setup === 'nuxt'">
+<div v-show="setup === 'next'">
 
-<p>Try this in <code>{{ setup === 'nuxt' ? 'app/app.vue' : 'src/App.vue' }}</code>. The query runs when the component mounts in your browser.</p>
+Create `app/tasks/page.tsx` and `app/tasks/todos.ts` under your App Router root. Keep `"use client"` at the top of the page so `SqlProvider` and its hooks run in a Client Component. Open `/tasks`. [See the Next.js setup](/frameworks/next#provider).
 
-```vue
-<script setup>
-import { onMounted } from "vue";
+::: code-group
 
-<!--@include: ./.vitepress/quick-start/run-query.js-->
-onMounted(runQuery);
+<<< ./frameworks/examples/React.tsx [page.tsx]
+
+<<< ./frameworks/examples/todos.ts [todos.ts]
+
+:::
+
+If TypeScript cannot resolve `web-sqlite-js/react`, set `compilerOptions.moduleResolution` to `"bundler"` in `tsconfig.json`.
+
+</div>
+<div v-show="setup === 'vue'">
+
+Copy all three files into `src/`. Register `createSql` in `src/main.ts` before mounting to the Vite starter's `#app` element. In `src/App.vue`, the composables share that connection. [Run the Vue example](/frameworks/vue#todos).
+
+::: code-group
+
+<<< ./frameworks/examples/vue-main.ts [main.ts]
+
+<<< ./frameworks/examples/Vue.vue [App.vue]
+
+<<< ./frameworks/examples/todos.ts [todos.ts]
+
+:::
+
+</div>
+<div v-show="setup === 'nuxt'">
+
+Put `Vue.vue` and `todos.ts` together in `app/features/tasks/`. Register `createSql` in `app/plugins/sql.ts` so the component can inject it during server rendering and hydration. Only the browser opens the database.
+
+Render `<NuxtPage />` in `app/app.vue`, create `app/pages/tasks.vue` and open `/tasks`. [See the Nuxt setup](/frameworks/nuxt#provider).
+
+::: code-group
+
+```ts [plugins/sql.ts]
+import { createSql } from "web-sqlite-js/vue";
+import { releases } from "~/features/tasks/todos";
+
+export default defineNuxtPlugin((nuxtApp) => {
+  nuxtApp.vueApp.use(createSql("todos-vue", { releases }));
+});
+```
+
+```vue [pages/tasks.vue]
+<script setup lang="ts">
+import Tasks from "~/features/tasks/Vue.vue";
 </script>
 
-<template>
-  <p>Open the browser console to see the saved row.</p>
-</template>
+<template><Tasks /></template>
 ```
+
+<<< ./frameworks/examples/Vue.vue [Vue.vue]
+
+<<< ./frameworks/examples/todos.ts [todos.ts]
+
+:::
 
 </div>
 <div v-show="setup === 'angular'">
 
-Try this in `src/app/app.ts`. Keep the component class name and selector used by your app.
+Copy both files into `src/app/`. The standalone component in `src/app/app.ts` registers `provideSql` and calls `inject(Sql)`. The template reads the resulting signals. Keep your project's root selector and class name. [Run the Angular example](/frameworks/angular#todos).
 
-```ts
-import { afterNextRender, Component } from "@angular/core";
+::: code-group
 
-<!--@include: ./.vitepress/quick-start/run-query.js-->
-@Component({
-  selector: "app-root",
-  template: "<p>Open the browser console to see the saved row.</p>",
-})
-export class App {
-  constructor() {
-    afterNextRender(() => { void runQuery(); });
-  }
-}
-```
+<<< ./frameworks/examples/Angular.ts [app.ts]
+
+<<< ./frameworks/examples/todos.ts [todos.ts]
+
+:::
 
 </div>
 <div v-show="setup === 'solid'">
 
-Try this in `src/App.tsx` or `src/App.jsx`. The query runs once when the component mounts.
+Copy both files into `src/`. In `src/App.tsx`, place `Tasks` inside `SqlProvider` and read `list.rows()` in JSX so the list follows the query result. [Run the SolidJS example](/frameworks/solid#todos).
 
-```tsx
-import { onMount } from "solid-js";
+::: code-group
 
-<!--@include: ./.vitepress/quick-start/run-query.js-->
-export default function App() {
-  onMount(() => { void runQuery(); });
-  return <p>Open the browser console to see the saved row.</p>;
-}
-```
+<<< ./frameworks/examples/Solid.tsx [App.tsx]
+
+<<< ./frameworks/examples/todos.ts [todos.ts]
+
+:::
 
 </div>
 <div v-show="setup === 'svelte'">
 
-Try this in `src/App.svelte`. The query runs when the component mounts.
+Copy both files into `src/`. In `src/App.svelte`, call `provideSql` before `useQuery` during component initialization. Svelte subscribes to the result through `$list`. [Run the Svelte example](/frameworks/svelte#todos).
 
-```svelte
-<script>
-import { onMount } from "svelte";
+::: code-group
 
-<!--@include: ./.vitepress/quick-start/run-query.js-->
-onMount(() => { void runQuery(); });
-</script>
+<<< ./frameworks/examples/Svelte.svelte [App.svelte]
 
-<p>Open the browser console to see the saved row.</p>
-```
+<<< ./frameworks/examples/todos.ts [todos.ts]
+
+:::
 
 </div>
 
-<span id="result"></span>**Expected output** in the browser console
+<span id="result"></span>
+
+<div v-show="setup !== 'vanilla' && setup !== 'cdn'">
+
+Type a new title such as `Pack water` and choose **Add**. Look for it in the list and beside **Latest**.
+
+**Reload the page without submitting again.** The form starts empty, but your task reappears in both places. The component read it from SQLite when it started up.
+
+</div>
+<div v-show="setup === 'vanilla' || setup === 'cdn'">
+
+The two `db.exec` calls create a table and insert Alice. `db.query` returns an array of matching rows. You should see one row in the browser console.
 
 ```json
 [{ "id": 1, "username": "Alice", "email": "alice@example.com" }]
 ```
 
-**Check that the row was saved.** After Alice appears, remove both `db.exec(...)` calls. Reload the same URL in the same browser profile and run the query again. You should still see Alice. [`db.close()`](/api/close) closes the connection and leaves the database file in the browser.
+How can you tell the browser kept Alice’s row? The insert could recreate it on every visit.
 
-### Related guides {#next-steps}
+**Remove both `db.exec(...)` calls.** Leave the query in place and reload the same URL in the same browser profile. You should see Alice again. [`db.close()`](/api/close) closed the connection and left the file in your browser.
 
-- <span id="try-it"></span>[Try SQL in the playground](/#practice)
-- [Build a notes app](/tutorials/notes) or [choose a framework](/frameworks/)
-- [Read the saved row after a reload](/storage#check-persistence)
-- [Download the current database](/api/download) or [get a SQLite `File` in your app](/api/export)
-- [Create, read, update and delete a row](/essentials)
-- <span id="transactions"></span>[Keep two changes together with a transaction](/transactions)
-- <span id="debug-mode"></span>[Debug SQL](/debugging), <span id="logging"></span><span id="subscribe-to-log-events"></span>[subscribe to logs](/debugging#subscribe-to-log-events) or <span id="filter-by-log-level"></span>[filter by level](/debugging#filter-by-log-level)
-- [Inspect an open database in DevTools](/devtools)
-- [Check browser compatibility](/browser-compatibility)
-- [Configure HTTP headers for deployment](/deployment)
+</div>
+
+### What can you do with that row? {#next-steps}
+
+<div v-show="setup === 'vanilla' || setup === 'cdn'">
+
+[Change Alice’s email and check the result](/essentials#execute). The exercise uses a temporary table so the contact you just saved stays intact.
+
+</div>
+<div v-show="setup !== 'vanilla' && setup !== 'cdn'">
+
+Keep the app open and [inspect the row in DevTools](/devtools#examples). You can compare the table with the two views in your app.
+
+</div>
+
+Missing a row after reloading? [Check the address and database name](/troubleshooting#missing-data) before inserting again.
+
+<details>
+<summary>More ways to work with your data</summary>
+
+- <span id="try-it"></span>[Practice SQL](/#practice) or [build a notes app](/tutorials/notes).
+- <span id="transactions"></span>[Save two changes together](/transactions) or [download a copy](/api/download).
+- <span id="debug-mode"></span>[Debug SQL](/debugging), <span id="logging"></span><span id="subscribe-to-log-events"></span>[subscribe to logs](/debugging#subscribe-to-log-events) or <span id="filter-by-log-level"></span>[filter by level](/debugging#filter-by-log-level).
+
+</details>

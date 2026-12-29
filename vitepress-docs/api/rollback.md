@@ -15,12 +15,18 @@ Reopen a previous version and **delete all newer development copies and their da
 
 **Returns** a promise that resolves with no value after switching to the target.
 
-**Errors** include invalid or missing versions and attempts to roll back below the latest release. If cleanup fails after the switch, check `getInfo()` and `getReleases()` before retrying. The rollback may have committed before the error.
+**Errors** include invalid or missing versions and attempts to roll back below the latest release.
+
+## Before retrying
+
+If the error says `Rolled back to …, but could not remove …`, the version switch already committed. The error identifies a file that the library could not delete.
+
+Check the active version with [`await db.devTool.getInfo()`](/api/get-info) and the remaining history with [`await db.devTool.getReleases()`](/api/get-releases). If the target is already active, calling `rollback` again with that target will skip the file cleanup.
 
 ## Example
 
-<!--@include: ../.vitepress/api/DevelopmentCopy.md-->
+The example creates a [development copy](/api/release) first. Compare the `dev` mode before rollback with the restored version `0.0.0` afterward.
 
-The [release](/api/release) creates a development copy first. Check [version history](/api/get-releases) before deleting any copies.
+<!--@include: ../.vitepress/api/DevelopmentCopy.md-->
 
 [All methods](/api#dbinterface) · [Set up your app](/getting-started#setup-http-headers)

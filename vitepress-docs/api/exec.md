@@ -6,6 +6,8 @@ description: Run statements with bound parameters and inspect changes and the la
 
 Execute a statement or SQL script. Use [`db.query`](/api/query) to retrieve rows.
 
+If several writes must succeed together, use [`db.transaction`](/api/transaction). In a script without a transaction, the first insert can commit even if the second fails.
+
 `exec(sql: string, params?: SQLParams): Promise<ExecResult>`
 
 | Parameter | Meaning                                                |
@@ -35,7 +37,5 @@ try {
   await db.close();
 }
 ```
-
-Use [a transaction](/api/transaction) if several writes must all succeed together. One call to `exec` can run multiple statements without grouping them into a transaction.
 
 [All methods](/api#dbinterface) · [Set up your app](/getting-started#setup-http-headers)

@@ -4,7 +4,9 @@ description: Trace SQL queries, inspect bound parameters and subscribe to databa
 
 # Debugging and logging
 
-If a query returns unexpected rows, start with [debug mode](#debug-mode) to inspect the SQL and its parameters. To trace statements, [subscribe to logs](#logging). To refresh a view after a commit, use [`db.onChange`](/api/on-change). To browse the table itself, open [Web SQLite DevTools](/devtools).
+You saved “Buy milk”. Now the app shows an empty list. Is the row missing, or did the app ask for the wrong note?
+
+If you just want to see which rows exist, open [Web SQLite DevTools](/devtools). To see which question the app actually asked, follow the query below.
 
 ::: warning Protect private data
 SQL and bound values can contain personal information. Use test data for debugging and review what you send to a logging service.
@@ -12,36 +14,32 @@ SQL and bound values can contain personal information. Use test data for debuggi
 
 ## Debug mode
 
-This example looks up a note by its ID. Open the Console in your [configured app](/getting-started#setup-http-headers), include **Info** and **Verbose** messages and run the following module.
+Open the Console in your [configured app](/getting-started#setup-http-headers). Include **Info** and **Verbose** messages. Run this module with its temporary table so each attempt starts with exactly one note.
 
 ```js
 import openDB from "web-sqlite-js";
 
 const db = await openDB("debug-example", { debug: true });
 try {
-  await db.exec(
-    "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT)",
-  );
-  await db.exec("INSERT OR IGNORE INTO notes VALUES (?, ?)", [1, "Buy milk"]);
+  await db.exec("CREATE TEMP TABLE notes (id INTEGER PRIMARY KEY, body TEXT)");
+  await db.exec("INSERT INTO notes VALUES (?, ?)", [1, "Buy milk"]);
   console.log(await db.query("SELECT body FROM notes WHERE id = ?", [1]));
 } finally {
   await db.close();
 }
 ```
 
-The query prints `[{ body: "Buy milk" }]`. Find the corresponding `Debug:sql` line. Read it from left to right.
+The query returns `[{ body: "Buy milk" }]`. Find the **Debug:sql** line containing `WHERE id = ?`. Look just to the right of the SQL. The value in brackets tells you which ID the app sent.
 
-1. **SQL** — `WHERE id = ?` means SQLite filters by ID.
-2. **Bound values** — `[1]` supplies the value for the placeholder. A different ID can explain an empty result.
-3. **Duration** — The time in milliseconds covers the operation in the worker. The page also waits for queued work and the response.
+![Debug console showing the insert of Buy milk at ID 1 and the SELECT with a bound value of 1](./assets/debug.png)
 
-![SQL statements and execution times in the browser console](./assets/debug.png)
+Now change **only the last** `[1]` to `[2]` in the query. Run the module again. The result is `[]`. Compare the two log entries. The insert still uses ID 1, but the lookup asks for ID 2. Changing the lookup back to `[1]` finds the note again.
 
-The screenshot shows another run using the named parameter `$body`. Values and timings vary. If you see the result but no SQL, confirm you passed `{ debug: true }` when opening the connection and removed any console filters.
+The duration beside each statement measures work in the SQLite worker. Your page also waits for queued work and the reply. If the result appears without SQL, check the `debug: true` option and clear the console filters.
 
 ## Logging
 
-[`db.onLog`](/api/on-log) works even when `debug` is off. The listener only receives events emitted while it is subscribed.
+What if you want to trace just one query? [`db.onLog`](/api/on-log) lets you listen on an open connection even with `debug` turned off. To refresh a view after a commit, use [`db.onChange`](/api/on-change).
 
 ### Subscribe to log events
 
@@ -63,7 +61,7 @@ You should see a `debug` entry for `SELECT 1`. Calling `unsubscribe()` removes t
 
 ### Trace a statement
 
-In `web-sqlite-js@2.6.1`, SQL log entries include `sql`, `duration` in milliseconds and a `source`. The worker labels application statements `app`, console executions and seed previews `devtools`, and metadata operations `internal`. Look for `bind` when the statement uses parameters and `error` when execution fails.
+SQL log entries include `sql`, `duration` in milliseconds and a `source`. The worker labels application statements `app`, console executions and seed previews `devtools`, and metadata operations `internal`. Look for `bind` when the statement uses parameters and `error` when execution fails.
 
 Statements in the same [`db.transaction`](/api/transaction) share a numeric `transactionId` on that connection. In [DevTools](/devtools), use the **Log** filters to follow a transaction or find slow statements.
 

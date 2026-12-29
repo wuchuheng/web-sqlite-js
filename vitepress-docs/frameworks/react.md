@@ -1,42 +1,68 @@
 ---
-description: Set up Web SQLite in React. Choose a browser entry point, share query results and decide when to close each connection.
+description: Build a React todo app with SqlProvider from web-sqlite-js/react. Save tasks, refresh queries and verify a transaction in the browser.
 ---
 
 # React
 
-Where should an insert live when React can render a component more than once? In this notebook every write starts with a submit. Rendering a second time only paints the same list.
+A single click on **Add** puts a task in two places. In this React app, `SqlProvider` from `web-sqlite-js/react` lets the form and both queries share one connection.
 
-## Start with one form
+## Try the todo app {#todos}
 
-[Quick Start for React + Vite](/getting-started?setup=react#setup-http-headers) · [How to Use SQLite in React](/blog/react-sqlite)
+Enter one unused title, such as `Pack water`. Choose **Add** once. Find the title in the list and beside **Latest**, then choose **Refresh**. How many copies are in the list?
 
-Start with a React + TypeScript Vite app that renders `App` from `src/main.tsx`. You can keep `StrictMode`. In `vite.config.ts`, keep the React plugin and add the two server headers.
+<LiveExample src="/demos/react-todos.html" name="React todo list">
 
-Open `src/App.tsx`. Capture `event.currentTarget` before the first await. The form data is now a snapshot, so typing during a slow open cannot change the submitted text. The callback around `run()` on Read notes also keeps React's click event out of the write path.
+::: code-group
 
-![A browser event opens a local database, reads a list and closes the connection before updating the view](/diagrams/note-events.svg)
+<<< ./examples/React.tsx [App.tsx]
 
-## Share the result
+<<< ./examples/todos.ts [todos.ts]
 
-Move `run` up to the nearest parent of the form and list if they become siblings. Pass the submit callback to the form and the resulting rows to the list. A separate counter can use `rows.length` without opening another connection.
+:::
 
-The first example keeps the lifetime small. Each action opens `article-notes`, optionally inserts a bound value, selects the ordered rows and closes in `finally`. Keep one operation in flight for this database. When a shared connection makes sense, open it once in its owner and pass the actions to consumers.
+</LiveExample>
 
-| Event               | What changes                                                  |
-| ------------------- | ------------------------------------------------------------- |
-| Edit the draft      | Only the input changes.                                       |
-| Save                | Insert one row, then replace the displayed list from a query. |
-| Read notes          | Run a fresh query without submitting the form.                |
-| Another view writes | The current list keeps its last result until you read again.  |
+There should be just one. To see the actual row, open [Web SQLite DevTools](/devtools) and select **todos-react → Tables → todos**.
 
-## Clean up and verify
+## Run it in your project {#start-with-one-form}
 
-Triggering an insert in an effect tied to the draft risks saving on every edit. Keep Save attached to the form. If you introduce an initial read in an effect, ignore its result after cleanup so an older response cannot overwrite a later save.
+```bash
+npm install web-sqlite-js
+```
 
-Save a distinctive note, reload on the same origin and choose **Read notes**. Verify a single copy. If a refresh fails after a write, retry the read alone. See [persistent storage](/storage) for profile and retention limits.
+For a React + TypeScript project, [configure Vite](/getting-started?setup=react#setup-http-headers) and copy both files from [the example](#todos) to `src/`. Keep your existing `main.tsx` rendering `App`.
+
+## Connect with SqlProvider {#provider}
+
+In `App.tsx`, put `Tasks` inside the provider. It opens `todos-react` when it mounts, applies the schema from `todos.ts` and closes the connection when it unmounts.
+
+```tsx
+import { SqlProvider } from "web-sqlite-js/react";
+import { releases } from "./todos";
+
+export default function App() {
+  return (
+    <SqlProvider db="todos-react" releases={releases}>
+      <Tasks />
+    </SqlProvider>
+  );
+}
+```
+
+Declare the hooks at the top of `Tasks` so they can read the provider’s context.
+
+## Follow one click {#share-the-result}
+
+The form needs one write and two reads. Follow the title from the submit event to the two places React displays it.
+
+<!--@include: ./_react.txt-->
+
+## Verify a rollback {#clean-up-and-verify}
+
+Enter `Boots, Map`, using a new first title and a second one you just saved. Let the duplicate error leave the transaction callback so SQLite can undo the first insert. Choose **Refresh**. `Boots` should be absent and **Latest** should still show `Camera`.
+
+Choose **Reload**. The provider reopens the file and both hooks read your saved tasks without another submission.
 
 ## Continue
 
-- [How to Use a Local Relational Database in React](/blog/react-relational)
-- [Build the notes app](/tutorials/notes)
-- For the same two operations without a framework, see [plain JavaScript via a CDN](/frameworks/cdn).
+[Save a notebook and its first note together](/blog/react-relational). If your React version falls outside the [supported range](/frameworks/#adapters), use the [core API](/api/open-db) for manual connection management.

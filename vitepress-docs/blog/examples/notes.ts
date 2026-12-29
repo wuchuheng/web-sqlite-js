@@ -1,21 +1,13 @@
-export async function notes(entry?: FormData) {
-  const { default: openDB } = await import("web-sqlite-js");
-  const db = await openDB("article-notes");
-  try {
-    await db.exec(`CREATE TABLE IF NOT EXISTS notes (
-      id INTEGER PRIMARY KEY, body TEXT NOT NULL CHECK(length(trim(body)) > 0)
-    )`);
-    if (entry) {
-      await db.exec("INSERT INTO notes(body) VALUES (?)", [
-        String(entry.get("body") ?? ""),
-      ]);
-    }
+export const database = "article-notes";
+export const releases = [
+  {
+    version: "1.0.0",
+    migrationSQL: `CREATE TABLE IF NOT EXISTS notes (
+      id INTEGER PRIMARY KEY,
+      body TEXT NOT NULL CHECK(length(trim(body)) > 0)
+    )`,
+  },
+];
 
-    const rows = await db.query<{ body: string }>(
-      "SELECT body FROM notes ORDER BY id",
-    );
-    return rows.map((row) => row.body);
-  } finally {
-    await db.close();
-  }
-}
+export const select = "SELECT body FROM notes ORDER BY id";
+export const insert = "INSERT INTO notes(body) VALUES (?)";

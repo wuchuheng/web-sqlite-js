@@ -1,56 +1,89 @@
 ---
-description: Save a note in Vue 3, display the bound SQLite query result and read the same row after a browser reload.
+description: Use web-sqlite-js/vue in Vue 3 to save a field note, refresh the list and read the saved row after a browser reload.
 ---
 
 # How to Use SQLite in Vue 3
 
-_Web SQLite project · 29 December 2026 · web-sqlite-js 2.6.1 · Vue 3 3.5.26 · Chromium 143_
+Your Vue form has a draft in the input and a list of saved notes below it. When does a draft become a row in SQLite?
 
-How do you keep a draft editable while SQLite opens? Copy the form at submit time and put only the saved list, busy flag and error in Vue refs.
+Type `High tide at dawn` and choose **Read notes**.
+
+<LiveExample src="/demos/vue.html" name="Vue 3 field notes" />
+
+The draft stays in the input. Choose **Save** once. When the phrase appears in the list, edit the input to say `Low tide`. Choose **Reload** without saving. You should see `High tide at dawn` in the list and a blank input.
+
+## Where the list gets its text
+
+Inside `<script setup>`, [`useQuery`](/frameworks/vue#query) from `web-sqlite-js/vue` reads the saved notes as soon as the file opens.
+
+```ts
+const db = useDb();
+const list = useQuery<{ body: string }>(select);
+```
+
+`db.loading` tells the form when Vue is waiting for the file to open. Keep `list` together so Vue can track `list.rows`, `list.loading` and `list.error` in both the script and the template.
+
+The type describes one row. After a successful read, `list.rows` holds an array such as `[{ body: "High tide at dawn" }]`. Give it directly to `v-for`.
+
+```vue
+<li v-for="(text, i) in list.rows" :key="i">{{ text.body }}</li>
+```
+
+Editing the input changes only the draft. To save it, prepare the [write](/frameworks/vue#exec) in the same setup script.
+
+```ts
+const add = useExec<string>(insert);
+```
+
+**Save** passes the form event to `run`. For the phrase you typed, `await add("High tide at dawn")` binds that string to the single `?` in the insert. Once the write succeeds, `list.refresh()` reads the table again. Vue tracks `list.rows` and updates the list.
+
+![Save inserts High tide, then reads the list. Read notes only runs the query.](/diagrams/note-events.svg)
+
+**Read notes** calls `run()` without the event. That makes it the safe button to try if a write may have succeeded but the list didn’t update.
 
 ## Prepare the page
 
-Use a Vue 3 + TypeScript Vite app where `src/main.ts` mounts `App.vue`. Keep the Vue plugin in `vite.config.ts` and merge in the isolation headers.
+Start in a Vue 3 + TypeScript Vite app with `src/main.ts` mounting `App.vue`. Install Web SQLite in the project.
 
 ```bash
-npm install web-sqlite-js@2.6.1
+npm install web-sqlite-js
 ```
 
-[Quick Start for Vue 3 + Vite](/getting-started?setup=vue#setup-http-headers) shows where to put these response headers. Check the HTML document over HTTPS or localhost. `window.crossOriginIsolated` must be `true`.
+Add [the Vite server headers](/getting-started?setup=vue#setup-http-headers) in `vite.config.ts` alongside the Vue plugin. Open the app on localhost or over HTTPS.
+
+::: details How do I know the headers are working?
+
+Check the HTML response for both headers. In the browser console, `window.crossOriginIsolated` should be `true`.
 
 ```http
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-![A form action opens SQLite in the browser, runs a SELECT against the OPFS file and closes before the view updates](/diagrams/note-events.svg)
+:::
 
-The page owns the displayed list. Each action opens the local file, runs the SQL and closes its own connection. This trades extra startup work for simple cleanup in a single-form example.
+## Give the note a home {#write-the-database-function}
 
-## Write the database function
-
-Create `src/store.ts` beside the component. The import stays inside the function until someone uses the form.
+Create `src/store.ts`. The first time the app opens `article-notes`, SQLite creates the table below. Your app has its own [storage](/storage#local-storage), so it starts with an empty list.
 
 <<< ./examples/notes.ts
 
-## Render the result
+## Share the file with the form {#render-the-result}
 
-Replace `src/App.vue` with this component.
+In `src/main.ts`, install [`createSql`](/frameworks/vue#provider) before mounting the app. The plugin keeps the connection open between submissions and closes it when the app unmounts.
+
+<<< ./examples/vue-main.ts
+
+Copy this component into `src/App.vue`. Inside `<script setup>`, call `useDb`, `useQuery` and `useExec` once. Find the difference between `run($event)` on the form and `run()` on the read button.
+
+::: details src/App.vue
 
 <<< ./examples/Vue.vue
 
-`@submit.prevent` stops browser navigation before the handler builds `FormData`. Bind the read button to `run()` with the parentheses. With `@click="run"` Vue passes a mouse event whose current target is the button, and the form constructor would receive the wrong element.
+:::
 
-With form data, `notes` binds the submitted text to `?` and inserts it. With no argument it skips the insert. In both cases the final query reads the rows in ID order. [Parameter binding](/essentials#parameter-binding) keeps quotes in the text from changing the SQL.
+## Which copy comes back? {#save-once-read-twice}
 
-## Save once, read twice
+Save a new phrase in the local app. When it appears in the loop, reload the page. The input starts empty. The plugin reopens the file and the query fills the list. In [Web SQLite DevTools](/devtools), look for the phrase in **article-notes → Tables → notes**.
 
-Type `High tide` with a unique suffix, click **Save** once and wait for it to appear. Reload the same URL in the same profile. The list starts empty. Click **Read notes** twice. Your entry should appear exactly once.
-
-![Field notes after a read shows High tide once under the empty input](/articles/notes-result.png)
-
-The screenshot uses the [plain HTML version](/blog/cdn-sqlite) with [optional styling](/labs/field.css). The empty input after reload and the saved row below it come from different places. Only the database knows the saved text.
-
-If Save reports an error, choose **Read notes** before retrying. A commit can succeed even when the next query fails. Check the [reload experiment](/blog/sqlite-after-reload) for an independent test.
-
-**Next** · [How to Use a Local Relational Database in Vue 3](/blog/vue-relational) · [The Vue 3 chapter](/frameworks/vue)
+What happens to that loop when the app needs to read two tables? [Add a notebook without changing the template’s list](/blog/vue-relational).

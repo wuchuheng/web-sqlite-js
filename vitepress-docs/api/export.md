@@ -4,7 +4,13 @@ description: Copy the active main database to an independent SQLite File and und
 
 # db.export
 
-Use `db.export(options?: { signal?: AbortSignal }): Promise<File>` when your app needs a snapshot of the active main database. It returns a browser `File` without opening a download prompt.
+Copy the active main database into a browser `File` without starting a download. For a download button, use [`db.download()`](/api/download).
+
+`db.export(options?: { signal?: AbortSignal }): Promise<File>`
+
+**Treat the file as sensitive.** It contains every table in the main database, and unused pages can still contain deleted data. The metadata catalog, attached databases and earlier versions stay separate.
+
+Finish any manual transaction or await `db.transaction()` before exporting. Awaiting `db.export()` inside a transaction callback would block the callback.
 
 ## Example
 
@@ -21,10 +27,13 @@ try {
 }
 ```
 
-Use `file.stream().pipeTo(writable)` for an existing writable stream. Read `file.arrayBuffer()` only if a complete in-memory copy fits. For a download button, use [`db.download()`](/api/download). The name includes the migration number, for example `notes-1.2.0.sqlite3`. The MIME type is `application/vnd.sqlite3`. A never-written database can be empty.
+The filename includes the migration version. A database that has never been written to can produce an empty file. Later writes, a rollback or closing the connection leave the returned file unchanged. [Compare two snapshots of the same draft](/tutorials/backup).
 
-- The connection queues the export with other operations. Call it after awaiting `db.transaction()`. Awaiting a second operation on the same connection inside a transaction callback would block that transaction. Finish any manual transaction first.
-- A SQLite read lock protects the copy. Writers may wait while bytes are captured. Later writes, rollback and closing the connection leave the returned File unchanged. A closed handle, unsupported journal mode such as WAL or OFF, or failed read rejects the operation. Pass `{ signal: controller.signal }` to cancel. The copy checks the signal between chunks.
-- The file contains only the current main database. Keep the metadata catalog, attached databases and historical files separately if needed. A physical copy can include free pages containing deleted data. Treat the whole file as sensitive.
+## Why did the export fail or block a write?
+
+- **Delayed write** — The connection queues operations and SQLite holds a read lock while copying the file. Writers may wait for the copy to finish.
+- **Rejected export** — Check for a closed connection, a read failure or an unsupported journal mode such as WAL or OFF.
+- **Cancellation** — Pass `{ signal: controller.signal }` and call `controller.abort()`. The copy checks the signal between chunks.
+- **Large file** — `file.arrayBuffer()` needs space for the entire file in memory. If you have a writable stream, use `file.stream().pipeTo(writable)` instead.
 
 [All methods](/api#dbinterface) · [Set up your app](/getting-started#setup-http-headers)

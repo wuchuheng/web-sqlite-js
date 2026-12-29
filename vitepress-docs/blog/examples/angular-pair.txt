@@ -1,0 +1,12 @@
+Import `createBook` alongside `insert`. Replace the single `if (entry)` write in `run` with this transaction. Keep `await this.list.refresh()` after the block so it reads committed rows.
+
+```ts
+if (entry) {
+  const name = String(entry.get("book") ?? "").trim();
+  const body = String(entry.get("body") ?? "");
+  await this.sql.transaction(async (tx) => {
+    await tx.exec(createBook, [name]);
+    await tx.exec(insert, [body, name]);
+  });
+}
+```

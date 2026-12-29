@@ -4,23 +4,22 @@ description: Fix SharedArrayBuffer, OPFS, duplicate database and worker errors. 
 
 # Troubleshooting and FAQ
 
-Start with the symptom you can observe. If opening the database fails, check the page first. If an operation failed after opening, keep the original database and check what changed.
+Find the symptom below, then run the checks on the page where your app failed.
 
-| What happened?                                    | Where to start                                                     |
-| ------------------------------------------------- | ------------------------------------------------------------------ |
-| Works on localhost, fails after deployment        | [Page isolation](#sharedarraybuffer)                               |
-| Isolation is enabled, but the database won't open | [File access](#storage) or [duplicate connection](#duplicate-open) |
-| A write took too long or rows disappeared         | [Worker timeout](#worker-timeout) or [missing data](#missing-data) |
-| The error mentions a version or SQL mismatch      | [Migration history](#migrations)                                   |
-| A transaction never finishes                      | [The callback's connection](#why-does-my-transaction-hang)         |
+| What happened?                                    | Where to start                                                         |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| Works on localhost, fails after deployment        | [Page isolation](#sharedarraybuffer)                                   |
+| Isolation is enabled, but the database won't open | [File access](#storage) or [duplicate connection](#duplicate-open)     |
+| A write timed out                                 | Stop retries and [check whether the write succeeded](#worker-timeout). |
+| Rows disappeared after a reload or upgrade        | Keep the files and [compare the old and new origins](#missing-data).   |
+| The error mentions a version or SQL mismatch      | [Migration history](#migrations)                                       |
+| A transaction never finishes                      | [The callback's connection](#why-does-my-transaction-hang)             |
 
 ## SharedArrayBuffer is not enabled {#sharedarraybuffer}
 
-Run these checks in the console of **the page that failed**. Testing this documentation site only checks this site's configuration.
+Open your app’s browser console. Start at the first failing check. An isolated page can still lack permission to open a file.
 
 ![Check the secure context, page isolation, shared memory and Atomics, then OPFS access and a real database operation.](/diagrams/isolation.svg)
-
-Start at the first failing check. An isolated page can still lack permission to open a file.
 
 1. Run `window.isSecureContext` in the console. If it is `false`, use HTTPS or localhost.
 2. Run `window.crossOriginIsolated`. If it is `false`, [inspect the final HTML response](/deployment#verify). Look for `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. [Configure your server](/deployment), restart or redeploy and reload the page.
@@ -46,28 +45,32 @@ The expected result is a `FileSystemDirectoryHandle` for the site's private stor
 
 ## Database is already open {#duplicate-open}
 
-`DatabaseAlreadyOpenError` means this window is opening, using or closing a connection with that name. Check [`window.sqlite`](/api#window-sqlite) for open connections. If an open is still pending, share its promise. Await `db.close()` before reopening. A name with or without `.sqlite3` refers to the same database. If a component creates the connection, check that a re-render or hot reload is not starting another open.
+`DatabaseAlreadyOpenError` means this window is opening, using or closing a connection with that name. The names `notes` and `notes.sqlite3` refer to the same database.
+
+Check [`window.sqlite`](/api#window-sqlite) for open connections. Reuse the existing connection or share the promise if it’s still opening. If you need a new connection, await `db.close()` before reopening.
+
+In a component, check for a second open during a re-render or hot reload. A [framework provider](/frameworks/#adapters) can share one connection with all its children.
 
 ## SQLite worker did not respond {#worker-timeout}
 
-The default wait for an individual worker response is five seconds. When that wait expires, the promise rejects. The timeout **does not cancel the SQL**. A write may have succeeded even if the caller never received a result.
+**Stop automatic retries.** A timeout rejects the promise without cancelling the SQL. A write may have succeeded even if the caller never received a result.
 
-1. Stop automatic retries. Save the error and the operation you attempted.
+1. Save the error and the operation you attempted.
 2. Once the database responds again, query the affected row using a stable identifier. For example, if you tried to insert Alice with ID `1` in [Quick Start](/getting-started#usage), run `SELECT username FROM users WHERE id = 1` on that same database.
 3. If the intended change is present, skip the retry. If the result is unclear, preserve the data and investigate before repeating a write. For a large read, try fewer columns or a smaller batch of rows.
 
-If the callback stalls without a worker timeout, check [how it uses the connection](#why-does-my-transaction-hang).
+The default wait for an individual worker response is five seconds. If a transaction callback stalls without a worker timeout, check [how it uses the connection](#why-does-my-transaction-hang).
 
 ## My data is missing {#missing-data}
-
-1. Run `location.origin` and compare it with the original session. A Vite dev app on port 5173 and a preview on port 4173 use [separate storage](/storage).
-2. Check the browser profile and exact database name. Opening a new name creates a new database. On this site, **Try it live** opens the [practice database](/#practice) (`local-demo`). **Replay demo** switches to a separate database (`local-playback`).
-3. If you upgraded from 2.3.x or 2.4.0-beta.0, the [new layout](/releases#version-files) opens a separate directory. Use the original app and library to access the old rows.
-4. Check the active [version and mode](/api/get-info) with `await db.devTool.getInfo()`. A development copy stays active after a reload. [Inspect the table](/devtools) before running more writes. An empty DevTools panel can simply mean the connection closed.
 
 ::: warning Keep the original files
 Clearing site data removes local databases. Save a backup of any data you can still access before changing storage settings.
 :::
+
+1. Run `location.origin` and compare it with the original session. A Vite dev app on port 5173 and a preview on port 4173 use [separate storage](/storage).
+2. Check the browser profile and exact database name. Opening a new name creates a new database. On this site, the [practice database](/#practice) (`local-demo`) is separate from the automatic demo (`local-playback`).
+3. If the rows disappeared after an upgrade, [compare the storage directories](/releases#version-files). Use the original app and library to access the old rows.
+4. Check the active [version and mode](/api/get-info) with `await db.devTool.getInfo()`. A development copy stays active after a reload. [Inspect the table](/devtools) before running more writes. An empty DevTools panel can simply mean the connection closed.
 
 ## A migration failed {#migrations}
 

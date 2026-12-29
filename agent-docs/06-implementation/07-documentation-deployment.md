@@ -12,9 +12,17 @@ Run `npm run docs:check` to test demo playback, practice data, navigation, searc
 Install Chromium with `npx playwright install chromium` or point
 `DIANZHI_SYSTEM_CHROMIUM` at a local Chromium executable.
 
+## Live examples
+
+Both `npm run docs:dev` and `npm run docs:build` compile the interactive examples from the article and framework source files. Restart the development server after changing example code. The generated `vitepress-docs/public/demos/` directory is replaced during compilation. Keep hand-written code in `blog/examples/`, `frameworks/examples/`, `public/labs/` and `public/steps/`.
+
+The notes, notebook and Todo apps use the same published package pinned in `vitepress-docs/package.json`. Keep the reader-facing install command unversioned and pin CDN imports to the tested release. Next.js and Nuxt embed the React and Vue components here. Use the separate server-rendered checks below for routing and hydration.
+
+Run `CHECK_REAL_CDN=1 npm run docs:check` to verify navigation, source tabs, readback across all three Field notes versions and the framework operations. After a deployment, check the previous and current builds on the same origin in one dedicated browser profile. Save a distinct Playground row before upgrading and read it back after reloading. The service worker requests pages and demo assets from the network first and can reuse successful responses offline. A previously open tab may still need a reload. Never clear site data as part of this check.
+
 ## Additional checks for onboarding changes
 
-From the repository root, run `npx tsx scripts/check-published.ts` to install the latest npm package and run the README in Chromium with both npm and the real CDN import. For the blog and tutorials, `CHECK_REAL_CDN=1 npm run docs:check` uses jsDelivr directly. Run `npx tsx vitepress-docs/scripts/check-chapters.ts` to build and exercise the framework articles against the site pin. These checks require network access. Verify the separate adapter archive with `node scripts/check-ssr-consumers.mjs path/to/package.tgz` for Next.js and Nuxt.
+From the repository root, run `npx tsx scripts/check-published.ts` to install the latest npm package and run the README in Chromium with both npm and the real CDN import. For the blog and tutorials, `CHECK_REAL_CDN=1 npm run docs:check` uses jsDelivr directly. Run `npx tsx vitepress-docs/scripts/check-chapters.ts` to build and exercise the framework articles against the site pin. These checks require network access. Verify the same release archive with `node scripts/check-ssr-consumers.mjs path/to/package.tgz` for Next.js and Nuxt.
 
 ## Cloudflare Workers Static Assets
 

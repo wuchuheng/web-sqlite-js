@@ -3,26 +3,18 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { clients, component, source } from "./chapter-sources";
 import { chromium, type Browser } from "playwright";
 import { preview } from "vite";
 import { isolationHeaders } from "../.vitepress/preview";
 import { checkChapter } from "./check-articles";
 import site from "../package.json" with { type: "json" };
 
-const docs = fileURLToPath(new URL("../", import.meta.url));
-const source = (name: string) => readFileSync(join(docs, "blog", name), "utf8");
 const headers = JSON.stringify(isolationHeaders);
 const core = {
   "web-sqlite-js": site.dependencies["web-sqlite-js"],
@@ -74,20 +66,6 @@ function install(cwd: string, packages: Record<string, string>) {
     ],
     { cwd, ...options },
   );
-}
-
-// Apply the single edit from the second article to the exact first component.
-function component(chapter: string, filename: string, store: string) {
-  const article = source(chapter + "-sqlite.md");
-  const panel = source("examples/" + filename);
-  assert.ok(article.includes("examples/" + filename));
-  assert.ok(article.includes("examples/notes.ts"));
-  if (store === "notes") return panel;
-  const followUp = source(chapter + "-relational.md");
-  assert.ok(followUp.includes("examples/books.ts"));
-  const field = followUp.match(/<input name="book" [^>]+>/)?.[0];
-  assert.ok(field);
-  return panel.replace('<input name="body"', field + '\n<input name="body"');
 }
 
 async function verify(
@@ -144,46 +122,6 @@ async function verify(
   }
 }
 
-const clients = [
-  [
-    "react",
-    "React.tsx",
-    "tsc",
-    'import plugin from "@vitejs/plugin-react"',
-    'import {createRoot} from "react-dom/client"; import App from "./App"; createRoot(document.querySelector("app-root")!).render(<App/>);',
-  ],
-  [
-    "vue",
-    "Vue.vue",
-    "vue-tsc",
-    'import plugin from "@vitejs/plugin-vue"',
-    'import {createApp} from "vue"; import App from "./App.vue"; createApp(App).mount("app-root");',
-  ],
-  [
-    "solid",
-    "Solid.tsx",
-    "tsc",
-    'import plugin from "vite-plugin-solid"',
-    'import {render} from "solid-js/web"; import App from "./App"; render(()=> <App/>,document.querySelector("app-root")!);',
-  ],
-  [
-    "svelte",
-    "Svelte.svelte",
-    "svelte-check",
-    'import {svelte as plugin} from "@sveltejs/vite-plugin-svelte"',
-    'import {mount} from "svelte"; import App from "./App.svelte"; mount(App,{target:document.querySelector("app-root")!});',
-  ],
-  // ngc compiles the component. The extra import handles partially compiled
-  // Angular libraries in this Vite harness outside the Angular CLI linker.
-  [
-    "angular",
-    "Angular.ts",
-    "ngc",
-    "const plugin=()=>false",
-    'import "@angular/compiler"; import {bootstrapApplication} from "@angular/platform-browser"; import {App} from "./App"; bootstrapApplication(App);',
-  ],
-] as const;
-
 async function clientsOnly(browser: Browser, root: string) {
   const angular = "21.2.28";
   install(root, {
@@ -216,7 +154,7 @@ async function clientsOnly(browser: Browser, root: string) {
       put(entry, main);
       put(
         "index.html",
-        `<!doctype html><meta charset="utf-8"><app-root></app-root>
+        `<!doctype html><meta charset="utf-8"><app-root id="app"></app-root>
         <script type="module" src="./${isAngular ? "ng/main.js" : entry}"></script>`,
       );
       put("vite.config.mjs", plugin + ";export default {plugins:[plugin()]}");
@@ -278,11 +216,18 @@ async function rendered(
   browser: Browser,
   cwd: string,
   chapter: "next" | "nuxt",
+  articles: readonly string[],
 ) {
   const put = (name: string, text: string) => write(join(cwd, name), text);
   const next = chapter === "next";
   if (next) {
     install(cwd, { ...react, next: "16.1.6" });
+    put(
+      "tsconfig.json",
+      JSON.stringify({
+        compilerOptions: { moduleResolution: "bundler", strict: true },
+      }),
+    );
     put(
       "next.config.mjs",
       `export default {experimental:{cpus:2},async headers(){
@@ -312,16 +257,18 @@ async function rendered(
     );
     put("app/pages/index.vue", "<template><h1>Home</h1></template>");
   }
-  for (const store of stores) {
+  for (const store of articles) {
     const folder = (next ? "app/" : "app/features/") + store + "/";
     put(folder + "store.ts", source("examples/" + store + ".ts"));
     if (next) {
       assert.ok(source("next-sqlite.md").includes('"use client";'));
-      put(
-        folder + "page.tsx",
-        '"use client";\n' + component(chapter, "React.tsx", store),
-      );
+      put(folder + "page.tsx", component(chapter, "React.tsx", store));
     } else {
+      const plugin = source("nuxt-sqlite.md").match(
+        /```ts\n([^`]*defineNuxtPlugin[^`]*)\n```/,
+      )?.[1];
+      assert.ok(plugin);
+      put("app/plugins/sql.ts", plugin.replace("/notes/", "/" + store + "/"));
       const route = source("nuxt-sqlite.md").match(
         /```vue\n([\s\S]+?)\n```/,
       )?.[1];
@@ -367,7 +314,7 @@ async function rendered(
         break;
       await sleep(100);
     }
-    for (const store of stores)
+    for (const store of articles)
       await verify(browser, base + store, chapter, store, true);
   } finally {
     if (server.exitCode === null) {
@@ -383,8 +330,11 @@ const browser = await chromium.launch({
 const root = mkdtempSync(join(tmpdir(), "sqlite-articles-"));
 try {
   await clientsOnly(browser, join(root, "vite"));
-  await rendered(browser, join(root, "next"), "next");
-  await rendered(browser, join(root, "nuxt"), "nuxt");
+  await rendered(browser, join(root, "next"), "next", stores);
+  // Nuxt installs one app-wide plugin, so each lesson needs its own project.
+  for (const store of stores) {
+    await rendered(browser, join(root, "nuxt-" + store), "nuxt", [store]);
+  }
 } finally {
   await browser.close();
   rmSync(root, { recursive: true, force: true });

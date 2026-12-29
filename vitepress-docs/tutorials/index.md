@@ -1,17 +1,28 @@
 ---
-description: Build three small SQLite browser apps. Keep notes through a reload, commit a batch of tasks together and compare two downloaded snapshots.
+description: Learn how to open browser SQLite, read and write notes, commit tasks together and verify files using running examples and their source.
 ---
 
 # Tutorials
 
-Choose a project and open its working version before you start coding. Each runs in a separate local database and uses the same two hosting headers. Use sample data.
+[Build a notebook in three steps](/tutorials/steps). Save a reminder, check it off and reload the page. SQLite keeps both the text and the checkmark in this browser.
 
-| Build                             | What to test                                                              |
-| --------------------------------- | ------------------------------------------------------------------------- |
-| [Field notes](/tutorials/notes)   | Save a note, mark it complete, reload the page and download the database. |
-| [Today's tasks](/tutorials/todos) | Reject a whole batch when one title is a duplicate.                       |
-| [Snapshot lab](/tutorials/backup) | Keep two versions of a draft and check which rows each file contains.     |
+You can start here without installing anything. Each step pairs the running app with the few lines that make it work. Open **index.html** for the complete page.
 
 ![Field notes after a reload with a completed lighthouse check and an open tide observation](/articles/notes.png)
 
-The checkmark and the note text come from SQLite. If you're curious how to prove that, try the [reload experiment](/blog/sqlite-after-reload). For a framework project, pick [your UI library](/frameworks/) first.
+Already comfortable with [saving and reading a note](/tutorials/steps#how-does-the-note-get-back-on-screen)? [Open the finished notebook](/tutorials/notes) to filter your reminders and download a SQLite file. Will that file include a reminder the filter hides?
+
+## Try another experiment
+
+- [Save a checklist in one transaction](/tutorials/todos). See what happens to the first task when the last one fails.
+- [Take two snapshots](/tutorials/backup). Save a revision in between and find out why two files of the same size can hold different rows.
+
+Each HTML project opens its own database, so you can start fresh in each one. Use sample data.
+
+## Using a framework?
+
+[Try React hooks in practice](/tutorials/hooks). Follow one click through a write and two reads, then make the second insert fail.
+
+To show a list in a component, try `useQuery` in [React](/frameworks/react#query), [Vue](/frameworks/vue#query), [SolidJS](/frameworks/solid#query) or [Svelte](/frameworks/svelte#query). In [Angular](/frameworks/angular#query), call the service’s `query` method.
+
+For server-rendered pages, start with the browser connection in [Next.js](/frameworks/next#provider) or [Nuxt](/frameworks/nuxt#provider).

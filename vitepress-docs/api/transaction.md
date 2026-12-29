@@ -12,9 +12,11 @@ Group operations so they commit or roll back together.
 | --------- | ----------------------------------------------------------------------------------------------------------------- |
 | `fn`      | An async function of type `(tx: Transaction) => Promise<T>`. Use the supplied `tx.exec` and `tx.query` inside it. |
 
+Await each operation on `tx` inside the callback. The outer connection queues `db.exec` and `db.query` until the callback finishes. Awaiting either there can [stall the transaction](/troubleshooting#why-does-my-transaction-hang).
+
 **Returns** the callback result after commit.
 
-**Errors** from the callback trigger a rollback and reject the promise. Catch errors outside the callback so SQLite can roll back. See [transaction and rollback examples](/transactions).
+**Errors** from the callback trigger a rollback and reject the promise. Catch errors outside the callback so SQLite can roll back.
 
 ## Example
 
@@ -37,6 +39,8 @@ try {
 }
 ```
 
-Await each `tx` operation inside the callback. Calling a saved transaction method after the callback finishes rejects with `Transaction is no longer active`. Awaiting the outer `db.query` or `db.exec` inside this callback can [stall the transaction](/troubleshooting#why-does-my-transaction-hang). The outer connection waits for the callback to finish.
+The callback reads Alice before commit. The caller gets her name after commit. Calling a saved `tx` method after the callback finishes rejects with `Transaction is no longer active`.
+
+[Try a rollback by throwing inside the callback](/transactions#rollback).
 
 [All methods](/api#dbinterface) · [Set up your app](/getting-started#setup-http-headers)

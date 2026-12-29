@@ -8,21 +8,21 @@
       body {
         margin: 0;
         font:
-          17px/1.5 system-ui,
+          15px/1.5 system-ui,
           sans-serif;
-        background: #f8f5ed;
+        background: #f7f4ec;
         color: #153c34;
       }
       main {
         max-width: 48rem;
-        margin: 2rem auto;
-        padding: 0 1.5rem;
+        margin: 1.25rem auto;
+        padding: 0 1.2rem;
       }
       h1 {
         font:
-          600 2rem/1.1 Georgia,
+          600 1.55rem/1.1 Georgia,
           serif;
-        margin: 0 0 1rem;
+        margin: 0 0 0.8rem;
       }
       form {
         display: flex;
@@ -58,6 +58,7 @@
         cursor: wait;
       }
       output,
+      p,
       li {
         overflow-wrap: anywhere;
       }
@@ -74,6 +75,40 @@
         padding: 0.7rem 1rem;
         border-left: 4px solid #e99851;
       }
+      input:not([type="checkbox"]),
+      select,
+      button {
+        min-height: 40px;
+      }
+      input[type="checkbox"] {
+        accent-color: #186044;
+        flex: none;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        overflow-wrap: anywhere;
+      }
+
+      :root[data-theme="dark"] body {
+        background: #1c211f;
+        color: #eef6ed;
+      }
+      :root[data-theme="dark"] :is(li, input, select) {
+        background: #293630;
+        color: inherit;
+      }
+      :root[data-theme="dark"] button[type="button"] {
+        background: #36574a;
+        color: inherit;
+      }
+      :root[data-theme="dark"] output {
+        color: #ffa590;
+      }
+      :root[data-theme="dark"] a {
+        color: #9eddb2;
+      }
     </style>
   </head>
   <body>
@@ -85,51 +120,68 @@
         <button>Save</button>
         <button type="button">Read notes</button>
       </form>
-      <output></output>
+      <output>Opening…</output>
       <ol></ol>
     </main>
     <script type="module">
-      async function notes(entry) {
+      let connection;
+      let closing;
+      async function connect() {
+        await closing;
         const { default: openDB } = await import(
-          "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.1/dist/index.js"
+          "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.0/dist/index.js"
         );
         const db = await openDB("article-books");
         try {
           await db.exec("PRAGMA foreign_keys = ON");
           await db.exec(`CREATE TABLE IF NOT EXISTS notebooks (
-      id INTEGER PRIMARY KEY,
-      name TEXT NOT NULL UNIQUE CHECK(length(trim(name)) > 0)
-    )`);
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE CHECK(length(trim(name)) > 0)
+          )`);
           await db.exec(`CREATE TABLE IF NOT EXISTS notes (
-      id INTEGER PRIMARY KEY,
-      notebook_id INTEGER NOT NULL REFERENCES notebooks(id),
-      body TEXT NOT NULL CHECK(length(trim(body)) > 0)
-    )`);
-
-          if (entry) {
-            const name = String(entry.get("book") ?? "").trim();
-            const body = String(entry.get("body") ?? "");
-            await db.transaction(async (tx) => {
-              await tx.exec(
-                "INSERT INTO notebooks(name) VALUES (?) ON CONFLICT(name) DO NOTHING",
-                [name],
-              );
-              await tx.exec(
-                "INSERT INTO notes(notebook_id, body) SELECT id, ? FROM notebooks WHERE name = ?",
-                [body, name],
-              );
-            });
-          }
-
-          const rows = await db.query(
-            `SELECT b.name, n.body
-       FROM notebooks AS b LEFT JOIN notes AS n ON n.notebook_id = b.id
-       ORDER BY b.id, n.id`,
-          );
-          return rows.map((row) => row.name + " · " + (row.body ?? "(empty)"));
-        } finally {
+            id INTEGER PRIMARY KEY,
+            notebook_id INTEGER NOT NULL REFERENCES notebooks(id),
+            body TEXT NOT NULL CHECK(length(trim(body)) > 0)
+          )`);
+          return db;
+        } catch (error) {
           await db.close();
+          throw error;
         }
+      }
+
+      addEventListener("pagehide", () => {
+        closing = connection?.close();
+        connection = undefined;
+      });
+      addEventListener("pageshow", (event) => {
+        if (event.persisted) run();
+      });
+
+      async function notes(entry) {
+        const db = (connection ??= await connect());
+
+        if (entry) {
+          const name = String(entry.get("book") ?? "").trim();
+          const body = String(entry.get("body") ?? "");
+          await db.transaction(async (tx) => {
+            await tx.exec(
+              "INSERT INTO notebooks(name) VALUES (?) ON CONFLICT(name) DO NOTHING",
+              [name],
+            );
+            await tx.exec(
+              "INSERT INTO notes(notebook_id, body) SELECT id, ? FROM notebooks WHERE name = ?",
+              [body, name],
+            );
+          });
+        }
+
+        const rows = await db.query(
+          `SELECT b.name, n.body
+           FROM notebooks AS b LEFT JOIN notes AS n ON n.notebook_id = b.id
+           ORDER BY b.id, n.id`,
+        );
+        return rows.map((row) => row.name + " · " + (row.body ?? "(empty)"));
       }
 
       const form = document.querySelector("form");
@@ -159,6 +211,7 @@
         run(new FormData(form));
       };
       form.querySelector('[type="button"]').onclick = () => run();
+      await run();
     </script>
   </body>
 </html>

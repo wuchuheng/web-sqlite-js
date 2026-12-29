@@ -18,6 +18,8 @@ Read rows as objects keyed by column name or alias.
 
 **Errors** include an empty query, invalid SQL and references to missing columns.
 
+Statements such as `INSERT … RETURNING` can also modify data. Use a [read-only snapshot cursor](/api/open-cursor) if you need to enforce a read-only query.
+
 ## Example
 
 ```js
@@ -35,8 +37,6 @@ try {
 }
 ```
 
-Change `$id` to `-1` to get `[]`. Check for an empty array before reading `rows[0]`. See [typed query results](/essentials#queries).
-
-SQL such as `INSERT … RETURNING` can also modify data. Use one [read-only snapshot query](/api/open-cursor) when you need a cursor.
+Change only the bound value of `$id`. With `1` you get `[{ username: "Alice" }]`. With `-1` the same query succeeds and returns `[]`. Check `rows.length` before reading `rows[0]`. See [typed query results](/essentials#queries).
 
 [All methods](/api#dbinterface) · [Set up your app](/getting-started#setup-http-headers)

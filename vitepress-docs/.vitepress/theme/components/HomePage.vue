@@ -457,6 +457,15 @@ onUnmounted(() => {
           >Check your setup</a
         >
       </div>
+      <p v-else-if="practice" class="demo-status">
+        <a href="/examples.html#save-a-row-in-this-browser">Insert a name</a>
+        you’ll recognize. Run the insert once, then reload the page and look for
+        it in the table.
+      </p>
+      <p v-else class="demo-status">
+        Watch Andy’s row return when the database reopens. Choose
+        <strong>Try it live</strong> to save a row in your own practice file.
+      </p>
     </section>
     <TechStackFooter />
   </main>

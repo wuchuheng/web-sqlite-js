@@ -1,0 +1,14 @@
+Import `createBook` alongside `insert`. Switch the `useExec` import to `useTransaction` and replace `const add = useExec<string>(insert)` with `const batch = useTransaction()`.
+
+In `run`, replace the single `if (entry)` write with the block below. Keep `await list.refresh()` after it so the list reads both changes together.
+
+```ts
+if (entry) {
+  const name = String(entry.get("book") ?? "").trim();
+  const body = String(entry.get("body") ?? "");
+  await batch.transaction(async (tx) => {
+    await tx.exec(createBook, [name]);
+    await tx.exec(insert, [body, name]);
+  });
+}
+```

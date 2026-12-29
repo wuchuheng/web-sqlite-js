@@ -1,49 +1,57 @@
 ---
-description: Join notebooks and notes in Svelte. Commit two related writes together and detect a failed rollback with a LEFT JOIN.
+description: Use a SQLite transaction in Svelte to save a notebook and its note together, then test rollback with a LEFT JOIN.
 ---
 
 # How to Use a Local Relational Database in Svelte
 
-_Web SQLite project · 29 December 2026 · web-sqlite-js 2.6.1 · Svelte 5.63.0 · Chromium 143_
+Your Svelte form tries to save a notebook and its first note. An error appears above the list. Is the list still showing what’s in SQLite?
 
-An optimistic list can briefly show an empty notebook when its first note fails. Wait for SQLite to accept both rows, then assign a single joined result to Svelte state.
+Save `High tide` in a notebook called `Coast`. If you see Coast already, use a fresh name. Wait for the row to appear.
 
-Start with [How to Use SQLite in Svelte](/blog/svelte-sqlite). Keep the working form and its hosting headers. This exercise opens a separate `article-books` file so the first example remains intact.
+<LiveExample src="/demos/svelte-books.html" name="Svelte notebooks" />
 
-## One notebook, many notes
+## What the store still remembers {#prove-the-relationship-and-the-rollback}
+
+Change **Notebook** to an unused name such as `Ghost`, clear **Note** and choose **Save** again. You should see a `CHECK` error above `Coast · High tide`. Look at what the list reads.
+
+```svelte
+{#each $list.rows ?? [] as text}<li>{text.body}</li>{/each}
+```
+
+SQLite rejected the blank note before the handler reached `list.refresh()`. The [query store](/frameworks/svelte#query) still holds the last successful result. The loop could look exactly like this even if the first write had left an empty notebook.
+
+A fresh read would expose it. The `LEFT JOIN` keeps notebooks with no matching notes, so you’d see **Ghost · (empty)**. Choose **Read notes**. Once the error clears, the loop receives fresh rows. Coast should still be there and Ghost should be absent.
+
+If you ever see a read error after a successful commit, use this same button. A second submission could save the note twice.
+
+## Watch the loop gain one row {#one-notebook-many-notes}
+
+Put `Coast` back in the notebook field. Save `Sea mist` and look for a second Coast row. Each note carries its notebook’s ID. The diagram uses 7 for both.
 
 ![Notebook 7 named Coast links to two notes through notebook_id 7](/diagrams/notebook-join.svg)
 
-The IDs are illustrative. A notebook has a unique name. Each note has its own ID and a required `notes.notebook_id` that references the notebook. Enabling foreign keys on every connection lets SQLite reject a missing parent.
+In [Web SQLite DevTools](/devtools), find **article-books → Tables**. Compare the actual `id` for Coast in `notebooks` with `notebook_id` beside both rows in `notes`.
 
-## Save the pair
+## Make both inserts succeed together {#save-the-pair}
 
-Keep `src/App.svelte` from the first article. Add this input inside the form immediately before the note field.
+Keep the [Svelte form](/blog/svelte-sqlite), its headers and its `provideSql` call. Replace `src/store.ts` with the module below. The provider now opens `article-books`. Your original notes stay in `article-notes`.
+
+::: details src/store.ts
+
+<<< ./examples/books.ts
+
+:::
+
+Add the notebook input before the note field in `src/App.svelte`.
 
 ```html
 <input name="book" aria-label="Notebook" placeholder="Notebook" />
 ```
 
-Place the new input inside the existing form. Both names flow through the same `FormData`. You can later use `bind:value` for an unsaved preview without making the preview a database trigger.
+Call [`useTransaction`](/frameworks/svelte#transaction) from `web-sqlite-js/svelte` below `provideSql`. Call `batch.transaction` on that store in the handler. The `$` prefix belongs on the values you read in the template, such as `$list.rows`.
 
-Replace `src/store.ts` with the following code. Keep the exported function name so the component can call it unchanged.
+<!--@include: ./examples/write-pair.txt-->
 
-<<< ./examples/books.ts
+The first statement creates Ghost. The second fails because a note needs some text. The error leaves the callback, which [rolls back the pair](/transactions#rollback). Catch it in the existing outer handler.
 
-The [transaction](/transactions#commit) first creates the notebook or keeps the one with that name. The second statement uses `INSERT … SELECT` to look up its ID. Both statements use `tx`, and the outer query waits for commit. The `finally` block closes this action's connection on success and on error.
-
-The `{#each}` block sees a new array only after the join succeeds. On failure the previous list stays visible beside the error. For movable controls inside a row, select the note ID and use a keyed each block.
-
-## Prove the relationship and the rollback
-
-1. Enter `Coast` as the notebook and `High tide` as the note. Save. Keep the notebook name, change the note to `Sea mist` and save again. On an empty run you should see the two rows below.
-2. Enter a **new** notebook name such as `Ghost` and clear the note. Save. The second insert fails the nonblank `CHECK` constraint. Leave the error visible until the operation finishes.
-3. Click **Read notes**. Then reload the same page and click **Read notes** again. Neither an empty `Ghost` notebook nor a third note should appear.
-
-![The joined result contains Coast twice, once for High tide and once for Sea mist](/articles/books-result.png)
-
-The result shown here comes from the [standalone form](/blog/cdn-relational). A plain inner join would hide a notebook left behind by a partial write. The `LEFT JOIN` makes that failure visible as `Ghost · (empty)`. This is why re-reading after the error matters.
-
-Keep the read separate from Save. If the transaction committed but the joined query failed, retrying Save would append another note.
-
-[The Svelte chapter](/frameworks/svelte) · [Build the notes app](/tutorials/notes) · [Test a rollback](/transactions#rollback)
+Try a successful pair in your own app. Reload and watch the new query store fill the loop from the saved rows.

@@ -1,19 +1,25 @@
 <script lang="ts">
-  import { notes } from "./store";
+  import { provideSql, useDb, useQuery, useExec } from "web-sqlite-js/svelte";
+  import { database, releases, select, insert } from "./store";
 
-  let rows = $state<string[]>([]);
-  let busy = $state(false);
+  provideSql(database, { releases });
+  const db = useDb();
+  const list = useQuery<{ body: string }>(select);
+  const add = useExec<string>(insert);
+  let pending = $state(false);
+  const busy = $derived($db.loading || !!$db.error || $list.loading || pending);
   let error = $state("");
 
   async function run(entry?: FormData) {
-    busy = true;
     error = "";
+    pending = true;
     try {
-      rows = await notes(entry);
+      if (entry) await add(String(entry.get("body") ?? ""));
+      await list.refresh();
     } catch (reason) {
       error = String(reason);
     } finally {
-      busy = false;
+      pending = false;
     }
   }
 </script>
@@ -25,9 +31,9 @@
     void run(new FormData(event.currentTarget));
   }}>
     <input name="body" aria-label="Note" placeholder="Note" />
-    <button disabled={busy}>Save</button>
+    <button disabled={busy || !!$list.error}>Save</button>
     <button disabled={busy} type="button" onclick={() => run()}>Read notes</button>
   </form>
-  <output>{error}</output>
-  <ol>{#each rows as text}<li>{text}</li>{/each}</ol>
+  <output>{$db.error?.message ?? $list.error?.message ?? error}</output>
+  <ol>{#each $list.rows ?? [] as text}<li>{text.body}</li>{/each}</ol>
 </main>

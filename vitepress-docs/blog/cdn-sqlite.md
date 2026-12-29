@@ -4,30 +4,68 @@ description: Save a note in Plain JavaScript via a CDN, display the bound SQLite
 
 # How to Use SQLite in Plain HTML via a CDN
 
-_Web SQLite project · 29 December 2026 · web-sqlite-js 2.6.1 · jsDelivr · Chromium 143_
+This notebook is one HTML file. It loads Web SQLite from a CDN and keeps your notes in this browser. Try it before downloading anything.
 
-Save a field observation from a single HTML file. There is no package installation. The page imports one versioned ES module when you first press a button.
+Type a phrase you’ll recognize and choose **Read notes** first.
 
-## Prepare the page
+<LiveExample src="/labs/cdn-notes.html" name="HTML field notes" />
 
-Serve `index.html` over HTTPS or localhost with both isolation headers. The file includes its own styling and JavaScript. It needs a network path to jsDelivr.
+Your draft is still in the field. Now choose **Save** once. When you see the new row, choose **Read notes** twice. You should still have just one copy.
 
-<a href="/labs/cdn-notes.html" target="_blank" rel="noopener">Open the working page</a> or <a href="/labs/cdn-notes.html" download="index.html">download index.html</a>. No npm, bundler or provider is required. The [notes tutorial](/tutorials/notes#set-up-a-local-copy) has a Python server for a local copy. Keep the downloaded HTML as the only app file.
+## Which button carried the text? {#follow-the-two-dom-events}
 
-[Quick Start for native DOM](/getting-started?setup=cdn#setup-http-headers) shows where to put these response headers. Check the HTML document over HTTPS or localhost. `window.crossOriginIsolated` must be `true`.
+The submit handler prevents navigation and calls `run(new FormData(form))`. The other button calls `run()`. Both reach the same function, where the presence of form data decides whether to write.
+
+```js
+if (entry) {
+  await db.exec("INSERT INTO notes(body) VALUES (?)", [
+    String(entry.get("body") ?? ""),
+  ]);
+}
+
+const rows = await db.query("SELECT body FROM notes ORDER BY id");
+return rows.map((row) => row.body);
+```
+
+If you saved just `High tide`, [`db.query`](/frameworks/cdn#query) resolves to `[{ body: "High tide" }]`. The last line takes the text from each row. An empty table gives you `[]`, so the list stays empty.
+
+Trace the two paths to that same query.
+
+![Save inserts High tide and selects the rows. Read notes only selects the rows.](/diagrams/note-events.svg)
+
+What if the text includes an apostrophe, as in `Sam's notebook`? [`db.exec`](/frameworks/cdn#exec) binds the first item in the array to the `?`. The apostrophe stays part of the [bound value](/essentials#parameter-binding). The list writes each value to `textContent`, which keeps even angle brackets as text.
+
+## What survives a reload? {#save-once-read-twice}
+
+Choose **Reload** above the form. The input starts empty. Look just below it for your saved words. Here’s a run with a single note.
+
+![Field notes after a read shows High tide once under the empty input](/articles/notes-result.png)
+
+On startup, the page calls `run()` with no form data. That’s why reopening the page can bring your note back without inserting it again.
+
+If a save reports an error, use **Read notes** before trying another write. A commit can succeed even when the next query fails.
+
+## Take the HTML with you {#prepare-the-page}
+
+<a href="/labs/cdn-notes.html" target="_blank" rel="noopener">Open the working page</a> or <a href="/labs/cdn-notes.html" download="index.html">download index.html</a>. The file includes its own styles and loads the library from jsDelivr. You can skip npm and the build step.
+
+Serve the file over HTTPS or localhost. Use the [Python server](/tutorials/notes#set-up-a-local-copy) or [configure your own server](/getting-started?setup=cdn#setup-http-headers) to send both headers below. In the browser console, `window.crossOriginIsolated` should be `true`.
 
 ```http
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-![A form action opens SQLite in the browser, runs a SELECT against the OPFS file and closes before the view updates](/diagrams/note-events.svg)
+The page loads SQLite in `connect()`. [Open the file once](/frameworks/cdn#provider) and reuse that connection for both buttons.
 
-The page owns the displayed list. Each action opens the local file, runs the SQL and closes its own connection. This trades extra startup work for simple cleanup in a single-form example.
+```js
+const { default: openDB } = await import(
+  "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.0/dist/index.js"
+);
+const db = await openDB("article-notes");
+```
 
-## Follow the two DOM events
-
-Open the source below and find `async function notes`. The versioned import loads `https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.1/dist/index.js`. Try **Save** once and **Read notes** twice. Both paths use the same SQLite file.
+Look for `connection ??= await connect()` in the full file. The page closes it on `pagehide` and reads again on a return from the browser’s back/forward cache.
 
 <details>
 <summary>View the standalone index.html</summary>
@@ -36,18 +74,6 @@ Open the source below and find `async function notes`. The versioned import load
 
 </details>
 
-The form's submit handler prevents navigation and copies the current fields to `FormData`. Read notes calls the same function with no argument. The list uses `textContent`, so an angle bracket in a note remains text.
+A local copy uses its own [origin](/storage#local-storage), so save a fresh phrase there. In [Web SQLite DevTools](/devtools), follow **article-notes → Tables → notes** to find it.
 
-With form data, `notes` binds the submitted text to `?` and inserts it. With no argument it skips the insert. In both cases the final query reads the rows in ID order. [Parameter binding](/essentials#parameter-binding) keeps quotes in the text from changing the SQL.
-
-## Save once, read twice
-
-Type `High tide` with a unique suffix, click **Save** once and wait for it to appear. Reload the same URL in the same profile. The list starts empty. Click **Read notes** twice. Your entry should appear exactly once.
-
-![Field notes after a read shows High tide once under the empty input](/articles/notes-result.png)
-
-The screenshot uses the single HTML file above. The empty input after reload and the saved row below it come from different places. Only the database knows the saved text.
-
-If Save reports an error, choose **Read notes** before retrying. A commit can succeed even when the next query fails. Check the [reload experiment](/blog/sqlite-after-reload) for an independent test.
-
-**Next** · [How to Use a Local Relational Database in Plain JavaScript via a CDN](/blog/cdn-relational) · [The Plain JavaScript via a CDN chapter](/frameworks/cdn)
+[Give each note a notebook and test what happens when a save fails](/blog/cdn-relational).

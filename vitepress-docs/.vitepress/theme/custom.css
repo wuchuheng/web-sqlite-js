@@ -119,7 +119,9 @@
 }
 
 @media (max-width: 640px) {
-  .quick-start .vp-doc pre code {
+  .quick-start .vp-doc pre code,
+  .vp-doc[class*="_frameworks_"] pre code,
+  .vp-doc[class*="_tutorials_"] pre code {
     width: 100%;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -147,4 +149,72 @@
     animation-duration: 0s !important;
     scroll-behavior: auto !important;
   }
+}
+:root {
+  --doc-thumb: #b1b9b0;
+}
+:root.dark {
+  --doc-thumb: #55635a;
+}
+@media (forced-colors: none) {
+  :where(
+    .VPDoc pre,
+    .VPDoc table,
+    .VPSidebar,
+    .vp-code-group .tabs,
+    .cm-scroller
+  ) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--doc-thumb) transparent;
+  }
+  :where(
+    .VPDoc pre,
+    .VPDoc table,
+    .VPSidebar,
+    .vp-code-group .tabs,
+    .cm-scroller
+  ):hover {
+    scrollbar-color: var(--vp-c-text-2) transparent;
+  }
+}
+
+.VPNavBarMenuLink.active {
+  box-shadow: inset 0 -2px var(--vp-c-brand-1);
+}
+
+@media (min-width: 768px) and (max-width: 1000px) {
+  .VPNavBar .DocSearch-Button .DocSearch-Button-Keys,
+  .VPNavBar .DocSearch-Button .DocSearch-Button-Placeholder {
+    display: none;
+  }
+}
+
+.devtools-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 20px 0;
+}
+
+.vp-doc .devtools-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.vp-doc .devtools-actions a:first-child {
+  padding: 9px 16px;
+  color: var(--vp-button-brand-text);
+  background-color: var(--vp-button-brand-bg);
+  text-decoration: none;
+  border-radius: 9px;
+}
+
+.vp-doc .devtools-actions a:first-child:hover {
+  background-color: var(--vp-button-brand-hover-bg);
 }
