@@ -41,16 +41,26 @@ The first run prints `[{ "body": "High tide" }]`. To check persistence, remove t
 For plain HTML, put the example inside `<script type="module">` and replace its import with the following line. The same headers apply. [Open the single-file example](https://web-sqlite-js.wuchuheng.com/examples/cdn.html).
 
 ```js
-import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.7.0-beta.1/dist/index.js";
+import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.7.0/dist/index.js";
 ```
 
-## Optional adapters in this beta
+## Framework adapters
 
-Install the beta with `npm install web-sqlite-js@2.7.0-beta.1` in a project with the corresponding framework. Import `SqlProvider` from `web-sqlite-js/react` or `web-sqlite-js/solid`, install `createSql` from `web-sqlite-js/vue`, or call `provideSql` from `web-sqlite-js/angular` or `web-sqlite-js/svelte`. The framework owns one connection. Read with `useQuery` or `useFirst`, write with `useExec` or `useTransaction`, and call `refresh()` after commit. Angular uses `inject(Sql)` and the corresponding service methods. See the [typed notes examples](tests/frameworks) and [contract](specs/DEVELOPER_ADOPTION_CHARTER.md#framework-integrations).
+The same package includes [optional framework adapters](https://web-sqlite-js.wuchuheng.com/frameworks/#adapters). Choose the entry for your app.
+
+| Framework      | Import from             | Share a connection with |
+| -------------- | ----------------------- | ----------------------- |
+| React, Next.js | `web-sqlite-js/react`   | `SqlProvider`           |
+| Vue 3, Nuxt    | `web-sqlite-js/vue`     | `createSql`             |
+| SolidJS        | `web-sqlite-js/solid`   | `SqlProvider`           |
+| Svelte         | `web-sqlite-js/svelte`  | `provideSql`            |
+| Angular        | `web-sqlite-js/angular` | `provideSql`            |
+
+Read with `useQuery` or `useFirst`, write with `useExec` or `useTransaction`, then call `refresh()` on the affected queries after commit. In Angular, use the corresponding methods on `inject(Sql)`.
 
 ## Build an application
 
-- [Framework guides](https://web-sqlite-js.wuchuheng.com/frameworks/) cover React, Vue 3, Angular, SolidJS, Svelte, Next.js, Nuxt and native JavaScript. Start with the published core API.
+- [Framework guides](https://web-sqlite-js.wuchuheng.com/frameworks/) cover React, Vue 3, Angular, SolidJS, Svelte, Next.js, Nuxt and native JavaScript.
 - [Transactions](https://web-sqlite-js.wuchuheng.com/transactions) commit related edits together. Use `tx.exec` and `tx.query` inside the callback, then refresh your view after commit.
 - [Schema migrations](https://web-sqlite-js.wuchuheng.com/releases) apply versioned SQL when a database opens. Append changes to the release history and preserve previous migration SQL.
 - [Save a copy](https://web-sqlite-js.wuchuheng.com/tutorials/backup) with `db.export()` for a browser File or `db.download()` from a click handler. A snapshot covers the active main database only. Treat the file as sensitive because it can include deleted data in free pages.
