@@ -2,6 +2,7 @@ import { createComponent, createSignal, createRoot, onCleanup } from "solid-js";
 import { render } from "solid-js/web";
 import {
   SqlProvider,
+  useDb,
   useQuery,
   useFirst,
   useExec,
@@ -17,31 +18,41 @@ import {
   list,
   detail,
   insert,
+  buildInsert,
   name,
   releases,
   unsafe,
 } from "./notes.js";
 
 function Editor() {
+  const db = useDb();
   const [id, select] = createSignal(1);
   const { rows, loading, error, refresh } = useQuery<Note>(list);
-  const { row } = useFirst<Note>(detail, () => ({ ":id": id() }));
+  const { row, error: rowError } = useFirst<Note>(detail, () => ({
+    ":id": id(),
+  }));
   const denied = useQuery(unsafe);
-  const add = useExec(insert);
+  const add = useExec<string>(insert);
+  const addDraft = useExec(buildInsert);
   const save = useTransaction();
   connect(() => ({
+    sqlite: db.sqlite(),
+    dbLoading: db.loading(),
+    dbError: db.error(),
     selectedId: id(),
     rows: rows(),
     row: row(),
+    rowError: rowError(),
     loading: loading(),
     error: error(),
     refresh,
     select,
     denied: denied.error(),
     unsafeRefresh: denied.refresh,
-    add: add.exec,
-    addError: add.error(),
+    add,
+    addDraft,
     save: save.transaction,
+    saveLoading: save.loading(),
     saveError: save.error(),
   }));
   const dispose = createRoot((stop) => {

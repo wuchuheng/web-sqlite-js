@@ -1,59 +1,19 @@
 import type { SQLParams, transactionCallback } from "../types/DB.js";
 import { bindings, sameBindings, type Connection } from "./connection.js";
+import { Store, failure, type Status } from "./store.js";
 
-export type Status = { loading: boolean; error: Error | null };
 const initial: Status = { loading: true, error: null };
-function failure(reason: unknown): Error {
-  return reason instanceof Error ? reason : new Error(String(reason));
-}
-
-// A view error must never turn a committed write into a failed SQL promise.
-export function notify(update: () => void) {
-  try {
-    update();
-  } catch (error) {
-    console.error("[web-sqlite-js] Subscriber failed", error);
-  }
-}
-
-class Store<S extends Status> {
-  private listeners = new Set<() => void>();
-  protected generation = 0;
-  constructor(
-    protected state: S,
-    protected owner: Connection,
-  ) {}
-
-  snapshot = () => this.state;
-  protected publish(state: S) {
-    this.state = state;
-    for (const update of this.listeners) notify(update);
-  }
-  protected start() {}
-  protected get observed() {
-    return this.listeners.size > 0;
-  }
-
-  subscribe = (update: () => void) => {
-    this.listeners.add(update);
-    if (this.listeners.size === 1 && typeof window !== "undefined")
-      this.start();
-    return () => {
-      this.listeners.delete(update);
-      if (!this.observed) ++this.generation;
-    };
-  };
-}
 
 type Result<T> = Status & { data: T | undefined };
 export class Query<T> extends Store<Result<T>> {
+  private generation = 0;
   private sql?: string;
   private params?: SQLParams;
   constructor(
-    owner: Connection,
+    private owner: Connection,
     private first: boolean,
   ) {
-    super({ ...initial, data: undefined }, owner);
+    super({ ...initial, data: undefined });
   }
 
   matches(sql: string, params?: SQLParams) {
@@ -67,6 +27,10 @@ export class Query<T> extends Store<Result<T>> {
     this.generation++;
     this.publish({ ...initial, data: undefined });
     if (this.observed && typeof window !== "undefined") this.start();
+  }
+
+  protected stop() {
+    this.generation++;
   }
 
   protected start() {
@@ -86,7 +50,8 @@ export class Query<T> extends Store<Result<T>> {
       throw new Error("Query is not active");
     const current = ++this.generation;
     const request = this.owner.read(this.sql, this.params);
-    if (!this.state.loading) this.publish({ ...this.state, loading: true });
+    if (!this.state.loading || this.state.error)
+      this.publish({ ...this.state, loading: true, error: null });
     try {
       const rows = await request;
       if (current === this.generation) {
@@ -103,29 +68,15 @@ export class Query<T> extends Store<Result<T>> {
 
 export class Action extends Store<Status> {
   private pending = 0;
-  constructor(owner: Connection) {
-    super(initial, owner);
+  private generation = 0;
+  constructor(private owner: Connection) {
+    super({ loading: false, error: null });
   }
 
-  protected start() {
-    const current = this.generation;
-    void this.owner.database().then(
-      () => {
-        if (current === this.generation)
-          this.publish({ loading: false, error: null });
-      },
-      (reason) => {
-        if (current === this.generation)
-          this.publish({ loading: false, error: failure(reason) });
-      },
-    );
-  }
-
-  private async run<T>(operation: () => Promise<T>) {
+  transaction = async <T>(fn: transactionCallback<T>) => {
     if (!this.observed) throw new Error("Action is not active");
     const current = ++this.generation;
-    // Synchronous subscribers can change reactive bindings while handling loading.
-    const request = operation();
+    const request = this.owner.transaction(fn);
     this.pending++;
     this.publish({ loading: true, error: null });
     let error: Error | null = null;
@@ -136,16 +87,10 @@ export class Action extends Store<Status> {
       throw reason;
     } finally {
       this.pending--;
-      if (this.observed)
-        this.publish({
-          loading: this.pending > 0,
-          error: current === this.generation ? error : this.state.error,
-        });
+      this.publish({
+        loading: this.pending > 0,
+        error: current === this.generation ? error : this.state.error,
+      });
     }
-  }
-
-  exec = (sql: string, params?: SQLParams) =>
-    this.run(() => this.owner.exec(sql, params));
-  transaction = <T>(fn: transactionCallback<T>) =>
-    this.run(() => this.owner.transaction(fn));
+  };
 }

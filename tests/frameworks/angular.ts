@@ -35,39 +35,24 @@ class Editor {
   notes = this.sql.query<Note>(list);
   selected = this.sql.first<Note>(detail, () => ({ ":id": this.noteId() }));
   denied = this.sql.query(unsafe);
-  addError: Error | null = null;
-  saveError: Error | null = null;
   constructor() {
     connect(() => ({
+      sqlite: this.sql.sqlite(),
+      dbLoading: this.sql.loading(),
+      dbError: this.sql.error(),
       selectedId: this.noteId(),
       rows: this.notes.rows(),
       row: this.selected.row(),
+      rowError: this.selected.error(),
       loading: this.notes.loading(),
       error: this.notes.error(),
       refresh: this.notes.refresh,
       select: selected.set,
       denied: this.denied.error(),
       unsafeRefresh: this.denied.refresh,
-      addError: this.addError,
-      saveError: this.saveError,
-      add: async (params) => {
-        this.addError = null;
-        try {
-          return await this.sql.exec(insert, params);
-        } catch (error) {
-          this.addError = error as Error;
-          throw error;
-        }
-      },
-      save: async (fn) => {
-        this.saveError = null;
-        try {
-          return await this.sql.transaction(fn);
-        } catch (error) {
-          this.saveError = error as Error;
-          throw error;
-        }
-      },
+      add: (title) => this.sql.exec(insert, [title]),
+      addDraft: (values) => this.sql.exec(insert, values),
+      save: (fn) => this.sql.transaction(fn),
     }));
   }
 }

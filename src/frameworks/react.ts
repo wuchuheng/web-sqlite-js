@@ -2,7 +2,6 @@ import {
   createContext,
   createElement,
   useContext,
-  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -11,6 +10,7 @@ import {
   type ReactElement,
 } from "react";
 import type { OpenDBOptions, SQLParams } from "../types/DB.js";
+import { createWriter, type Input, type UseExec } from "./write.js";
 import { Connection } from "./connection.js";
 import { Action, Query } from "./state.js";
 
@@ -67,7 +67,21 @@ export function useFirst<T = unknown>(sql: string, params?: SQLParams) {
   const { data: row, ...state } = useRead<T | null>(true, sql, params);
   return { row, ...state };
 }
-function useAction() {
+export function useDb() {
+  const owner = useOwner();
+  return useSyncExternalStore(owner.subscribe, owner.snapshot, owner.snapshot);
+}
+
+export const useExec: UseExec = <Args extends unknown[]>(
+  input: Input<Args>,
+) => {
+  const owner = useOwner();
+  const write = useMemo(() => createWriter(owner), [owner]);
+  useEffect(write.mount, [write]);
+  return useMemo(() => write.bind(input), [write, input]);
+};
+
+export function useTransaction() {
   const owner = useOwner();
   const action = useMemo(() => new Action(owner), [owner]);
   const state = useSyncExternalStore(
@@ -75,17 +89,5 @@ function useAction() {
     action.snapshot,
     action.snapshot,
   );
-  return { action, state };
-}
-export function useExec(sql: string) {
-  const { action, state } = useAction();
-  const exec = useCallback(
-    (params?: SQLParams) => action.exec(sql, params),
-    [action, sql],
-  );
-  return { ...state, exec };
-}
-export function useTransaction() {
-  const { action, state } = useAction();
   return { ...state, transaction: action.transaction };
 }

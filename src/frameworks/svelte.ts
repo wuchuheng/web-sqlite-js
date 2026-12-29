@@ -1,8 +1,14 @@
 import { getContext, onDestroy, onMount, setContext } from "svelte";
 import { derived, readable, writable, type Readable } from "svelte/store";
 import type { OpenDBOptions, SQLParams } from "../types/DB.js";
+import {
+  createWriter,
+  type Input as WriteInput,
+  type UseExec,
+} from "./write.js";
 import { Connection } from "./connection.js";
-import { Action, notify, Query, type Status } from "./state.js";
+import { Action, Query } from "./state.js";
+import { notify, type Status } from "./store.js";
 
 const key = Symbol("Web SQLite");
 export function provideSql(name: string, options?: OpenDBOptions) {
@@ -74,17 +80,24 @@ export function useFirst<T = unknown>(
     row,
   }));
 }
-function actionState() {
+export function useDb() {
+  const db = owner();
+  const result = output(db.snapshot());
+  onDestroy(db.subscribe(() => result.set(db.snapshot())));
+  return { subscribe: result.subscribe };
+}
+
+export const useExec: UseExec = <Args extends unknown[]>(
+  input: WriteInput<Args>,
+) => {
+  const write = createWriter(owner());
+  onDestroy(write.mount());
+  return write.bind(input);
+};
+
+export function useTransaction() {
   const action = new Action(owner());
   const result = output(action.snapshot());
   onDestroy(action.subscribe(() => result.set(action.snapshot())));
-  return { action, subscribe: result.subscribe };
-}
-export function useExec(sql: string) {
-  const { action, subscribe } = actionState();
-  return { subscribe, exec: (params?: SQLParams) => action.exec(sql, params) };
-}
-export function useTransaction() {
-  const { action, subscribe } = actionState();
-  return { subscribe, transaction: action.transaction };
+  return { subscribe: result.subscribe, transaction: action.transaction };
 }

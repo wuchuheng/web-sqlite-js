@@ -10,6 +10,7 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import {
   SqlProvider,
+  useDb,
   useQuery,
   useFirst,
   useExec,
@@ -35,29 +36,35 @@ function Child({ remove }: { remove: () => void }) {
   return null;
 }
 function Editor() {
+  const db = useDb();
   const [show, setShow] = useState(true);
   const [id, select] = useState(1);
   const { rows, loading, error, refresh } = useQuery<Note>(list);
-  const { row } = useFirst<Note>(detail, { ":id": id });
+  const { row, error: rowError } = useFirst<Note>(detail, { ":id": id });
   const denied = useQuery(unsafe);
-  const add = useExec(insert);
-  const exec = useRef(add.exec);
-  if (exec.current !== add.exec)
-    throw new Error("exec changed with unchanged SQL");
+  const add = useExec<string>(insert);
+  const addDraft = useExec((params: string[]) => ({ sql: insert, params }));
+  const exec = useRef(add);
+  if (exec.current !== add) throw new Error("exec changed with unchanged SQL");
   const save = useTransaction();
   connect(() => ({
+    sqlite: db.sqlite,
+    dbLoading: db.loading,
+    dbError: db.error,
     selectedId: id,
     rows,
     row,
+    rowError,
     loading,
     error,
     refresh,
     select,
     denied: denied.error,
     unsafeRefresh: denied.refresh,
-    add: add.exec,
-    addError: add.error,
+    add,
+    addDraft,
     save: save.transaction,
+    saveLoading: save.loading,
     saveError: save.error,
   }));
   return h(

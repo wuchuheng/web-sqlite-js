@@ -1,6 +1,9 @@
 import {
   computed,
   inject,
+  proxyRefs,
+  isRef,
+  type Ref,
   onScopeDispose,
   shallowRef,
   toValue,
@@ -10,8 +13,10 @@ import {
   type Plugin,
 } from "vue";
 import type { OpenDBOptions, SQLParams } from "../types/DB.js";
+import { createWriter, type Input, type UseExec } from "./write.js";
 import { Connection } from "./connection.js";
-import { Action, Query, type Status } from "./state.js";
+import { Action, Query } from "./state.js";
+import type { Status, Store } from "./store.js";
 
 const key: InjectionKey<Connection> = Symbol("Web SQLite");
 export function createSql(name: string, options?: OpenDBOptions): Plugin {
@@ -31,10 +36,7 @@ function owner() {
 }
 
 type Params = MaybeRefOrGetter<SQLParams | undefined>;
-function observe<T extends Status>(store: {
-  snapshot: () => T;
-  subscribe: (cb: () => void) => () => void;
-}) {
+function observe<T extends Status>(store: Store<T>) {
   const snapshot = shallowRef(store.snapshot());
   onScopeDispose(
     store.subscribe(() => {
@@ -69,7 +71,7 @@ export function useQuery<T = unknown>(
   params?: Params,
 ) {
   const { data: rows, ...state } = useRead<T[]>(false, sql, params);
-  return { rows, ...state };
+  return proxyRefs({ rows, ...state } as const);
 }
 
 export function useFirst<T = unknown>(
@@ -77,20 +79,31 @@ export function useFirst<T = unknown>(
   params?: Params,
 ) {
   const { data: row, ...state } = useRead<T | null>(true, sql, params);
-  return { row, ...state };
+  return proxyRefs({ row, ...state } as const);
 }
 
-export function useExec(sql: MaybeRefOrGetter<string>) {
-  const action = new Action(owner());
-  const { loading, error } = observe(action);
-  return {
-    loading,
-    error,
-    exec: (params?: SQLParams) => action.exec(toValue(sql), params),
-  };
+export function useDb() {
+  const { snapshot, loading, error } = observe(owner());
+  const sqlite = computed(() => snapshot.value.sqlite);
+  return proxyRefs({ sqlite, loading, error } as const);
 }
+
+export const useExec: UseExec<MaybeRefOrGetter<string>> = <
+  Args extends unknown[],
+>(
+  input: Input<Args> | Ref<string>,
+) => {
+  const write = createWriter(owner());
+  onScopeDispose(write.mount());
+  return write.bind(isRef(input) ? () => input.value : input);
+};
+
 export function useTransaction() {
   const action = new Action(owner());
   const { loading, error } = observe(action);
-  return { loading, error, transaction: action.transaction };
+  return proxyRefs({
+    loading,
+    error,
+    transaction: action.transaction,
+  } as const);
 }

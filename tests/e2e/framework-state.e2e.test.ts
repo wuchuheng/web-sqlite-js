@@ -1,10 +1,17 @@
-import { expect, test, vi } from "vitest";
+import { expect, expectTypeOf, test, vi } from "vitest";
 import {
   Connection,
   bindings,
   sameBindings,
 } from "../../src/frameworks/connection";
 import { Action, Query } from "../../src/frameworks/state";
+
+import {
+  createWriter,
+  type UseExec,
+  type Input,
+} from "../../src/frameworks/write";
+import type { ExecResult } from "../../src/types/DB";
 
 const sql = "SELECT id, title FROM notes ORDER BY id";
 type Note = { id: number; title: string };
@@ -17,14 +24,25 @@ test("opening, interrupted setup, failure and replacement never retarget a waiti
   const failed = new Connection(name, {
     releases: [{ version: "1.0.0", migrationSQL: "INVALID SQL" }],
   });
-  const action = new Action(failed);
-  const stop = action.subscribe(() => {});
-  const dispose = failed.mount();
-  await expect(action.exec("SELECT 1")).rejects.toThrow();
-  expect(action.snapshot()).toMatchObject({
-    loading: false,
-    error: expect.any(Error),
+  const writer = createWriter(failed);
+  const stop = writer.mount();
+  const builder = vi.fn(() => ({ sql: "SELECT 1" }));
+  const writeOnce = writer.bind(builder);
+  expect(failed.snapshot()).toEqual({
+    sqlite: undefined,
+    loading: true,
+    error: null,
   });
+  expect(Object.isFrozen(failed.snapshot())).toBe(true);
+  const dispose = failed.mount();
+  const pending = writeOnce();
+  expect(builder).toHaveBeenCalledTimes(1);
+  await expect(pending).rejects.toThrow();
+  const { error } = failed.snapshot();
+  expect(error).toBeInstanceOf(Error);
+  await expect(pending).rejects.toBe(error);
+  await expect(writeOnce()).rejects.toBe(error);
+  expect(builder).toHaveBeenCalledTimes(1);
   stop();
   dispose();
 
@@ -124,9 +142,9 @@ test("snapshot equal bindings, reject unsafe reads and retain the last list afte
 test("queued actions snapshot arguments, preserve order and isolate failures", async () => {
   const owner = new Connection("actions-" + crypto.randomUUID(), settings);
   const close = owner.mount();
-  const add = new Action(owner);
+  const writer = createWriter(owner);
   const save = new Action(owner);
-  const stop = add.subscribe(() => {});
+  const stop = writer.mount();
   const detach = save.subscribe(() => {});
   try {
     const bytes = new Uint8Array([255, 0, 1]);
@@ -143,10 +161,11 @@ test("queued actions snapshot arguments, preserve order and isolate failures", a
         ":n": value[":n"],
       }),
     ).toBe(true);
-    const pending = add.exec(
-      "CREATE TABLE params AS SELECT :n n,:b b,:buffer buffer",
-      value,
-    );
+    const capture = writer.bind(() => ({
+      sql: "CREATE TABLE params AS SELECT :n n,:b b,:buffer buffer",
+      params: value,
+    }));
+    const pending = capture();
     bytes.fill(9);
     expect(sameBindings(copy, value)).toBe(false);
     await pending;
@@ -157,20 +176,13 @@ test("queued actions snapshot arguments, preserve order and isolate failures", a
 
     const args = ["O'Neil"];
     const insert = "INSERT INTO notes(title) VALUES (?)";
-    const off = add.subscribe(() => {
-      if (add.snapshot().loading) args[0] = "changed by synchronous listener";
-    });
-    const first = add.exec(insert, args);
-    off();
+    const add = writer.bind(() => ({ sql: insert, params: args }));
+    const first = add();
     args[0] = "two";
-    const second = add.exec(insert, args);
-    expect(add.snapshot().loading).toBe(true);
-    await first;
-    expect(add.snapshot().loading).toBe(true);
-    await second;
-    expect(add.snapshot().loading).toBe(false);
-    await expect(add.exec(insert, args)).rejects.toThrow();
-    expect(add.snapshot().error).toBeInstanceOf(Error);
+    const second = add();
+    await Promise.all([first, second]);
+    await expect(add()).rejects.toThrow();
+    expect(owner.snapshot().error).toBeNull();
     expect(save.snapshot()).toEqual({ loading: false, error: null });
     expect((await owner.read<Note>(sql))[0].title).toBe("O'Neil");
 
@@ -193,11 +205,18 @@ test("queued actions snapshot arguments, preserve order and isolate failures", a
       { id: 2, title: "two" },
     ]);
     expect(await owner.read("SELECT * FROM audit")).toEqual([{ id: 1 }]);
-    await add.exec(insert, ["third"]);
-    expect(add.snapshot().error).toBeNull();
+    args[0] = "third";
+    await add();
     expect(save.snapshot().error).toBeInstanceOf(Error);
     await edit(2, "new title");
     expect(save.snapshot().error).toBeNull();
+
+    // A hidden component can resubscribe after the transaction has settled.
+    const pendingSave = save.transaction(async () => "done");
+    expect(save.snapshot().loading).toBe(true);
+    detach();
+    expect(await pendingSave).toBe("done");
+    expect(save.snapshot()).toEqual({ loading: false, error: null });
   } finally {
     stop();
     detach();
@@ -244,13 +263,10 @@ test("a throwing subscriber cannot turn a committed write into a rejection", asy
   const states: boolean[] = [];
   const other = save.subscribe(() => states.push(save.snapshot().loading));
   try {
-    await vi.waitFor(() => expect(save.snapshot().loading).toBe(false), {
-      timeout: 10000,
-    });
-    states.length = 0;
-    const result = await save.exec("INSERT INTO notes(title) VALUES(?)", [
-      "once",
-    ]);
+    expect(save.snapshot()).toEqual({ loading: false, error: null });
+    const result = await save.transaction((tx) =>
+      tx.exec("INSERT INTO notes(title) VALUES(?)", ["once"]),
+    );
     expect(Number(result.changes)).toBe(1);
     expect(await owner.read(sql)).toEqual([{ id: 1, title: "once" }]);
     expect(states).toEqual([true, false]);
@@ -260,6 +276,63 @@ test("a throwing subscriber cannot turn a committed write into a rejection", asy
     log.mockRestore();
     unsubscribe();
     other();
+    close();
+  }
+});
+
+test("callable writes bind each invocation once and preserve zero and missing values", async () => {
+  const owner = new Connection("writers-" + crypto.randomUUID());
+  const close = owner.mount();
+  const writer = createWriter(owner);
+  const stop = writer.mount();
+  const useExec: UseExec = <A extends unknown[]>(input: Input<A>) =>
+    writer.bind(input);
+  try {
+    const setup = useExec(
+      "CREATE TABLE tasks(title TEXT UNIQUE, priority INTEGER DEFAULT 1)",
+    );
+    const add = useExec<string>("INSERT INTO tasks(title) VALUES (?)");
+    const insert = useExec<[string, number]>("INSERT INTO tasks VALUES (?, ?)");
+    const build = vi.fn((title: string, priority?: number) =>
+      priority === undefined
+        ? { sql: "INSERT INTO tasks(title) VALUES (?)", params: [title] }
+        : {
+            sql: "INSERT INTO tasks VALUES ($title, $priority)",
+            params: { $title: title, $priority: priority },
+          },
+    );
+    const save = useExec(build);
+    expectTypeOf(setup).parameters.toEqualTypeOf<[]>();
+    expectTypeOf(add).parameters.toEqualTypeOf<[string]>();
+    expectTypeOf(insert).parameters.toEqualTypeOf<[string, number]>();
+    expectTypeOf(save).parameters.toEqualTypeOf<[string, number?]>();
+    expectTypeOf(save).returns.toEqualTypeOf<Promise<ExecResult>>();
+    expectTypeOf<keyof typeof add>().toBeNever();
+    expect(build).not.toHaveBeenCalled();
+    await setup();
+    await add("Sam's map");
+    await insert("Camera", 2);
+    await save("Tickets");
+    expect(Number((await save("Boots", 0)).changes)).toBe(1);
+    expect(build).toHaveBeenCalledTimes(2);
+
+    const failure = new Error("Invalid form");
+    const reject = useExec(() => {
+      throw failure;
+    });
+    await expect(reject()).rejects.toBe(failure);
+    expect(owner.snapshot().error).toBeNull();
+    expect(await owner.read("SELECT * FROM tasks ORDER BY rowid")).toEqual([
+      { title: "Sam's map", priority: 1 },
+      { title: "Camera", priority: 2 },
+      { title: "Tickets", priority: 1 },
+      { title: "Boots", priority: 0 },
+    ]);
+    stop();
+    await expect(save("Late")).rejects.toThrow(/active/);
+    expect(build).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
     close();
   }
 });

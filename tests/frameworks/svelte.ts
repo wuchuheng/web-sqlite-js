@@ -2,6 +2,7 @@ import { mount, unmount } from "svelte";
 import { get, writable } from "svelte/store";
 import {
   provideSql,
+  useDb,
   useQuery,
   useFirst,
   useExec,
@@ -17,6 +18,7 @@ import {
   list,
   detail,
   insert,
+  buildInsert,
   name,
   releases,
   unsafe,
@@ -29,30 +31,37 @@ export function observeChild() {
 }
 export function setup() {
   if (!missing) provideSql(name, { releases });
+  const db = useDb();
   const args = writable({ ":id": 1 });
   const notes = useQuery<Note>(list);
   const selected = useFirst<Note>(detail, args);
   const denied = useQuery(unsafe);
-  const add = useExec(insert);
+  const add = useExec<string>(insert);
+  const addDraft = useExec(buildInsert);
   const save = useTransaction();
   connect(() => ({
+    sqlite: get(db).sqlite,
+    dbLoading: get(db).loading,
+    dbError: get(db).error,
     selectedId: get(args)[":id"],
     ...get(notes),
     row: get(selected).row,
+    rowError: get(selected).error,
     refresh: notes.refresh,
     select: (id) => args.set({ ":id": id }),
     denied: get(denied).error,
     unsafeRefresh: denied.refresh,
-    async add(params) {
-      if (get(add).loading) return add.exec(params);
+    add,
+    addDraft,
+    async save(fn) {
       // A broken subscriber must not stop Svelte's notification queue.
-      const off = add.subscribe(({ loading }) => {
+      const off = save.subscribe(({ loading }) => {
         if (loading) throw new Error("broken Svelte subscriber");
       });
       const states: boolean[] = [];
-      const stop = add.subscribe(({ loading }) => states.push(loading));
+      const stop = save.subscribe(({ loading }) => states.push(loading));
       try {
-        const result = await add.exec(params);
+        const result = await save.transaction(fn);
         if (states.join() !== "false,true,false")
           throw new Error("missing updates: " + states.join());
         return result;
@@ -61,8 +70,7 @@ export function setup() {
         stop();
       }
     },
-    addError: get(add).error,
-    save: save.transaction,
+    saveLoading: get(save).loading,
     saveError: get(save).error,
   }));
   return notes;

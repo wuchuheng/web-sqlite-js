@@ -28,18 +28,19 @@ const releases = JSON.stringify([
 ]);
 const editor = `
   type Note = { body: string };
-  const { rows, error, refresh } = useQuery<Note>("SELECT body FROM visible_notes ORDER BY id");
-  const { row, refresh: detail } = useFirst<Note>("SELECT body FROM notes WHERE id=?", [1]);
-  const { exec } = useExec("INSERT INTO notes(body) VALUES (?)");
-  const { transaction, error: editError } = useTransaction();
-  async function retry() { await Promise.all([refresh(), detail()]) }
+  const db = useDb();
+  const list = useQuery<Note>("SELECT body FROM visible_notes ORDER BY id");
+  const selected = useFirst<Note>("SELECT body FROM notes WHERE id=?", [1]);
+  const add = useExec<string>("INSERT INTO notes(body) VALUES (?)");
+  const batch = useTransaction();
+  async function retry() { await Promise.all([list.refresh(), selected.refresh()]) }
   async function save(value: string) {
-    await exec([value]);
+    await add(value);
     try { await retry() } catch { /* Offer a read-only retry. */ }
   }
   async function edit(value: string) {
     try {
-      await transaction(async tx => {
+      await batch.transaction(async tx => {
         await tx.exec("UPDATE notes SET body=? WHERE id=1", [value]);
         await tx.exec("INSERT INTO audit VALUES(1)");
       });
@@ -80,19 +81,19 @@ const next = {
     "app/page.tsx": `"use client";
       import { useEffect, useState } from "react";
       import Link from "next/link";
-      import { useExec, useQuery, useFirst, useTransaction } from "web-sqlite-js/react";
+      import { useDb, useExec, useQuery, useFirst, useTransaction } from "web-sqlite-js/react";
       export default function Notes() {
         const [body, setBody] = useState("");
         ${editor}
         useEffect(() => () => { window.dispatchEvent(new Event("editor-disposed")) }, []);
-        if (error) return <button onClick={retry}>Retry read</button>;
-        if (!rows) return <p>Opening notes</p>;
+        if (db.error || list.error) return <button onClick={retry}>Retry read</button>;
+        if (db.loading || !list.rows) return <p>Opening notes</p>;
         return <main>
           <input value={body} onChange={e => setBody(e.target.value)} />
           <button onClick={() => save(body)}>Save</button>
           <button onClick={() => edit(body)}>Edit</button>
-          <output>{editError ? "Rolled back" : row?.body}</output>
-          {rows.map(note => <p key={note.body}>{note.body}</p>)}
+          <output>{batch.error ? "Rolled back" : selected.row?.body}</output>
+          {list.rows.map(note => <p key={note.body}>{note.body}</p>)}
           <Link href="/away">Leave</Link>
         </main>;
       }`,
@@ -116,21 +117,21 @@ const nuxt = {
         vueApp.use(createSql("notes", { releases: ${releases} }));
       })`,
     "app/pages/index.vue": `<script setup lang="ts">
-      import { useExec, useQuery, useFirst, useTransaction } from "web-sqlite-js/vue";
+      import { useDb, useExec, useQuery, useFirst, useTransaction } from "web-sqlite-js/vue";
       const body = ref("");
       ${editor}
       onUnmounted(() => window.dispatchEvent(new Event("editor-disposed")));
       </script>
       <template>
         <main>
-          <button v-if="error" @click="retry">Retry read</button>
-          <p v-else-if="!rows">Opening notes</p>
+          <button v-if="db.error || list.error" @click="retry">Retry read</button>
+          <p v-else-if="db.loading || !list.rows">Opening notes</p>
           <template v-else>
             <input v-model="body" />
             <button @click="save(body)">Save</button>
             <button @click="edit(body)">Edit</button>
-            <output>{{editError ? "Rolled back" : row?.body}}</output>
-            <p v-for="note in rows" :key="note.body">{{note.body}}</p>
+            <output>{{batch.error ? "Rolled back" : selected.row?.body}}</output>
+            <p v-for="note in list.rows" :key="note.body">{{note.body}}</p>
             <NuxtLink to="/away">Leave</NuxtLink>
           </template>
         </main>

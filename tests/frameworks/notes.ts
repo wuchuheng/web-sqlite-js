@@ -11,6 +11,9 @@ export type Note = { id: number; title: string };
 export const list = "SELECT id, title FROM notes ORDER BY id";
 export const detail = "SELECT id, title FROM notes WHERE id = :id";
 export const insert = "INSERT INTO notes(title) VALUES(?)";
+export function buildInsert(params: string[]) {
+  return { sql: insert, params };
+}
 export let unsafe = "INSERT INTO notes(title) VALUES('unsafe') RETURNING id";
 export const missing = location.search === "?missing";
 export const probe = "SELECT 42";
@@ -30,17 +33,22 @@ export const releases = [
 ];
 
 type View = {
+  sqlite: DB | undefined;
+  dbLoading: boolean;
+  dbError: Error | null;
   selectedId: number;
   rows: Note[] | undefined;
   row: Note | null | undefined;
+  rowError: Error | null;
   loading: boolean;
   error: Error | null;
   denied: Error | null;
-  addError: Error | null;
-  saveError: Error | null;
+  saveLoading?: boolean;
+  saveError?: Error | null;
   refresh: () => Promise<void>;
   unsafeRefresh: () => Promise<void>;
-  add: (params: string[]) => ReturnType<DB["exec"]>;
+  add: (title: string) => ReturnType<DB["exec"]>;
+  addDraft: (params: string[]) => ReturnType<DB["exec"]>;
   save: DB["transaction"];
   select: (id: number) => void;
 };
@@ -96,8 +104,8 @@ function assert(ok: unknown, reason: string) {
 async function rejects(promise: Promise<unknown>) {
   try {
     await promise;
-  } catch {
-    return;
+  } catch (error) {
+    return error;
   }
   throw new Error("Expected rejection");
 }
@@ -140,21 +148,60 @@ async function run(mount: Mount, reactive = <T extends object>(arg: T) => arg) {
   }
   const schema = releases[0].migrationSQL;
   releases[0].migrationSQL = "INVALID MIGRATION";
+  const invalid = pauseNext("open");
   const failed = await mount();
+  const resume = await invalid;
   await until(() => !!view, "missing consumer");
   assert(
-    view().loading && view().rows === undefined && view().row === undefined,
+    view().dbLoading &&
+      !view().dbError &&
+      view().sqlite === undefined &&
+      view().loading &&
+      view().rows === undefined &&
+      view().row === undefined &&
+      !view().saveLoading &&
+      !view().saveError,
     "initial state",
   );
-  await rejects(view().add(["never"]));
-  await until(() => !view().loading && view().error, "opening failure");
+  const pendingAdd = rejects(view().add("never"));
+  resume();
+  const failure = await pendingAdd;
+  await until(
+    () =>
+      !view().dbLoading &&
+      view().dbError &&
+      !view().loading &&
+      view().error &&
+      view().rowError,
+    "opening failure",
+  );
+  assert(
+    view().sqlite === undefined &&
+      failure === view().dbError &&
+      view().error === failure &&
+      view().rowError === failure &&
+      !view().saveLoading &&
+      !view().saveError,
+    "connection failure must reach attempted operations only",
+  );
+  assert(
+    (await rejects(view().add("never"))) === failure &&
+      (await rejects(view().refresh())) === failure &&
+      (await rejects(view().save(async () => 1))) === failure,
+    "calls after opening failed must reject with the original error",
+  );
+  if ("saveError" in view())
+    await until(
+      () => view().saveError === failure && !view().saveLoading,
+      "transaction lost opening error",
+    );
   await failed();
   releases[0].migrationSQL = schema;
   name = "interrupted";
   const opening = pauseNext("open");
   const cancel = await mount();
   const release = await opening;
-  const cancelled = rejects(view().add(["wrong database"]));
+  const cancelled = rejects(view().add("wrong database"));
   await cancel();
   name = "notes";
   release();
@@ -186,13 +233,15 @@ async function run(mount: Mount, reactive = <T extends object>(arg: T) => arg) {
   requests.length = 0;
   opened = 0;
   const previous = view;
+  const start = pauseNext("open");
   const dispose = await mount();
+  const ready = await start;
+  await until(() => view !== previous && view().dbLoading, "opening consumer");
+  // A submit handler can retain an inline builder across React rerenders.
+  const submitDraft = view().addDraft;
+  ready();
   await until(
-    () =>
-      view !== previous &&
-      view().row === null &&
-      view().rows?.length === 0 &&
-      view().denied,
+    () => view().row === null && view().rows?.length === 0 && view().denied,
     "empty results and read guard",
   );
   await rejects(view().unsafeRefresh());
@@ -205,8 +254,19 @@ async function run(mount: Mount, reactive = <T extends object>(arg: T) => arg) {
   await tick();
   await rejects(childRefresh());
   const db = window.sqlite![name]!;
+  assert(
+    view().sqlite === db && !view().dbLoading && !view().dbError,
+    "the component must see the provider's connection",
+  );
+  assert(
+    typeof view().add === "function" &&
+      ["exec", "loading", "error", "subscribe"].every(
+        (key) => !(key in view().add),
+      ),
+    "writes must be plain callable actions",
+  );
   const values = ["O'Neil"];
-  const first = view().add(reactive(values));
+  const first = submitDraft(reactive(values));
   values[0] = "mutated";
   await first;
   assert(
@@ -229,13 +289,15 @@ async function run(mount: Mount, reactive = <T extends object>(arg: T) => arg) {
     count(list) === 3 && count(detail) === 1 && count(insert) === 1,
     "retry duplicated work",
   );
-  await rejects(view().add(["O'Neil"]));
-  await until(
-    () => view().addError && !view().saveError,
-    "independent action errors",
+  await rejects(view().add("O'Neil"));
+  assert(
+    !view().dbError &&
+      !view().error &&
+      !view().saveError &&
+      view().sqlite === db,
+    "duplicate insert changed unrelated state",
   );
-  await view().add(["second"]);
-  await until(() => !view().addError, "action recovery");
+  assert(Number((await view().add("second")).changes) === 1, "action recovery");
   view().select(2);
   await until(() => view().row?.id === 2, "detail binding");
   const slow = pauseNext(detail);
@@ -284,8 +346,19 @@ async function run(mount: Mount, reactive = <T extends object>(arg: T) => arg) {
     });
   assert((await edit(1, marker)) === 1, "commit result");
   await until(() => view().row?.id === 2, "selection during transaction");
-  await rejects(edit(1, "rolled back"));
-  await until(() => view().saveError && !view().addError, "rollback error");
+  const rollback = await rejects(edit(1, "rolled back"));
+  if ("saveError" in view())
+    await until(
+      () => view().saveError === rollback && !view().saveLoading,
+      "rollback error",
+    );
+  assert(
+    !view().dbError &&
+      !view().error &&
+      !view().rowError &&
+      view().sqlite === db,
+    "rollback changed unrelated state",
+  );
   await view().refresh();
   await until(() => view?.().rows?.[0]?.title === marker, "update or rollback");
   assert(
@@ -309,6 +382,8 @@ async function run(mount: Mount, reactive = <T extends object>(arg: T) => arg) {
   );
   await until(() => !window.sqlite?.[name], "unmount did not close");
   await rejects(view().refresh());
+  await rejects(submitDraft(["after unmount"]));
+  assert(count(insert) === 3, "disposed action sent a write");
   sessionStorage.setItem("saved", marker);
   return "save ok";
 }

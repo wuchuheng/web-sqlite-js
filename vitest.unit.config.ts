@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const srcDir = resolve(rootDir, "src");
@@ -15,6 +15,8 @@ const srcDir = resolve(rootDir, "src");
  */
 export default defineConfig({
   test: {
+    // Release checks keep complete copies of earlier test suites under tmp/.
+    exclude: [...configDefaults.exclude, "tmp/**"],
     include: ["**/*.unit.test.ts"],
     setupFiles: ["./vitest.unit.setup.ts"],
   },

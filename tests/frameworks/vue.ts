@@ -1,6 +1,7 @@
 import { createApp, h, reactive, ref } from "vue";
 import {
   createSql,
+  useDb,
   useQuery,
   useFirst,
   useExec,
@@ -16,6 +17,7 @@ import {
   list,
   detail,
   insert,
+  buildInsert,
   name,
   releases,
   unsafe,
@@ -25,7 +27,8 @@ exercise(
   () => {
     const app = createApp({
       setup() {
-        const { rows, loading, error, refresh } = useQuery<Note>(list);
+        const db = useDb();
+        const notes = useQuery<Note>(list);
         const show = ref(true);
         const Child = {
           setup() {
@@ -36,28 +39,38 @@ exercise(
         const Editor = {
           setup() {
             const id = ref(1);
-            const { row } = useFirst<Note>(detail, () =>
+            const selected = useFirst<Note>(detail, () =>
               reactive({ ":id": id.value }),
             );
             const denied = useQuery(unsafe, reactive([]));
-            const add = useExec(insert);
+            const add = useExec<string>(() => insert);
+            const draft = ref<string[]>([]);
+            const saveDraft = useExec(() => buildInsert(draft.value));
             const save = useTransaction();
             connect(() => ({
+              sqlite: db.sqlite,
+              dbLoading: db.loading,
+              dbError: db.error,
               selectedId: id.value,
-              rows: rows.value,
-              row: row.value,
-              loading: loading.value,
-              error: error.value,
-              refresh,
+              rows: notes.rows,
+              row: selected.row,
+              rowError: selected.error,
+              loading: notes.loading,
+              error: notes.error,
+              refresh: notes.refresh,
               select: (value) => (id.value = value),
-              denied: denied.error.value,
+              denied: denied.error,
               unsafeRefresh: denied.refresh,
-              add: add.exec,
-              addError: add.error.value,
+              add,
+              addDraft(values) {
+                draft.value = values;
+                return saveDraft();
+              },
               save: save.transaction,
-              saveError: save.error.value,
+              saveLoading: save.loading,
+              saveError: save.error,
             }));
-            return () => h("p", rows.value?.map((n) => n.title).join(", "));
+            return () => h("p", notes.rows?.map((n) => n.title).join(", "));
           },
         };
         return () => [h(Editor), show.value && h(Child)];

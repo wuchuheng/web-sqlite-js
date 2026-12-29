@@ -6,6 +6,7 @@ import type {
   Transaction,
   transactionCallback,
 } from "../types/DB.js";
+import { Store, failure, type Status } from "./store.js";
 
 const readOnly = Symbol.for("web-sqlite-js.readonly");
 type AdapterDB = DBInterface & { [readOnly]: DBInterface["query"] };
@@ -66,7 +67,14 @@ function scoped(tx: Transaction): Transaction {
   };
 }
 
-export class Connection {
+type DatabaseState = Readonly<Status & { sqlite: DBInterface | undefined }>;
+const opening: DatabaseState = Object.freeze({
+  sqlite: undefined,
+  loading: true,
+  error: null,
+});
+
+export class Connection extends Store<DatabaseState> {
   private opening?: Promise<DBInterface>;
   private readonly key: string;
   private generation = 0;
@@ -76,6 +84,7 @@ export class Connection {
     private name: string,
     private options: OpenDBOptions = {},
   ) {
+    super(opening);
     this.key = name.trim().replace(/\.sqlite3$/, "");
   }
 
@@ -84,7 +93,23 @@ export class Connection {
     this.active = true;
     const current = this.generation;
     if (!this.opening) {
-      this.opening = this.open(current);
+      this.opening = this.open(current).then(
+        (sqlite) => {
+          if (current === this.generation)
+            this.publish(
+              Object.freeze({ sqlite, loading: false, error: null }),
+            );
+          return sqlite;
+        },
+        (reason) => {
+          const error = failure(reason);
+          if (current === this.generation)
+            this.publish(
+              Object.freeze({ sqlite: undefined, loading: false, error }),
+            );
+          throw error;
+        },
+      );
       // Setup can fail before any consumer subscribes.
       void this.opening.catch(() => {});
     }
@@ -102,6 +127,7 @@ export class Connection {
         );
         this.opening = undefined;
         closing.set(this.key, close);
+        this.publish(opening);
         void close
           .catch((error) => console.error("SQLite close failed", error))
           .finally(() => {

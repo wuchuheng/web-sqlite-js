@@ -9,8 +9,10 @@ import {
   type JSX,
 } from "solid-js";
 import type { OpenDBOptions, SQLParams } from "../types/DB.js";
+import { createWriter, type Input, type UseExec } from "./write.js";
 import { Connection } from "./connection.js";
-import { Action, Query, type Status } from "./state.js";
+import { Action, Query } from "./state.js";
+import type { Status, Store } from "./store.js";
 
 const Context = createContext<Connection>();
 export function SqlProvider(
@@ -33,10 +35,7 @@ function owner() {
   if (!db) throw new Error("Wrap this component in <SqlProvider>.");
   return db;
 }
-function observe<T extends Status>(store: {
-  snapshot: () => T;
-  subscribe: (cb: () => void) => () => void;
-}) {
+function observe<T extends Status>(store: Store<T>) {
   const [snapshot, set] = createSignal(store.snapshot());
   onCleanup(store.subscribe(() => set(() => store.snapshot())));
   return {
@@ -66,15 +65,17 @@ export function useFirst<T = unknown>(sql: SQL, params?: Params) {
   const { data: row, ...state } = useRead<T | null>(true, sql, params);
   return { row, ...state };
 }
-export function useExec(sql: string) {
-  const action = new Action(owner());
-  const { loading, error } = observe(action);
-  return {
-    loading,
-    error,
-    exec: (params?: SQLParams) => action.exec(sql, params),
-  };
+export function useDb() {
+  const { snapshot, loading, error } = observe(owner());
+  return { sqlite: () => snapshot().sqlite, loading, error };
 }
+export const useExec: UseExec<SQL> = <Args extends unknown[]>(
+  input: Input<Args>,
+) => {
+  const write = createWriter(owner());
+  onCleanup(write.mount());
+  return write.bind(input);
+};
 export function useTransaction() {
   const action = new Action(owner());
   const { loading, error } = observe(action);

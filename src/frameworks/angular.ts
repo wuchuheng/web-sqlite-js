@@ -21,7 +21,17 @@ function value<T>(source: Input<T>) {
 }
 
 class SqlService {
-  constructor(private owner: Connection) {}
+  private readonly state;
+  readonly sqlite = computed(() => this.state().sqlite);
+  readonly loading = computed(() => this.state().loading);
+  readonly error = computed(() => this.state().error);
+
+  constructor(private owner: Connection) {
+    this.state = signal(owner.snapshot());
+    inject(DestroyRef).onDestroy(
+      owner.subscribe(() => this.state.set(owner.snapshot())),
+    );
+  }
   private read<T>(
     first: boolean,
     sql: Input<string>,
