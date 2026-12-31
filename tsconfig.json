@@ -32,9 +32,10 @@
     "vite.config.ts",
     "scripts/release*.ts",
     "scripts/check-tarball.ts",
+    "scripts/check-published.ts",
     "vitest.*.config.ts",
     "src/sqlite3.d.mts",
     "tests/**/*.ts"
   ],
-  "exclude": ["node_modules", "dist", "**/*.type.test.ts"]
+  "exclude": ["node_modules", "dist", "tests/frameworks", "**/*.type.test.ts"]
 }

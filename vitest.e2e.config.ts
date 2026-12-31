@@ -1,7 +1,7 @@
 import { playwright } from "@vitest/browser-playwright";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { downloadSnapshot } from "./tests/e2e/download-command";
 
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
@@ -18,6 +18,8 @@ const headless = process.env.HEADERS === "true";
  */
 export default defineConfig({
   test: {
+    // Release checks keep complete copies of earlier test suites under tmp/.
+    exclude: [...configDefaults.exclude, "tmp/**"],
     // Include both OPFS and browser E2E tests
     include: [
       // "src/jswasm/vfs/opfs/*.e2e-test.ts",
