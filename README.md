@@ -57,7 +57,7 @@ The console shows `[{ "body": "High tide" }]`. Did closing the connection erase 
 Keep the same headers. Put the example in a `<script type="module">` tag and replace the import with this one.
 
 ```js
-import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.1/dist/index.js";
+import openDB from "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.1/dist/index.js";
 ```
 
 </details>
