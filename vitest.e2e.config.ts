@@ -31,7 +31,7 @@ export default defineConfig({
     setupFiles: ["./vitest.e2e.setup.ts"],
 
     // Concurrent OPFS writes can push the 32 MiB archive seed past the worker deadline.
-    // maxWorkers: 2,
+    maxWorkers: 2,
 
     // Browser testing configuration
     browser: {
