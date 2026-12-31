@@ -13,7 +13,7 @@ npx playwright install chromium
 
 1. Select an unused stable version (`x.y.z`) or beta (`x.y.z-beta.n`). Use `npm view web-sqlite-js versions --json` to check existing versions.
 2. Run `npm version <version> --no-git-tag-version`. This updates the library manifest and lockfile without creating an early tag.
-3. Update the CDN import in the root README to the exact package version. Keep the default install command unversioned. Document shipped behavior, including file formats or data migration requirements if they change.
+3. Check that the npm version hook updated the CDN import in the root README to the exact package version. Keep the default install command unversioned. Document shipped behavior, including file formats or data migration requirements if they change.
 4. Commit the source, tests, README, manifest and lockfile. Push the release commit. Keep the working tree clean throughout the checks.
 5. Run `npm run package:check` locally. GitHub Actions runs the same command on pushes and pull requests. Neither publishes to npm nor pushes tags.
 
@@ -57,7 +57,16 @@ The command checks for an existing version or Git tag, reruns the local checks a
 
 If a published version has a defect, pin affected apps to a known working version after checking storage compatibility. Revert or fix the regression in Git, increment the patch or beta number and follow the same release process. Preserve existing user databases before switching storage layouts.
 
-The site uses a separately pinned, published package. Wait until npm and the CDN serve the new version. Update the VitePress dependency and lockfile, site examples, `samples/cdn.html` and `vitepress-docs/public/llms.txt` together. Run `npm run docs:build` and `npm run docs:check`. Pushing to `main` deploys the site through the separate Cloudflare workflow. Check the practice database's `devTool.getInfo().libraryVersion` in the browser after deployment.
+After a stable publish or recovery with `npm run package:verify`, the release script verifies npm and pushes the tag, then runs these commands locally. Configure Cloudflare credentials on the release machine. Beta releases and dry runs skip both commands.
+
+```sh
+npm run docs:update
+npm run docs:deploy
+```
+
+The update command reads npm latest, checks the CDN and updates the VitePress dependency, lockfile and example pins. During release it also checks that latest matches the verified package. Deployment builds the site and uploads it to Cloudflare. Commit the resulting documentation changes separately. The main branch workflow also refreshes its copy before deployment.
+
+If either docs command fails, retry the two commands above without publishing again. Check the practice database's `devTool.getInfo().libraryVersion` after deployment.
 
 ## 5. Release Notes
 

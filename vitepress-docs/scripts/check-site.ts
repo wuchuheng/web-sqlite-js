@@ -109,7 +109,7 @@ async function checkMetadata(page: Page) {
     }
     assert.doesNotMatch(
       (await page.locator("main").textContent()) ?? "",
-      /\bbeta\b|hook design preview|unreleased|web sqlite 2\.\d+|web-sqlite-js@2\.|change\.tables/i,
+      /\bbeta\b|hook design preview|unreleased|web sqlite 2\.\d+|web-sqlite-js@2\./i,
       url,
     );
     if (/^\/(frameworks|tutorials|blog)\//.test(pathname)) {

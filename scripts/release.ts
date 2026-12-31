@@ -93,6 +93,18 @@ async function verify(expected: string) {
   console.log(
     `Verified ${name}@${version} (${channel}) and pushed ${tag} at ${commit}.`,
   );
+  if (channel === "latest") {
+    checkCheckout();
+    console.log(
+      "If docs fail, retry npm run docs:update && npm run docs:deploy. Do not republish.",
+    );
+    execFileSync(process.execPath, [npm, "run", "docs:update", "--", version], {
+      stdio: "inherit",
+    });
+    execFileSync(process.execPath, [npm, "run", "docs:deploy"], {
+      stdio: "inherit",
+    });
+  }
 }
 
 async function release() {

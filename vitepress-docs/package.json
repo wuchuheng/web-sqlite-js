@@ -30,6 +30,6 @@
     "@codemirror/view": "^6.39.4",
     "@lezer/highlight": "^1.2.3",
     "codemirror": "^6.0.2",
-    "web-sqlite-js": "3.0.0"
+    "web-sqlite-js": "3.0.1"
   }
 }

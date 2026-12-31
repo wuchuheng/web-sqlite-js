@@ -56,7 +56,7 @@ In the page’s `<script type="module">`, the first `run()` calls `connect()`. H
 
 ```js
 const { default: openDB } = await import(
-  "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.0/dist/index.js"
+  "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.1/dist/index.js"
 );
 const db = await openDB("article-notes");
 ```

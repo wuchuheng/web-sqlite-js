@@ -2,7 +2,7 @@
 
 > Web SQLite is a JavaScript and TypeScript library that runs SQLite in a browser. Apps can save data locally and query it after a reload without a database server.
 
-Try SQL in the [Playground](https://web-sqlite-js.wuchuheng.com/#practice), which runs `web-sqlite-js@3.0.0`, or install with `npm install web-sqlite-js`. Serve your app over HTTPS or localhost with cross-origin isolation enabled.
+Try SQL in the [Playground](https://web-sqlite-js.wuchuheng.com/#practice), which runs `web-sqlite-js@3.0.1`, or install with `npm install web-sqlite-js`. Serve your app over HTTPS or localhost with cross-origin isolation enabled.
 
 SQLite WebAssembly runs in a Web Worker. Database files live in the browser's Origin Private File System (OPFS), scoped to an origin and browser profile. Clearing site data or browser eviction can remove the files. The library does not sync them across devices.
 
