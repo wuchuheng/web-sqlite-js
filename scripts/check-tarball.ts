@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { checkFrameworks } from "./check-frameworks";
+import { checkFirstQuery } from "./check-first-query";
 import { chromium } from "playwright";
 import { isolationHeaders } from "../vitepress-docs/.vitepress/preview";
 
@@ -37,6 +45,21 @@ export async function checkTarball(
     assert.equal(pkg.name, "web-sqlite-js");
     assert.equal(pkg.version, version);
     assert.equal(pkg.gitHead, commit);
+    for (const peer of Object.keys(pkg.peerDependencies)) {
+      assert(pkg.peerDependenciesMeta[peer].optional);
+      assert(
+        !existsSync(join(cwd, "node_modules", peer)),
+        "Native install pulled in " + peer,
+      );
+    }
+    for (const entry of Object.values<{ types: string; default: string }>(
+      pkg.exports,
+    )) {
+      assert(
+        existsSync(join(root, entry.types)) &&
+          existsSync(join(root, entry.default)),
+      );
+    }
     for (const file of ["README.md", "LICENSE"]) {
       assert.deepEqual(readFileSync(join(root, file)), readFileSync(file));
     }
@@ -66,7 +89,9 @@ export async function checkTarball(
       ],
       { cwd, stdio: "inherit" },
     );
+    await checkFirstQuery(cwd);
     await checkDownload(join(root, pkg.exports["."].default), version);
+    await checkFrameworks(tarball);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

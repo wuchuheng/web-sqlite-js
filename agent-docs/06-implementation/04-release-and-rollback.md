@@ -21,6 +21,8 @@ The check runs a production build, read-only lint and format checks, TypeScript,
 
 A fresh consumer installs that archive with install scripts disabled. It checks the package version, commit, README and license, compiles the public TypeScript API, opens the installed library in Chromium, writes a row, reloads and clicks Download. Native SQLite checks the downloaded file's integrity and reads the row.
 
+The native consumer also checks that npm installs no framework peers. [Framework checks](../../scripts/check-frameworks.ts) install this same tarball in separate React 18 and 19, Vue, Angular, Solid and Svelte projects. Each imports its adapter in Node, compiles a typed notes app and runs Chromium against the installed files. Keep the Playwright traces in `tmp/release/*.zip` and copy the archive, SHA and integrity outside that directory before the publish command rebuilds it. SSR consumers need their own Next.js and Nuxt runs.
+
 ## 2. Publish from the release commit
 
 Use the appropriate command and complete npm authentication in your browser.
@@ -29,6 +31,19 @@ Use the appropriate command and complete npm authentication in your browser.
 | ------- | ------------------------------ | -------- |
 | Stable  | `npm run package:publish`      | `latest` |
 | Beta    | `npm run package:publish:beta` | `beta`   |
+
+The command checks the version in the current checkout. It does not select a branch or change the version. If `main` still has a stable version, keep your work there and open the approved beta commit in a separate worktree. Replace `<beta-commit>` with the full SHA from the candidate review.
+
+```sh
+git worktree add --detach ../web-sqlite-beta <beta-commit>
+cd ../web-sqlite-beta
+git rev-parse HEAD
+npm pkg get version
+npm ci
+npm run package:publish:beta -- --dry-run
+```
+
+Compare the printed commit and integrity with the retained candidate. Once authorized, run the beta command without `--dry-run` in this worktree. If npm returns `401`, use `npm login` and verify the account with `npm whoami`.
 
 The command checks for an existing version or Git tag, reruns the local checks and publishes the exact archive it just tested. Keep this terminal open while npm processes the package. If npm still reports the previous version, the script shows the observed and expected versions and retries with up to five minutes of delays. Once the selected npm tag points to the expected version, a mismatched `gitHead` or SHA-512 integrity stops the release immediately. Only then does it create `v<version>` at the release commit and push that tag to `origin`. The script never moves a conflicting tag.
 

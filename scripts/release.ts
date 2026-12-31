@@ -99,7 +99,12 @@ async function release() {
   const [action, ...args] = process.argv.slice(2);
   assert(["check", "publish", "verify"].includes(action));
   if (action === "publish") {
-    assert.equal(args.shift(), channel, `Use the ${channel} release command`);
+    assert(
+      args.shift() === channel,
+      `This checkout has ${name}@${version} (${channel}). Nothing was published. ` +
+        "Run the command from a clean release commit with the matching package.json version " +
+        "(x.y.z-beta.n for beta, x.y.z for latest).",
+    );
   }
   const dryRun = args[0] === "--dry-run" || !!process.env.npm_config_dry_run;
   if (args[0] === "--dry-run") args.shift();
