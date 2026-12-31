@@ -4,8 +4,9 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "predev": "tsx scripts/build-demos.ts",
     "dev": "vitepress dev .",
-    "prebuild": "tsx scripts/render-diagrams.ts",
+    "prebuild": "tsx scripts/render-diagrams.ts && tsx scripts/build-demos.ts",
     "build": "vitepress build .",
     "preview": "vite preview --config .vitepress/preview.ts",
     "check": "tsx scripts/check-site.ts",

@@ -7,14 +7,258 @@ import { preview } from "vite";
 
 import site from "../package.json" with { type: "json" };
 import { checkExamples } from "./check-examples";
+import { checkLive } from "./check-live";
+import { checkArticles } from "./check-articles";
+
+const chromeStore =
+  "https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh";
+const installCommand = "npm install web-sqlite-js";
+const frameworkSections = [
+  "provider",
+  "query",
+  "first",
+  "exec",
+  "transaction",
+  "todos",
+];
+const execGuides = ["react", "next", "vue", "nuxt", "solid", "svelte"].map(
+  (name) => "/frameworks/" + name,
+);
+
+async function checkSection(page: Page, id: string, typedWrites = false) {
+  const examples = await page.locator("#" + id).evaluate((heading) => {
+    const blocks: string[] = [];
+    for (
+      let node = heading.nextElementSibling;
+      node;
+      node = node.nextElementSibling
+    ) {
+      if (node.matches("h2") || node.tagName === heading.tagName) break;
+      for (const code of node.querySelectorAll("pre code")) {
+        if (
+          !code.closest("details") &&
+          code.checkVisibility({ visibilityProperty: true })
+        )
+          blocks.push(code.textContent);
+      }
+    }
+    return blocks;
+  });
+  const section = new URL(page.url()).pathname + "#" + id;
+  assert.ok(examples.length, section + " needs a visible code example");
+  if (!typedWrites) return;
+
+  for (const signature of [
+    /\buseExec<string>\(/,
+    /\buseExec<\[string,\s*number\]>\(/,
+    /\buseExec\(\s*\([^)]*\)\s*=>.*\bsql\b.*\bparams\b/s,
+  ]) {
+    assert.ok(
+      examples.some((code) => signature.test(code)),
+      section + " needs a visible example of " + signature,
+    );
+  }
+}
 
 async function checkMetadata(page: Page) {
   const origin = "https://web-sqlite-js.wuchuheng.com";
   const sitemap = await (await page.request.get("/sitemap.xml")).text();
+  assert.ok(!sitemap.includes("/frameworks/preview"));
+  assert.doesNotMatch(sitemap, /\/blog\/[^/]+-relational</);
   const descriptions = new Set<string>();
   for (const [, url] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
     const { pathname } = new URL(url);
-    await page.goto(pathname === "/" ? "/" : pathname + ".html");
+    const route = pathname.endsWith("/") ? pathname : pathname + ".html";
+    await page.goto(route);
+    if (pathname !== "/") {
+      const section = pathname.split("/")[1];
+      const menu = ["tutorials", "blog"].includes(section)
+        ? "/" + section + "/"
+        : section === "api" || section === "devtools"
+          ? "/" + section + ".html"
+          : "/getting-started.html";
+      if (menu === "/getting-started.html") {
+        assert.deepEqual(
+          await page
+            .locator(".VPSidebar .level-0 > .item > .text")
+            .allTextContents(),
+          [
+            "Quick Start",
+            "Basic Usage",
+            "Frameworks",
+            "Advanced Features",
+            "Deployment & Troubleshooting",
+          ],
+          url,
+        );
+        assert.equal(
+          await page.locator('.VPNavBarMenu a[href="/frameworks/"]').count(),
+          0,
+        );
+      }
+      assert.equal(
+        await page.locator(".VPNavBarMenuLink.active").getAttribute("href"),
+        menu,
+        url,
+      );
+      assert.equal(
+        await page.locator(`.VPSidebar a[href="${route}"]`).count(),
+        1,
+        url,
+      );
+    }
+    assert.doesNotMatch(
+      (await page.locator("main").textContent()) ?? "",
+      /\bbeta\b|hook design preview|unreleased|web sqlite 2\.\d+|web-sqlite-js@2\.|change\.tables/i,
+      url,
+    );
+    if (/^\/(frameworks|tutorials|blog)\//.test(pathname)) {
+      for (const block of await page
+        .locator("main pre code")
+        .allTextContents()) {
+        assert.doesNotMatch(
+          block,
+          /\bproxyRefs\b|\b(?:write|add)\.exec\(/,
+          url,
+        );
+      }
+    }
+    const overflow = await page
+      .locator("main pre:visible, .vp-doc table:visible")
+      .evaluateAll((blocks) =>
+        blocks
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.textContent.slice(0, 55)),
+      );
+    assert.deepEqual(overflow, [], url + " has wide code or tables on mobile");
+    if (pathname === "/frameworks/") {
+      assert.equal(await page.locator(".framework-grid a").count(), 9);
+      assert.equal(await page.locator("main pre").count(), 0);
+      assert.equal(await page.locator("#typed-writes").count(), 1);
+    }
+    if (pathname === "/blog/") {
+      const links = await page
+        .locator('main a[href$="-sqlite.html"]')
+        .evaluateAll((anchors) => anchors.map((a) => a.getAttribute("href")));
+      assert.equal(links.length, 8);
+      assert.equal(new Set(links).size, links.length);
+      for (const link of links) {
+        const article = link!.replace(/\.html$/, "");
+        assert.ok(sitemap.includes(`<loc>${origin}${article}</loc>`), article);
+      }
+    }
+    const chapter = pathname.match(/^\/blog\/([^/]+)-sqlite$/)?.[1];
+    if (chapter) {
+      const adapter =
+        chapter === "next" ? "react" : chapter === "nuxt" ? "vue" : chapter;
+      assert.match(
+        await page.locator("h1").innerText(),
+        /notes app.*web-sqlite-js/i,
+        url,
+      );
+      assert.equal(
+        await page.locator(".live-example iframe").getAttribute("src"),
+        chapter === "cdn"
+          ? "/labs/cdn-books.html"
+          : "/demos/" + adapter + "-books.html",
+        url,
+      );
+    }
+    if (
+      (/^\/frameworks\/.+/.test(pathname) && pathname !== "/frameworks/cdn") ||
+      (chapter && chapter !== "cdn")
+    ) {
+      const installs = await page
+        .locator("main pre code")
+        .filter({ hasText: installCommand })
+        .allTextContents();
+      assert.deepEqual(
+        installs.map((line) => line.trim()),
+        [installCommand],
+        url,
+      );
+    }
+    if (/^\/frameworks\/[^/]+$/.test(pathname)) {
+      const typedWrites = execGuides.includes(pathname);
+      for (const hash of frameworkSections) {
+        assert.equal(
+          await page.locator(`.vp-doc :is(h2,h3)#${hash}`).count(),
+          1,
+          url + "#" + hash,
+        );
+        assert.equal(
+          await page.locator(`.VPSidebar a[href$="#${hash}"]`).count(),
+          0,
+          url,
+        );
+        assert.equal(await page.locator("#" + hash).count(), 1, url);
+        if (hash !== "todos")
+          await checkSection(page, hash, hash === "exec" && typedWrites);
+      }
+      const frames = page.locator(".live-example iframe");
+      const cdn = pathname === "/frameworks/cdn";
+      assert.equal(await frames.count(), cdn ? 2 : 1, url);
+      if (pathname !== "/frameworks/vanilla") {
+        assert.equal(
+          await page.locator(".VPDocFooter a.next").getAttribute("href"),
+          pathname.replace("/frameworks/", "/blog/") + "-sqlite.html",
+          url,
+        );
+      }
+      if (pathname === "/frameworks/vanilla") {
+        assert.equal(await frames.getAttribute("src"), "/labs/todos.html");
+      } else if (!cdn) {
+        const slug = pathname.split("/").at(-1)!;
+        const adapter =
+          slug === "next" ? "react" : slug === "nuxt" ? "vue" : slug;
+        assert.equal(
+          await frames.getAttribute("src"),
+          "/demos/" + adapter + "-todos.html",
+        );
+        const firstSource = await page
+          .locator(".live-example pre code")
+          .first()
+          .innerText();
+        assert.ok(firstSource.includes("web-sqlite-js/" + adapter), url);
+        if (typedWrites) {
+          assert.match(firstSource, /\buseDb\(\)/, url);
+          assert.match(
+            firstSource,
+            /\bconst (\w+) = useExec<string>\(.*taskActions\(.*\b\1\b/s,
+            url,
+          );
+        }
+        if (adapter === "vue") {
+          assert.match(firstSource, /matching\(rows\.value, view\.filter\)/);
+          assert.doesNotMatch(firstSource, /\.(rows|row|loading|error)\.value/);
+        }
+      }
+    }
+    if (/^\/blog\/[^/]+$/.test(pathname)) {
+      assert.equal(await page.locator(".live-example iframe").count(), 1, url);
+    }
+    if (await page.locator(".live-example iframe").count()) {
+      for (const inspect of await page
+        .locator('.vp-doc a[href^="/devtools"]')
+        .all()) {
+        assert.equal(await inspect.getAttribute("target"), "_blank", url);
+        assert.match(
+          (await inspect.getAttribute("rel")) ?? "",
+          /\bnoopener\b/,
+          url,
+        );
+      }
+    }
+    if (pathname === "/devtools") {
+      const install = page.locator(".devtools-actions a").first();
+      assert.equal(await install.getAttribute("href"), chromeStore);
+      assert.equal(await install.getAttribute("target"), "_blank");
+      assert.match((await install.getAttribute("rel")) ?? "", /\bnoopener\b/);
+      assert.equal(
+        await page.locator('.devtools-actions a[href="/#practice"]').count(),
+        1,
+      );
+    }
     assert.equal(
       await page.locator('link[rel="canonical"]').getAttribute("href"),
       origin + pathname,
@@ -30,16 +274,42 @@ async function checkMetadata(page: Page) {
     descriptions.add(description);
     assert.equal(await page.locator("h1").count(), 1, url);
   }
-  assert.ok(sitemap.includes(`<loc>${origin}/</loc>`));
-  assert.ok(sitemap.includes(`<loc>${origin}/getting-started</loc>`));
+  for (const path of [
+    "/",
+    "/getting-started",
+    "/why",
+    "/blog/",
+    "/tutorials/",
+    "/tutorials/hooks",
+    "/frameworks/",
+    "/frameworks/vanilla",
+    "/opening",
+    "/backup",
+    "/changes",
+    "/logging",
+    "/versions",
+    ...execGuides,
+    "/api/query",
+  ]) {
+    assert.ok(sitemap.includes(`<loc>${origin}${path}</loc>`), path);
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/");
+  assert.equal(
+    await page
+      .locator(".VPNavBar")
+      .getByRole("link", { name: "Docs", exact: true })
+      .getAttribute("href"),
+    "/getting-started.html",
+  );
   const extension = page.locator(".hero").getByRole("link", {
-    name: "DevTools Extension",
+    name: "Install DevTools",
     exact: true,
   });
+  assert.equal(await extension.getAttribute("href"), chromeStore);
   assert.equal(
-    await extension.getAttribute("href"),
-    "https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh",
+    await page.locator(".details .extension a.link").getAttribute("href"),
+    chromeStore,
   );
   assert.equal(await extension.getAttribute("target"), "_blank");
   assert.match((await extension.getAttribute("rel")) ?? "", /\bnoopener\b/);
@@ -306,6 +576,7 @@ try {
   try {
     const crawler = await browser.newPage({
       baseURL: server.resolvedUrls!.local[0],
+      viewport: { width: 320, height: 844 },
       javaScriptEnabled: false,
     });
     crawler.setDefaultTimeout(5000);
@@ -386,8 +657,19 @@ try {
     );
     await query("INSERT INTO users VALUES (3, 'Marker', 'test@example.com')");
     await query("CREATE TABLE keep(value); INSERT INTO keep VALUES (42)");
+    const sample = demo.getByRole("button", { name: "Load sample INSERT" });
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await sample.click();
+    assert.match(await editor.innerText(), /CREATE TABLE keep/);
     await page.reload();
     await demo.getByText("Marker").waitFor();
+    await sample.click();
+    assert.match(await editor.innerText(), /INSERT INTO users[\s\S]*Sam/);
+    assert.equal(
+      await demo.getByRole("cell", { name: "Sam", exact: true }).count(),
+      0,
+    );
+    assert.equal(new URL(page.url()).hash, "#practice");
     await checkActiveFile(page, "local-demo");
     await checkDevelopmentCopy(page);
 
@@ -419,14 +701,13 @@ try {
     await phone.getByRole("button", { name: "Replay demo" }).waitFor();
     await phone.getByRole("button", { name: "Run SQL" }).tap();
     await phone.locator("#playground").getByText("Done").waitFor();
-    const command = "npm install web-sqlite-js";
     const install = phone.locator(".install");
     const copy = install.getByRole("button", { name: "Copy install command" });
-    assert.equal(await install.locator("code").innerText(), command);
+    assert.equal(await install.locator("code").innerText(), installCommand);
     for (const width of [390, 320, 280, 240]) {
       await phone.setViewportSize({ width, height: 780 });
       await phone
-        .getByRole("link", { name: "DevTools Extension", exact: true })
+        .getByRole("link", { name: "Install DevTools", exact: true })
         .tap({ trial: true });
       assert.ok(
         await install.evaluate((block, width) => {
@@ -454,8 +735,72 @@ try {
     await install.locator("button.copied").waitFor();
     assert.equal(
       await phone.evaluate(() => navigator.clipboard.readText()),
-      command,
+      installCommand,
     );
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await phone.goto("/frameworks/");
+    const examples = phone.locator(".framework-grid");
+    assert.ok(
+      await examples.evaluate((grid) => grid.scrollWidth <= grid.clientWidth),
+    );
+    await examples.locator('a[href="/frameworks/react.html"]').tap();
+    await phone.waitForURL("**/frameworks/react.html");
+    await phone
+      .frameLocator(".live-example iframe")
+      .getByLabel("New task", { exact: true })
+      .waitFor();
+    const outline = phone.locator(".VPLocalNavOutlineDropdown");
+    for (const anchor of ["provider", "exec"]) {
+      await outline.getByRole("button", { name: "On this page" }).tap();
+      await outline.locator(`a[href="#${anchor}"]`).tap();
+      await phone.waitForURL(`**/frameworks/react.html#${anchor}`);
+    }
+    await checkSection(phone, "exec", true);
+    assert.ok(
+      await phone
+        .locator("#exec ~ div pre:visible")
+        .filter({ hasText: "useExec" })
+        .evaluateAll((blocks) =>
+          blocks.every((block) => block.scrollWidth <= block.clientWidth),
+        ),
+    );
+    assert.equal(new URL(phone.url()).hash, "#exec");
+    await phone.locator(".VPLocalNav .menu").tap();
+    await phone.locator('.VPSidebar.open a[href="/why.html"]').waitFor();
+    await phone
+      .locator('.VPSidebar.open a[href="/frameworks/vue.html"]')
+      .waitFor();
+    await phone.locator('.VPSidebar.open a[href="/opening.html"]').tap();
+    await phone.waitForURL("**/opening.html");
+    await phone.goto("/tutorials/");
+    await phone.locator(".VPLocalNav .menu").tap();
+    const sidebar = phone.locator(".VPSidebar");
+    await sidebar.getByRole("link", { name: "Field notes", exact: true }).tap();
+    await phone.waitForURL("**/tutorials/notes.html");
+    await phone.locator('[aria-controls="VPNavScreen"]').tap();
+    await phone
+      .locator(".VPNavScreenMenuLink")
+      .getByText("Docs", { exact: true })
+      .waitFor();
+    await phone.locator(".VPNavScreenMenuLink").getByText("DevTools").tap();
+    await phone.waitForURL("**/devtools.html");
+    const storeButton = phone.locator(".devtools-actions a").first();
+    await storeButton.waitFor();
+    assert.ok(
+      await storeButton.evaluate(
+        (el) => el.getBoundingClientRect().bottom <= innerHeight,
+      ),
+    );
+    for (const width of [768, 820, 960]) {
+      await phone.setViewportSize({ width, height: 844 });
+      await phone.locator(".VPNavBarMenuLink.active").waitFor();
+      assert.ok(
+        await phone.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        "Navigation at " + width,
+      );
+    }
     await phone.setViewportSize({ width: 390, height: 844 });
     await phone.goto("/transactions.html");
     await phone.getByRole("button", { name: /Enlarge image/ }).tap();
@@ -484,7 +829,7 @@ try {
     });
     assert.equal(legacyData, "previous practice data");
 
-    await page.getByRole("link", { name: "Get Started", exact: true }).click();
+    await page.getByRole("link", { name: "Quick Start", exact: true }).click();
     await page.locator("#setup-http-headers").waitFor();
     assert.deepEqual(
       await page
@@ -504,39 +849,62 @@ try {
     await page.goBack();
     await replay.waitFor();
     await demo.getByRole("cell", { name: "foo", exact: true }).waitFor();
-    await page.goto("/getting-started.html?setup=next#setup-http-headers");
+    await page.goto("/getting-started.html#setup-http-headers");
     await page.waitForFunction(
       () => navigator.serviceWorker.controller !== null,
     );
     await page.reload();
     const guide = page.locator(".vp-doc");
-    await guide.locator("#setup-http-headers").waitFor();
-    await guide.getByText("next.config.ts", { exact: true }).waitFor();
-    const picker = guide.getByRole("combobox", { name: "Your setup" });
-    assert.equal(await picker.inputValue(), "next");
-    for (const [choice, config, file] of [
-      ["react", "vite.config.js", "src/App.jsx"],
-      ["vue", "vite.config.js", "src/App.vue"],
-      ["nuxt", "nuxt.config.ts", "app/app.vue"],
-      ["angular", "angular.json", "src/app/app.ts"],
-      ["svelte", "vite.config.js", "src/App.svelte"],
-      ["cdn", "_headers", "index.html"],
-      ["vanilla", "vite.config.js", "src/main.js"],
+    const text = await guide.innerText();
+    assert.match(text, /Cross-Origin-Opener-Policy.*same-origin/);
+    assert.match(text, /Cross-Origin-Embedder-Policy.*require-corp/);
+    assert.match(text, /Remove both db.exec calls/);
+    assert.doesNotMatch(text, /SqlProvider|useQuery|useExec|createSql/);
+    assert.equal(await guide.locator(".framework-links a").count(), 9);
+    assert.deepEqual(
+      await page
+        .locator(".VPSidebar .level-0:not(.collapsed) > .item > .text")
+        .allTextContents(),
+      ["Quick Start", "Basic Usage", "Frameworks"],
+    );
+    await page.locator('.VPSidebar a[href="/frameworks/vue.html"]').click();
+    await page.waitForURL("**/frameworks/vue.html");
+    for (const id of frameworkSections) {
+      await page.locator(`.VPDocAsideOutline a[href="#${id}"]`).waitFor();
+    }
+    assert.equal(
+      await page.locator(".VPNavBarMenuLink.active").innerText(),
+      "Docs",
+    );
+    await page.goto("/deployment.html");
+    for (const [id, file] of [
+      ["vite", "vite.config"],
+      ["nextjs", "next.config"],
+      ["nuxt", "nuxt.config"],
+      ["angular", "angular.json"],
+      ["static-html", "_headers"],
     ]) {
-      await picker.selectOption(choice);
-      const text = await guide.innerText();
-      assert.ok(text.includes(config) && text.includes(file), choice);
-      assert.equal(
-        text.includes("npm install web-sqlite-js"),
-        choice !== "cdn",
-      );
-      assert.match(text, /Cross-Origin-Opener-Policy.*same-origin/);
-      assert.match(text, /Cross-Origin-Embedder-Policy.*require-corp/);
-      assert.equal(await guide.locator("#usage ~ div pre:visible").count(), 2);
+      const section = await page.locator("#" + id).evaluate((heading) => {
+        let text = "";
+        for (
+          let node = heading.nextElementSibling;
+          node && !node.matches("h2,h3");
+          node = node.nextElementSibling
+        )
+          text += node.textContent;
+        return text;
+      });
+      assert.ok(section.includes(file), id);
+      assert.match(section, /Cross-Origin-Opener-Policy.*same-origin/);
+      assert.match(section, /Cross-Origin-Embedder-Policy.*require-corp/);
     }
 
     for (const [term, destination] of [
-      ["db.query", "api.html#db-query-t-sql-params"],
+      ["db.query", "api/query.html"],
+      ["useQuery", "frameworks/react.html#query"],
+      ["parameter binding", "essentials.html#parameter-binding"],
+      ["rollback", "transactions.html#rollback"],
+      ["HTTP headers", "getting-started.html#setup-http-headers"],
       ["SharedArrayBuffer", "troubleshooting.html#sharedarraybuffer"],
       ["transaction", "transactions.html"],
       ["Migrations", "releases.html"],
@@ -558,6 +926,8 @@ try {
     }
 
     await checkExamples(browser, server.resolvedUrls!.local[0]);
+    await checkArticles(browser, server.resolvedUrls!.local[0]);
+    await checkLive(browser, server.resolvedUrls!.local[0]);
     assert.deepEqual(errors, []);
     console.log(
       "Passed static metadata, isolation, persistence, version switching, downloads, playback, mobile preview, reset, navigation, search and code examples.",

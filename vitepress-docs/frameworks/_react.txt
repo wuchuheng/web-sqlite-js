@@ -1,0 +1,74 @@
+### useDb · Wait for the database {#db}
+
+Inside `Tasks`, `useDb` reports the connection opened by the provider.
+
+```tsx
+const db = useDb();
+```
+
+Use `db.loading` while the file opens, `db.error` if the open fails and `db.sqlite` for the live connection. The form tracks a pending save separately.
+
+### useQuery · Show the task list {#query}
+
+The first read in `Tasks` calls `useQuery<Todo>(all)`. Here’s the SQL behind `all` in `todos.ts`.
+
+```tsx
+const list = useQuery<Todo>(
+  "SELECT id, title, done, revision FROM todos ORDER BY id",
+);
+```
+
+`Todo` describes one row. Check `list.loading` and `list.error` before using `list.rows`. It starts as `undefined`. A successful read returns a `Todo[]`, including `[]` for an empty list.
+
+Try entering the same title twice. Both rows appear. React uses `task.id` to keep track of each one. Here’s a minimal loop that shows every row.
+
+```tsx
+<ul>
+  {list.rows?.map((task) => (
+    <li key={task.id}>{task.title}</li>
+  ))}
+</ul>
+```
+
+The app filters those rows with `matching`. Choosing **Active** hides completed tasks without changing them in SQLite. React can render again with the same query and reuse its result.
+
+::: details Filter in SQL instead
+If a parent passes a numeric `done` prop, pass it as a binding. Changing the value reruns the query. A new array with the same value reuses the result.
+
+```tsx
+const filtered = useQuery<Todo>(
+  `SELECT id, title, done, revision
+   FROM todos WHERE done = ? ORDER BY id`,
+  [done],
+);
+```
+
+:::
+
+### useFirst · Count the tasks left {#first}
+
+Check one task. The count drops by one even if **All** still shows every task. The second read in `Tasks` calls `useFirst` with `count` from `todos.ts`.
+
+```tsx
+const remaining = useFirst<{ count: number }>(
+  "SELECT COUNT(*) AS count FROM todos WHERE done = 0",
+);
+```
+
+`useFirst` reads one row. Before the result arrives, `remaining.row` is `undefined`. A successful query with no rows would give `null`. This aggregate always returns a row, even when the count is zero.
+
+```tsx
+<p>{remaining.row?.count ?? "…"} remaining</p>
+```
+
+Check `remaining.loading` and `remaining.error` separately from the list. After a successful write, the app calls `list.refresh()` and `remaining.refresh()`.
+
+### useExec · Three ways to save a task {#exec}
+
+Declare the hooks at the top of `Tasks`, alongside the queries. Rendering alone never saves a task.
+
+<!--@include: ./_exec.txt-->
+
+<!--@include: ./_transaction.txt-->
+
+`batch.loading` and `batch.error` track this action independently of the two queries.

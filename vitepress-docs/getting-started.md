@@ -1,325 +1,96 @@
 ---
 pageClass: quick-start
 outline: 2
-description: Install web-sqlite-js, configure HTTP response headers for your framework and run SQLite in the browser. Choose a JavaScript, framework or plain HTML example.
+description: Save a contact with SQLite in a JavaScript app. Reload the page without inserting anything and read the contact back from this browser.
 ---
-
-<script setup>
-import { onMounted, ref } from "vue";
-
-const setups = {
-  vanilla: "JavaScript + Vite",
-  react: "React + Vite",
-  vue: "Vue + Vite",
-  next: "Next.js (App Router)",
-  nuxt: "Nuxt 4",
-  angular: "Angular CLI",
-  svelte: "Svelte 5 + Vite",
-  cdn: "Plain HTML + CDN",
-};
-const setup = ref("vanilla");
-
-onMounted(() => {
-  const url = new URL(location.href);
-  const choice = url.searchParams.get("setup");
-  if (Object.hasOwn(setups, choice)) setup.value = choice;
-  else if (url.hash === "#option-b-cdn-script-tag-no-build-step") setup.value = "cdn";
-});
-
-function chooseSetup(event) {
-  setup.value = event.target.value;
-  const url = new URL(location.href);
-  url.searchParams.set("setup", setup.value);
-  history.replaceState(history.state, "", url);
-}
-</script>
 
 # Quick Start {#getting-started}
 
-Save a row in your browser and read it back after a reload. These examples and the [Playground](/#playground) use **Web SQLite 2.6.1**.
+Web SQLite lets a JavaScript app save data in the browser and query it with SQL. You’ll save Alice’s email, reload the page and read it back without writing it again.
 
-**Upgrading from 2.3.x or 2.4.0-beta.0?** Back up your data first. Web SQLite uses a [different OPFS directory](/releases#version-files) and leaves older databases in place. It does not import those rows automatically.
+This guide uses Vite. Already using [a framework](/frameworks/)? Start with its example. For a single HTML file, try [the CDN guide](/frameworks/cdn).
 
-<label class="setup-picker">
-  <span>Your setup</span>
-  <select :value="setup" @change="chooseSetup">
-    <option v-for="(name, key) in setups" :key="key" :value="key">{{ name }}</option>
-  </select>
-</label>
-
-## 1. Install {#quick-start}
+## 1. Install Web SQLite {#quick-start}
 
 <span id="option-a-npm-bundler"></span><span id="option-b-cdn-script-tag-no-build-step"></span>
 
-<!-- Keep every snippet in the HTML. VitePress omits static code blocks from the hydration bundle. -->
-<div v-show="setup === 'cdn'">
+The package includes SQLite and the worker that runs your SQL. If you already have a Vite project, run this in its root folder.
 
-Create an empty folder with an `index.html` file. The example in step 3 loads Web SQLite from jsDelivr, so you can skip the npm install.
-
-<a href="/examples/cdn.html" target="_blank" rel="noopener">Open a working HTML example</a>
-
-</div>
-<div v-show="setup !== 'cdn'">
-
-::: code-group
-
-```bash [npm]
+```bash
 npm install web-sqlite-js
 ```
 
-```bash [pnpm]
-pnpm add web-sqlite-js
+::: details Starting with an empty folder?
+With Node.js and npm installed, run these commands in the empty folder to set up Vite and install Web SQLite.
+
+```bash
+npm init -y
+npm install -D vite
+npm install web-sqlite-js
 ```
 
-```bash [yarn]
-yarn add web-sqlite-js
-```
+Create `index.html` with this line, then create the empty file `src/main.js`.
 
-```bash [bun]
-bun add web-sqlite-js
-```
-
-```bash [deno]
-deno add npm:web-sqlite-js
+```html
+<script type="module" src="/src/main.js"></script>
 ```
 
 :::
 
-</div>
+## 2. Set two HTTP headers {#setup-http-headers}
 
-## 2. Configure HTTP headers {#setup-http-headers}
+The page and the SQLite worker share memory. The browser allows this when the server sends two headers.
 
-Serve your page over HTTPS or localhost. These two headers on the HTML response enable the shared memory SQLite needs.
-
-<div v-show="setup === 'next'">
-
-Add `headers()` to the existing export in `next.config.ts` or `next.config.mjs`. Keep your other settings.
-
-<!--@include: ./.vitepress/quick-start/NextHeaders.md-->
-
-Restart with `npm run dev`.
-
-</div>
-<div v-show="setup === 'nuxt'">
-
-Add `routeRules` to `nuxt.config.ts`. Keep your existing routes and modules.
-
-```ts
-export default defineNuxtConfig({
-  routeRules: {
-    "/**": {
-      headers: {
-        "Cross-Origin-Opener-Policy": "same-origin",
-        "Cross-Origin-Embedder-Policy": "require-corp",
-      },
-    },
-  },
-});
-```
-
-Restart with `npm run dev`.
-
-</div>
-<div v-show="setup === 'angular'">
-
-In `angular.json`, find your app under `projects`. Merge this into `architect.serve.options`, creating `options` if needed.
-
-```json
-{
-  "headers": {
-    "Cross-Origin-Opener-Policy": "same-origin",
-    "Cross-Origin-Embedder-Policy": "require-corp"
-  }
-}
-```
-
-Restart with `npx ng serve`.
-
-</div>
-<div v-show="setup === 'cdn'">
-
-Create a file named `_headers` beside `index.html`.
-
-```text
-/*
-  Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: require-corp
-```
-
-With Node.js installed, run this command in that folder. Leave the preview server running for step 3.
-
-```bash
-npx wrangler pages dev .
-```
-
-</div>
-<div v-show="['vanilla', 'react', 'vue', 'svelte'].includes(setup)">
-
-<div v-show="setup === 'vanilla'">
-
-Create `vite.config.js` beside `package.json`. If it exists, merge the settings below.
+Create `vite.config.mjs` next to `package.json`. If you already have a Vite config, add the headers there and keep your existing plugins.
 
 <!--@include: ./.vitepress/ViteHeaders.md-->
 
-</div>
-<div v-show="setup !== 'vanilla'">
+<span id="verify"></span>
 
-In `vite.config.js` or `vite.config.ts`, add this property inside `defineConfig({ … })`. Keep your existing `plugins` and other server settings.
+Start or restart Vite with `npx vite`. Open the localhost URL it prints and type `window.crossOriginIsolated` in the browser console.
 
-```js
-server: {
-  headers: {
-    "Cross-Origin-Opener-Policy": "same-origin",
-    "Cross-Origin-Embedder-Policy": "require-corp",
-  },
-},
-```
+**You should see `true`.** If you see `false`, [check the page’s response headers](/deployment#verify) before continuing.
 
-</div>
-
-Restart with `npm run dev`.
-
-</div>
-
-<details>
-<summary id="verify">Check the headers</summary>
-
-In your page’s browser console, `window.crossOriginIsolated` should return `true`. If it returns `false`, [check the HTML response](/troubleshooting#sharedarraybuffer).
-
-</details>
-
-## 3. Use SQLite {#usage}
+## 3. Save a contact and read it back {#usage}
 
 <span id="basic-usage"></span>
 
-<div v-show="setup === 'vanilla'">
+Add this code to `src/main.js` or the entry file your page loads. `openDB` opens the `quick-start` database, creating it if needed. The two `exec` calls create the `users` table if it’s missing and try to add Alice. The query looks up the contact with ID `1`.
 
-Run this in `src/main.js` or `src/main.ts` to save a row locally and read it back.
+<!--@include: ./.vitepress/FirstQuery.md-->
 
-<!--@include: ./.vitepress/theme/components/home-demo/FirstQuery.md-->
+<span id="result"></span>
 
-</div>
-<div v-show="setup === 'cdn'">
+Save the file. If Vite doesn’t reload the page automatically, reload it yourself. With a new database, the browser console shows one row.
 
-Save this as `index.html`, then open the localhost URL from step 2. Opening the file directly skips the headers.
+<!--@include: ./.vitepress/ExpectedOutput.md-->
 
-```html
-<!doctype html>
-<title>Web SQLite</title>
-<script type="importmap">
-  {
-    "imports": {
-      "web-sqlite-js": "https://cdn.jsdelivr.net/npm/web-sqlite-js@2.6.1/dist/index.js"
-    }
-  }
-</script>
-<script type="module">
-  <!--@include: ./.vitepress/quick-start/run-query.js-->
-  await runQuery();
-</script>
-<p>Open the browser console to see the saved row.</p>
-```
+If ID `1` already exists, `INSERT OR IGNORE` leaves that row unchanged. You’ll see the stored contact, even if the email differs from the one above.
 
-</div>
-<div v-show="setup === 'react' || setup === 'next'">
+### Did the browser keep the row?
 
-<p v-if="setup === 'next'">Try this in <code>app/page.tsx</code> or <code>src/app/page.tsx</code>. Click <strong>Run SQL</strong> to open the database in the browser.</p>
-<p v-else>Try this in <code>src/App.jsx</code> or <code>src/App.tsx</code>. Click <strong>Run SQL</strong> to save and read a row.</p>
+So far, the page tries to insert Alice every time it loads. That means it could recreate a missing row before you query it.
 
-```jsx
-"use client";
+**Remove both `db.exec` calls** and leave the rest of the code in place. Save the file and let Vite reload the page, or reload the same URL yourself. The console should show the same row and email as before.
 
-import { useState } from "react";
+If the row is missing, [check the site address and database name](/troubleshooting#missing-data).
 
-<!--@include: ./.vitepress/quick-start/run-query.js-->
-export default function App() {
-  const [busy, setBusy] = useState(false);
+### Where next? {#next-steps}
 
-  async function run() {
-    setBusy(true);
-    try {
-      await runQuery();
-    } finally {
-      setBusy(false);
-    }
-  }
+Keep `quick-start` for the next few examples. [Open the address book from two parts of your app](/opening), then [change Alice’s email](/essentials#execute).
 
-  return <button disabled={busy} onClick={run}>Run SQL</button>;
-}
-```
+<div class="framework-links">
 
-</div>
-<div v-show="setup === 'vue' || setup === 'nuxt'">
-
-<p>Try this in <code>{{ setup === 'nuxt' ? 'app/app.vue' : 'src/App.vue' }}</code>. The query runs when the component mounts in your browser.</p>
-
-```vue
-<script setup>
-import { onMounted } from "vue";
-
-<!--@include: ./.vitepress/quick-start/run-query.js-->
-onMounted(runQuery);
-</script>
-
-<template>
-  <p>Open the browser console to see the saved row.</p>
-</template>
-```
-
-</div>
-<div v-show="setup === 'angular'">
-
-Try this in `src/app/app.ts`. Keep the component class name and selector used by your app.
-
-```ts
-import { afterNextRender, Component } from "@angular/core";
-
-<!--@include: ./.vitepress/quick-start/run-query.js-->
-@Component({
-  selector: "app-root",
-  template: "<p>Open the browser console to see the saved row.</p>",
-})
-export class App {
-  constructor() {
-    afterNextRender(() => { void runQuery(); });
-  }
-}
-```
-
-</div>
-<div v-show="setup === 'svelte'">
-
-Try this in `src/App.svelte`. The query runs when the component mounts.
-
-```svelte
-<script>
-import { onMount } from "svelte";
-
-<!--@include: ./.vitepress/quick-start/run-query.js-->
-onMount(() => { void runQuery(); });
-</script>
-
-<p>Open the browser console to see the saved row.</p>
-```
+[React](/frameworks/react)
+[Vue 3](/frameworks/vue)
+[Angular](/frameworks/angular)
+[SolidJS](/frameworks/solid)
+[Svelte](/frameworks/svelte)
+[Next.js](/frameworks/next)
+[Nuxt](/frameworks/nuxt)
+[Vanilla JavaScript](/frameworks/vanilla)
+[HTML + CDN](/frameworks/cdn)
 
 </div>
 
-<span id="result"></span>**Expected output** in the browser console
-
-```json
-[{ "id": 1, "username": "Alice", "email": "alice@example.com" }]
-```
-
-**Check that the row was saved.** After Alice appears, remove both `db.exec(...)` calls. Reload the same URL in the same browser profile and run the query again. You should still see Alice. [`db.close()`](/api#db-close) closes the connection and leaves the database file in the browser.
-
-### Related guides {#next-steps}
-
-- <span id="try-it"></span>[Try SQL in the playground](/#practice)
-- [Read the saved row after a reload](/storage#check-persistence)
-- [Download the current database](/api#db-download) or [get a SQLite `File` in your app](/api#db-export)
-- [Create, read, update and delete a row](/essentials)
-- <span id="transactions"></span>[Keep two changes together with a transaction](/transactions)
-- <span id="debug-mode"></span>[Debug SQL](/debugging), <span id="logging"></span><span id="subscribe-to-log-events"></span>[subscribe to logs](/debugging#subscribe-to-log-events) or <span id="filter-by-log-level"></span>[filter by level](/debugging#filter-by-log-level)
-- [Inspect an open database in DevTools](/devtools)
-- [Check browser compatibility](/browser-compatibility)
-- [Configure HTTP headers for deployment](/deployment)
+<span id="try-it"></span><span id="transactions"></span><span id="debug-mode"></span><span id="logging"></span><span id="subscribe-to-log-events"></span><span id="filter-by-log-level"></span>

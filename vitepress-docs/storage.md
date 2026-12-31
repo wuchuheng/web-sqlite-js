@@ -1,61 +1,81 @@
 ---
-description: Learn where SQLite stores files in browser OPFS, how to verify data after a reload and when browser storage can be cleared.
+description: Reopen a SQLite file after a page reload. Learn how the browser chooses a file and why changing ports can make a database look empty.
 ---
 
 # Persistent storage {#local-storage}
 
-After you close a database, you can open it again and read the rows you saved. The browser keeps the files for the site in the current browser profile.
+You saved Alice in `quick-start` at `http://localhost:5173`. You run the same app at `http://localhost:4173` and `openDB("quick-start")` gives you an empty database. Where did Alice go?
 
-## Where the data lives
+The port changed. Your browser gives each **origin** its own storage. An origin includes the protocol, host and port. To find Alice again, return to `http://localhost:5173` in the same browser profile and reopen `quick-start`.
 
-[Quick Start](/getting-started#usage) uses `web-sqlite-js@2.6.1`. The call `openDB("quick-start")` creates or opens the `quick-start/` directory in the browser's [origin private file system (OPFS)](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system).
-
-- `quick-start/versions/0.0.0.sqlite3` holds the initial tables and rows. [Migrations](/releases#opfs-layout) create a full copy for each new version.
-- `quick-start/metadata.sqlite3` tracks the version history and locks. To check the active version, call [`await db.devTool.getInfo()`](/api#beta-inspection) before closing the connection.
-
-::: warning Upgrading from an earlier build
-The old `quick-start.sqlite3/` directory stays on disk. Since 2.4.0-beta.1, Web SQLite opens a separate directory without importing existing rows. [Back up your data before switching](/releases#version-files).
-:::
-
-An **origin** includes the protocol, host and port. If you save Alice on `http://localhost:5173`, reopen that exact address to find her. A preview on `http://localhost:4173` uses separate storage even though the database name is the same.
-
-![Reopening on localhost port 5173 finds Alice while port 4173 uses separate storage](/diagrams/storage.svg)
+![Reopening on localhost port 5173 finds Alice while port 4173 uses separate storage.](/diagrams/storage.svg)
 
 ## Check persistence
 
-1. Run the [Quick Start module](/getting-started#usage) once and check that the console shows Alice.
-2. In the same project, replace the entry module with the code below. It reads the row without creating the table or inserting data.
-3. Reload the original URL in the same browser profile.
+You’ve seen Alice in [Quick Start](/getting-started#usage), edited a draft of her email and [imported two more contacts](/transactions). Which of those changes made it into the file?
+
+::: details Starting here? Save the sample contact once
+[Set up Vite and its two headers](/getting-started#setup-http-headers). Run this in `src/main.js` and look for Alice in the console.
+
+<!--@include: ./.vitepress/FirstQuery.md-->
+
+:::
+
+Replace `src/main.js` with this module and reload the page at the address where you saved Alice. The query reads the existing table without recreating it or inserting Alice again.
 
 ```js
 import openDB from "web-sqlite-js";
 
 const db = await openDB("quick-start");
 try {
-  console.log(await db.query("SELECT username FROM users WHERE id = ?", [1]));
+  const contacts = await db.query(`
+    SELECT username, email
+    FROM users ORDER BY id
+  `);
+  console.log(contacts);
 } finally {
   await db.close();
 }
 ```
 
-You should still see `[{ username: "Alice" }]`. If you see `no such table: users`, [check the origin and database name](/troubleshooting#missing-data).
+In the sample address book you’ll see one row.
 
-![Closing the connection keeps the database file. Reopening the same database lets you read Alice again.](/diagrams/lifecycle.svg)
+```json
+[
+  {
+    "username": "Alice",
+    "email": "alice@example.com"
+  }
+]
+```
 
-The [CRUD exercise](/essentials#execute) uses `CREATE TEMP TABLE` so each run starts fresh. Temporary tables disappear when their connection closes. Use `CREATE TABLE` for rows you need after a reload.
+After reopening, `users` refers to the saved table, `main.users`. Alice still has her original email because you edited and deleted only her [draft](/essentials#execute) in `temp.drafts`.
+
+The import committed two more contacts to `temp.users`. That connection could read all three contacts, but closing it discarded the temporary table. The import left `main.users` unchanged.
+
+If you see `no such table: users`, [check the origin and database name](/troubleshooting#missing-data) before creating anything.
+
+## Where the data lives
+
+The browser keeps each database in its [origin private file system (OPFS)](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system). The app can reopen the file by name. Another browser profile or device has its own storage.
+
+::: details Find the files behind quick-start
+
+- `quick-start/versions/0.0.0.sqlite3` holds the original tables and rows. [Migrations](/releases#opfs-layout) create a full copy for each new version.
+- `quick-start/metadata.sqlite3` tracks version history and locks. Check the active version with [`await db.devTool.getInfo()`](/api/get-info) on an open connection.
+
+:::
 
 ## How the Web Worker runs SQL {#web-worker}
 
-1. Your page calls `db.exec` or `db.query` and receives a promise.
-2. A Web Worker runs SQLite compiled to WebAssembly, keeping SQL execution off the page's main thread.
-3. SQLite reads or writes the local files as needed. The worker sends the result back to your page.
+Your page calls `db.exec` or `db.query` and receives a promise. A Web Worker runs SQLite and accesses the files. When the work finishes, the worker sends the result back to your page.
 
-Operations on one connection run in order. Large results still use memory, so select the columns and rows you need.
+Operations on one connection run in order. Large results still use memory, so select only the rows and columns you need.
 
 ## Retention limits
 
-To save the current database outside the browser, call [`await db.download()`](/api#db-download) from a button while the connection is open. To work with the snapshot as a `File`, use [`await db.export()`](/api#db-export). Both capture only the active main database. Save the metadata and older versions separately if you need them.
+Closing a tab leaves the database in place. **Clearing site data removes it.** [Storage limits and eviction](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria) and private browsing policies can also affect retention.
 
-Clearing site data removes local databases. [Browser storage limits and eviction](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria) and private browsing policies can also affect retention.
+If you want the app to open offline, make its HTML, scripts and other assets available offline too.
 
-Keep a separate backup of important data. The library does not sync files across devices. Offline access to the app itself depends on how you serve its HTML, scripts and other assets.
+Taking the address book to another computer? [Download and verify a backup](/backup) before clearing any site data. Save the metadata and any other versions separately if you need them.

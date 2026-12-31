@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Field notes · Web SQLite tutorial</title>
+    <link rel="stylesheet" href="./field.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Field notes</h1>
+      <form>
+        <input name="body" aria-label="Note" placeholder="Note" required />
+        <button disabled>Save</button>
+        <select aria-label="Show notes" disabled>
+          <option value="all">All notes</option>
+          <option value="0">Open</option>
+          <option value="1">Completed</option>
+        </select>
+        <button disabled type="button" name="download">Download</button>
+      </form>
+      <output>Opening…</output>
+      <ol></ol>
+    </main>
+    <script type="module">
+      const form = document.querySelector("form");
+      const filter = document.querySelector("select");
+      const list = document.querySelector("ol");
+      const status = document.querySelector("output");
+
+      let connection;
+      let closing;
+      async function connect() {
+        await closing;
+        const { default: openDB } = await import(
+          "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.0/dist/index.js"
+        );
+        const db = await openDB("tutorial-notes");
+        try {
+          await db.exec(`CREATE TABLE IF NOT EXISTS notes (
+            id INTEGER PRIMARY KEY,
+            body TEXT NOT NULL CHECK(length(trim(body)) > 0),
+            done INTEGER NOT NULL DEFAULT 0 CHECK(done IN (0, 1))
+          )`);
+          return db;
+        } catch (error) {
+          await db.close();
+          throw error;
+        }
+      }
+
+      addEventListener("pagehide", () => {
+        closing = connection?.close();
+        connection = undefined;
+      });
+      addEventListener("pageshow", (event) => {
+        if (event.persisted) refresh();
+      });
+
+      async function refresh(action) {
+        for (const control of document.querySelectorAll(
+          "input, button, select",
+        ))
+          control.disabled = true;
+        status.textContent = "";
+        try {
+          const db = (connection ??= await connect());
+          await action?.(db);
+          // #region part-3
+          const rows = await db.query(
+            `SELECT id, body, done
+             FROM notes
+             WHERE ? = 'all' OR done = ?
+             ORDER BY id`,
+            [filter.value, filter.value],
+          );
+          const items = rows.map(renderNote);
+          list.replaceChildren(...items);
+          // #endregion part-3
+        } catch (error) {
+          status.textContent =
+            String(error) + " · Reload to check the saved state.";
+        } finally {
+          for (const control of document.querySelectorAll(
+            "input, button, select",
+          ))
+            control.disabled = false;
+        }
+      }
+
+      function renderNote(row) {
+        const item = document.createElement("li");
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = row.done === 1;
+        // #region part-2
+        box.onchange = () => {
+          const done = Number(box.checked);
+          box.checked = row.done === 1;
+          refresh((db) =>
+            db.exec("UPDATE notes SET done = ? WHERE id = ?", [done, row.id]),
+          );
+        };
+        // #endregion part-2
+        label.append(box, " " + row.body);
+        item.append(label);
+        return item;
+      }
+
+      // #region part-1
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        const input = form.elements.body;
+        const text = input.value.trim();
+        if (!text) {
+          status.textContent = "Type a note before saving.";
+          return;
+        }
+        // #region save
+        refresh(async (db) => {
+          await db.exec("INSERT INTO notes(body) VALUES (?)", [text]);
+          input.value = "";
+          filter.value = "all";
+        });
+        // #endregion save
+      };
+      // #endregion part-1
+      filter.onchange = () => refresh();
+      // #region download
+      form.elements.download.onclick = () => {
+        refresh((db) => db.download());
+      };
+      // #endregion download
+
+      await refresh();
+    </script>
+  </body>
+</html>

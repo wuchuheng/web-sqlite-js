@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My tasks · Web SQLite tutorial</title>
+    <link rel="stylesheet" href="./todos.css" />
+  </head>
+  <body>
+    <main class="tasks">
+      <header>
+        <h1>My tasks</h1>
+        <span></span>
+      </header>
+      <form class="add">
+        <input
+          name="title"
+          aria-label="New task"
+          placeholder="Add a task"
+          required
+        />
+        <button disabled>Add</button>
+      </form>
+      <form class="add batch" hidden>
+        <textarea
+          name="title"
+          rows="3"
+          aria-label="Task titles"
+          placeholder="One task per line"
+          required
+        ></textarea>
+        <button>Add tasks</button>
+        <button type="button">Cancel</button>
+      </form>
+      <nav aria-label="Filter tasks"></nav>
+      <output aria-live="polite">Opening…</output>
+      <ul></ul>
+      <p class="empty" hidden></p>
+      <footer>
+        <button disabled>Batch add</button>
+        <button hidden>Complete all</button>
+        <button hidden>Clear completed</button>
+      </footer>
+      <div class="undo" role="status" hidden></div>
+    </main>
+
+    <template id="row">
+      <li>
+        <label><input type="checkbox" /><span></span></label>
+        <button class="edit">Edit</button>
+        <button class="delete">Delete</button>
+      </li>
+    </template>
+    <template id="editor">
+      <form class="rename">
+        <input name="title" aria-label="Edit task" required />
+        <button>Save</button>
+        <button type="button">Cancel</button>
+      </form>
+    </template>
+
+    <script type="module">
+      const form = document.querySelector(".add");
+      const multi = document.querySelector(".batch");
+      const [batch, finish, clear] = document.querySelectorAll("footer button");
+      const status = document.querySelector("output");
+      const undo = document.querySelector(".undo");
+      const stale = new Error(
+        "This list changed elsewhere. Review the updated tasks.",
+      );
+      let tasks = [];
+      let deleted = [];
+      let filter = "All";
+      let busy = false;
+
+      let connection;
+      let closing;
+      async function connect() {
+        await closing;
+        const { default: openDB } = await import(
+          "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.0/dist/index.js"
+        );
+        const db = await openDB("tutorial-tasks");
+        try {
+          await db.transaction(async (tx) => {
+            const columns = await tx.query("PRAGMA table_info(tasks)");
+            if (columns.some((c) => c.name === "revision")) return;
+            // Rebuild the original two-column table to allow duplicate titles.
+            if (columns.length) {
+              if (columns.map((c) => c.name).join() !== "id,title")
+                throw new Error("Unrecognized tasks table");
+              await tx.exec("ALTER TABLE tasks RENAME TO previous_tasks");
+            }
+            await tx.exec(`CREATE TABLE tasks (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+              done INTEGER NOT NULL DEFAULT 0 CHECK(done IN (0,1)),
+              revision INTEGER NOT NULL DEFAULT 0
+            )`);
+            if (columns.length) {
+              await tx.exec(
+                "INSERT INTO tasks(id, title) SELECT id, title FROM previous_tasks",
+              );
+              await tx.exec("DROP TABLE previous_tasks");
+            }
+          });
+          return db;
+        } catch (error) {
+          await db.close();
+          throw error;
+        }
+      }
+
+      addEventListener("pagehide", () => {
+        closing = connection?.close();
+        connection = undefined;
+      });
+      addEventListener("pageshow", (event) => {
+        if (event.persisted) run();
+      });
+
+      function button(label, click) {
+        const element = document.createElement("button");
+        element.textContent = label;
+        element.onclick = click;
+        return element;
+      }
+
+      function lock() {
+        const editor = document.querySelector(".rename, .batch:not([hidden])");
+        for (const el of document.querySelectorAll("button, input, textarea")) {
+          const blocked = busy || (editor !== null && !editor.contains(el));
+          if (el.matches('button, [type="checkbox"]')) el.disabled = blocked;
+          else el.readOnly = blocked;
+        }
+      }
+
+      async function run(write) {
+        if (busy) return;
+        busy = true;
+        lock();
+        status.textContent = "Loading…";
+        let saved = false;
+        try {
+          const db = (connection ??= await connect());
+          let message = "";
+          if (write) {
+            try {
+              await write(db);
+              saved = true;
+            } catch (error) {
+              if (error !== stale) {
+                status.textContent =
+                  "Could not save. Check your storage and try again.";
+                return;
+              }
+              message = stale.message;
+            }
+          }
+          // #region read
+          tasks = await db.query(
+            "SELECT id, title, done, revision FROM tasks ORDER BY id",
+          );
+          render();
+          // #endregion read
+          status.textContent = message;
+        } catch {
+          status.textContent = saved
+            ? "Saved. Retry to load the updated list."
+            : "Could not load tasks.";
+          status.append(button("Retry", () => run()));
+        } finally {
+          busy = false;
+          if (!status.querySelector("button")) lock();
+        }
+      }
+
+      function setBatch(enabled) {
+        if (!busy) status.textContent = "";
+        form.hidden = batch.hidden = enabled;
+        multi.hidden = !enabled;
+        if (!enabled) multi.reset();
+        lock();
+        (enabled ? multi : form).elements.title.focus();
+      }
+      batch.onclick = () => setBatch(true);
+      multi.querySelector('[type="button"]').onclick = () => setBatch(false);
+      multi.onkeydown = (event) => {
+        if (event.key === "Escape" && !busy) setBatch(false);
+      };
+
+      form.onsubmit = multi.onsubmit = (event) => {
+        event.preventDefault();
+        const field = event.currentTarget.elements.title;
+        if (field.readOnly) return;
+        const draft = field.value;
+        const text = draft.trim();
+        if (!text) {
+          status.textContent = "Enter a task title.";
+          field.focus();
+          return;
+        }
+        run(async (db) => {
+          if (field === form.elements.title) {
+            // #region add
+            await db.exec("INSERT INTO tasks(title) VALUES (?)", [text]);
+            // #endregion add
+          } else {
+            // #region batch
+            const titles = text
+              .split("\n")
+              .map((s) => s.trim())
+              .filter(Boolean);
+            await db.transaction(async (tx) => {
+              for (const title of titles)
+                await tx.exec("INSERT INTO tasks(title) VALUES (?)", [title]);
+            });
+            // #endregion batch
+          }
+          if (field.value === draft) field.value = "";
+          filter = "All";
+          setBatch(false);
+        });
+      };
+
+      // #region toggle
+      function check(result) {
+        if (Number(result.changes) !== 1) throw stale;
+      }
+
+      async function toggle(db, task) {
+        const result = await db.exec(
+          `UPDATE tasks SET done = ?, revision = revision + 1
+           WHERE id = ? AND revision = ?`,
+          [1 - task.done, task.id, task.revision],
+        );
+        check(result);
+      }
+      // #endregion toggle
+
+      function edit(line, task) {
+        status.textContent = "";
+        const editor = document
+          .querySelector("#editor")
+          .content.firstElementChild.cloneNode(true);
+        const title = editor.querySelector("input");
+        title.value = task.title;
+        const cancelEdit = () => {
+          const row = renderTask(task);
+          line.replaceWith(row);
+          lock();
+          row.querySelector(".edit").focus();
+          status.textContent = "";
+        };
+        editor.querySelector('[type="button"]').onclick = cancelEdit;
+        editor.onkeydown = (event) => {
+          if (event.key === "Escape" && !title.readOnly) cancelEdit();
+        };
+        editor.onsubmit = (event) => {
+          event.preventDefault();
+          if (title.readOnly) return;
+          if (!title.value.trim()) {
+            status.textContent = "Enter a task title.";
+            title.focus();
+            return;
+          }
+          run(async (db) => {
+            const result = await db.exec(
+              `UPDATE tasks SET title = ?, revision = revision + 1
+               WHERE id = ? AND revision = ?`,
+              [title.value.trim(), task.id, task.revision],
+            );
+            check(result);
+          });
+        };
+        line.replaceChildren(editor);
+        lock();
+        title.select();
+      }
+
+      function remove(group) {
+        run(async (db) => {
+          // #region remove
+          await db.transaction(async (tx) => {
+            for (const task of group) {
+              const result = await tx.exec(
+                "DELETE FROM tasks WHERE id = ? AND revision = ?",
+                [task.id, task.revision],
+              );
+              check(result);
+            }
+          });
+          deleted = group;
+          // #endregion remove
+        });
+      }
+
+      function restore() {
+        run(async (db) => {
+          // #region undo
+          await db.transaction(async (tx) => {
+            for (const task of deleted)
+              await tx.exec(
+                "INSERT INTO tasks(id, title, done, revision) VALUES (?, ?, ?, ?)",
+                [task.id, task.title, task.done, task.revision + 1],
+              );
+          });
+          deleted = [];
+          // #endregion undo
+          filter = "All";
+        });
+      }
+
+      function renderTask(task) {
+        const line = document
+          .querySelector("#row")
+          .content.firstElementChild.cloneNode(true);
+        line.classList.toggle("done", !!task.done);
+        line.querySelector("span").textContent = task.title;
+        const box = line.querySelector("input");
+        box.checked = !!task.done;
+        box.onchange = () => {
+          box.checked = !!task.done;
+          run((db) => toggle(db, task));
+        };
+        line.querySelector(".edit").onclick = () => edit(line, task);
+        line.querySelector(".delete").onclick = () => remove([task]);
+        return line;
+      }
+
+      function render() {
+        const active = tasks.filter((task) => !task.done);
+        const completed = tasks.filter((task) => task.done);
+        const groups = { All: tasks, Active: active, Completed: completed };
+        document.querySelector("header span").textContent =
+          active.length + " remaining";
+        const nav = document.querySelector("nav");
+        nav.replaceChildren();
+        for (const [name, group] of Object.entries(groups)) {
+          const tab = button(name + " " + group.length, () => {
+            filter = name;
+            render();
+          });
+          tab.setAttribute("aria-pressed", String(filter === name));
+          nav.append(tab);
+        }
+        const visible = groups[filter];
+        document
+          .querySelector("ul")
+          .replaceChildren(...visible.map(renderTask));
+        const empty = document.querySelector(".empty");
+        empty.hidden = !!visible.length;
+        empty.textContent = tasks.length
+          ? "No tasks in this view."
+          : "No tasks yet.";
+        finish.hidden = !active.length;
+        clear.hidden = !completed.length;
+        finish.onclick = () =>
+          run((db) =>
+            db.transaction(async (tx) => {
+              for (const task of active) await toggle(tx, task);
+            }),
+          );
+        clear.onclick = () => remove(completed);
+        undo.replaceChildren();
+        undo.hidden = !deleted.length;
+        if (deleted.length) {
+          undo.textContent =
+            deleted.length === 1
+              ? "1 task deleted"
+              : deleted.length + " tasks deleted";
+          undo.append(button("Undo", restore));
+        }
+      }
+
+      await run();
+    </script>
+  </body>
+</html>

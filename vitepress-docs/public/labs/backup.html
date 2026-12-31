@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Snapshot lab · Web SQLite tutorial</title>
+    <link rel="stylesheet" href="./field.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Snapshot lab</h1>
+      <form>
+        <input
+          name="body"
+          aria-label="Revision"
+          placeholder="Revision"
+          required
+        />
+        <button disabled>Save</button>
+        <button disabled type="button">Take snapshot</button>
+      </form>
+      <output>Opening…</output>
+      <p></p>
+      <ol></ol>
+    </main>
+    <script type="module">
+      const form = document.querySelector("form");
+      const status = document.querySelector("output");
+      const files = document.querySelector("ol");
+
+      let connection;
+      let closing;
+      async function connect() {
+        await closing;
+        const { default: openDB } = await import(
+          "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.0/dist/index.js"
+        );
+        const db = await openDB("tutorial-backup");
+        try {
+          await db.exec(`CREATE TABLE IF NOT EXISTS revisions (
+            id INTEGER PRIMARY KEY, body TEXT NOT NULL UNIQUE
+          )`);
+          return db;
+        } catch (error) {
+          await db.close();
+          throw error;
+        }
+      }
+
+      addEventListener("pagehide", () => {
+        closing = connection?.close();
+        connection = undefined;
+      });
+      addEventListener("pageshow", (event) => {
+        if (event.persisted) run();
+      });
+
+      async function run(action) {
+        for (const button of form.querySelectorAll("button"))
+          button.disabled = true;
+        status.textContent = "";
+        try {
+          const db = (connection ??= await connect());
+          await action?.(db);
+          // #region part-3
+          const rows = await db.query("SELECT body FROM revisions ORDER BY id");
+          document.querySelector("p").textContent =
+            "In SQLite · " + rows.map((row) => row.body).join(", ");
+          // #endregion part-3
+        } catch (error) {
+          status.textContent =
+            String(error) + " · Reload to check the saved state.";
+        } finally {
+          for (const button of form.querySelectorAll("button"))
+            button.disabled = false;
+        }
+      }
+
+      // #region part-1
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        const input = form.elements.body;
+        const text = input.value.trim();
+        if (!text) return;
+        // #region save
+        run(async (db) => {
+          await db.exec("INSERT INTO revisions(body) VALUES (?)", [text]);
+          input.value = "";
+        });
+        // #endregion save
+      };
+      // #endregion part-1
+      form.querySelector('[type="button"]').onclick = () =>
+        // #region part-2
+        run(async (db) => {
+          // #region snapshot
+          const file = await db.export();
+          const link = document.createElement("a");
+          const item = document.createElement("li");
+          link.href = URL.createObjectURL(file);
+          link.download = file.name;
+          // #endregion snapshot
+          link.textContent = `Snapshot ${files.children.length + 1} · ${file.size} bytes`;
+          item.append(link);
+          files.append(item);
+        });
+      // #endregion part-2
+      await run();
+    </script>
+  </body>
+</html>

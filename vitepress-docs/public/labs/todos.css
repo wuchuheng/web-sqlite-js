@@ -1,0 +1,213 @@
+/* Scoped so the stylesheet can be imported into an existing app. */
+body:has(> .tasks, > #app > .tasks, > #root > .tasks) {
+  margin: 0;
+  background: #fffdf8;
+}
+.tasks {
+  --paper: #fffdf8;
+  --ink: #20362f;
+  --muted: #536861;
+  --line: #d9ded5;
+  --brand: #116350;
+  --wash: #e0f1e9;
+  --danger: #a33723;
+  box-sizing: border-box;
+  margin: auto;
+  padding: clamp(12px, 4vw, 24px);
+  max-width: 42rem;
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper);
+}
+.tasks :is(header, form, nav, footer, li, label, .undo) {
+  display: flex;
+  align-items: center;
+}
+.tasks [hidden] {
+  display: none;
+}
+.tasks header,
+.tasks .undo {
+  justify-content: space-between;
+}
+.tasks h1 {
+  font:
+    600 1.6rem/1.3 Georgia,
+    serif;
+  margin: 0;
+}
+.tasks header span {
+  border-radius: 20px;
+  background: var(--wash);
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 11px;
+}
+.tasks :is(button, input, textarea) {
+  box-sizing: border-box;
+  border-radius: 8px;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  min-width: 0;
+}
+.tasks button {
+  min-height: 40px;
+  border: 0;
+  padding: 0 9px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--brand);
+  cursor: pointer;
+}
+.tasks button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.tasks :where(button:enabled:hover),
+.tasks nav [aria-pressed="true"] {
+  background: var(--wash);
+}
+.tasks :focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.tasks form {
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+}
+.tasks .add {
+  margin: 16px 0 12px;
+}
+.tasks form :is(input, textarea) {
+  flex: 1;
+  border: 1px solid #869e94;
+  font-size: 16px;
+  padding: 10px 12px;
+}
+.tasks ::placeholder {
+  color: var(--muted);
+}
+.tasks .batch,
+.tasks footer {
+  flex-wrap: wrap;
+}
+.tasks form textarea {
+  flex-basis: 100%;
+  resize: vertical;
+}
+.tasks form button:not([type="button"]) {
+  align-self: stretch;
+  color: var(--paper);
+  background: var(--brand);
+  padding-inline: 17px;
+}
+.tasks form button:not([type="button"]):enabled:hover {
+  filter: brightness(1.12);
+}
+.tasks nav {
+  gap: 4px;
+}
+.tasks nav button {
+  color: var(--muted);
+}
+.tasks nav [aria-pressed="true"] {
+  color: var(--brand);
+  font-weight: 700;
+}
+.tasks output {
+  color: var(--danger);
+  font-size: 14px;
+}
+.tasks ul {
+  margin: 8px 0 0;
+  padding: 0;
+}
+.tasks li {
+  border-top: 1px solid var(--line);
+  gap: 2px;
+  padding-block: 7px;
+}
+.tasks label {
+  cursor: pointer;
+  flex: 1;
+  gap: 11px;
+  min-width: 0;
+  min-height: 40px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.tasks input[type="checkbox"] {
+  accent-color: var(--brand);
+  flex: none;
+  margin: 0 0 0 4px;
+  width: 19px;
+  height: 19px;
+  cursor: pointer;
+}
+.tasks .done label span {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.tasks .delete {
+  color: var(--danger);
+}
+.tasks .delete:enabled:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+.tasks .empty {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  text-align: center;
+  margin: 0;
+  padding: 22px 0;
+}
+.tasks footer {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  justify-content: space-between;
+}
+.tasks .undo {
+  color: var(--brand);
+  background: var(--wash);
+  border-radius: 8px;
+  margin-top: 10px;
+  padding: 4px 10px 4px 14px;
+}
+.tasks .undo button {
+  text-decoration: underline;
+}
+@media (max-width: 420px) {
+  .tasks button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .tasks nav {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .tasks form {
+    gap: 5px;
+  }
+  .tasks form button:not([type="button"]) {
+    padding-inline: 12px;
+  }
+}
+:root[data-theme="dark"] body:has(> .tasks, > #app > .tasks, > #root > .tasks) {
+  background: #202824;
+}
+:root[data-theme="dark"] .tasks {
+  color-scheme: dark;
+  --paper: #202824;
+  --ink: #eff4ef;
+  --muted: #b6c7bf;
+  --line: #45544d;
+  --wash: #274c40;
+  --brand: #92e2c1;
+  --danger: #ffa792;
+}

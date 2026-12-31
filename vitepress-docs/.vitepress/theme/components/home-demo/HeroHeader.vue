@@ -1,3 +1,7 @@
+<script setup>
+import { chromeStore } from "../../../navigation";
+</script>
+
 <template>
   <header class="hero">
     <svg
@@ -37,21 +41,24 @@
     </svg>
 
     <h1>SQLite in your <span>browser.</span></h1>
-    <p>Run SQL locally. Your data survives page reloads.</p>
+    <p>
+      web-sqlite-js is a JavaScript and TypeScript library. Save a row locally,
+      reload the page and read it back.
+    </p>
 
     <div class="actions">
       <a class="start" href="/getting-started.html">
-        Get Started <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+        Quick Start <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
       </a>
       <a
         class="extension"
-        href="https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh"
+        :href="chromeStore"
         target="_blank"
         rel="noopener noreferrer"
         title="Open Web SQLite DevTools in the Chrome Web Store (new tab)"
       >
-        <i class="fa-solid fa-puzzle-piece" aria-hidden="true"></i>
-        DevTools Extension
+        <i class="fa-brands fa-chrome" aria-hidden="true"></i>
+        Install DevTools
       </a>
       <div class="vp-doc">
         <div class="language-bash install">

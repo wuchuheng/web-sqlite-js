@@ -1,0 +1,27 @@
+You’ll need Python 3 and a [supported browser](/browser-compatibility) that can reach jsDelivr to load Web SQLite.
+
+Put `index.html` in an empty folder. You can also copy it from the **index.html** tab. Save <a href="/labs/field.css" download="field.css">field.css</a> beside it for the styling shown here.
+
+Save this server as `serve.py` in that folder. It serves the files on your machine and sends the two headers the browser needs.
+
+```py
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+class LocalPage(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        super().end_headers()
+
+ThreadingHTTPServer(("127.0.0.1", 8080), LocalPage).serve_forever()
+```
+
+Run `python3 serve.py` in that folder. Leave the terminal open and visit `http://127.0.0.1:8080/`. Save a fresh entry there and reload. Your local app has its own [browser storage](/storage).
+
+::: details The database won’t open
+Check that the address starts with `http://127.0.0.1:8080/`. Opening the file directly skips the server. If `window.crossOriginIsolated` is `false` in the browser console, [check the headers](/troubleshooting#sharedarraybuffer).
+:::
+
+::: details Can I reopen the app offline?
+The database stays in this browser, but the page still needs its HTML, CSS and JavaScript. Serve local copies or cache all three, including the library from jsDelivr. Keep the same address, browser profile and response headers. Try a reload with the network disabled.
+:::

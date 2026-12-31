@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Field notes · Plain JavaScript</title>
+    <style>
+      body {
+        margin: 0;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+        background: #f7f4ec;
+        color: #153c34;
+      }
+      main {
+        max-width: 48rem;
+        margin: 1.25rem auto;
+        padding: 0 1.2rem;
+      }
+      h1 {
+        font:
+          600 1.55rem/1.1 Georgia,
+          serif;
+        margin: 0 0 0.8rem;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        padding: 0.45rem 0.75rem;
+        background: white;
+        color: inherit;
+        border: 1px solid #73978f;
+        border-radius: 0.5rem;
+        min-width: 0;
+      }
+      input[type="text"],
+      input:not([type]) {
+        flex: 1 1 10rem;
+      }
+      button {
+        cursor: pointer;
+        background: #165a4c;
+        color: white;
+      }
+      button[type="button"] {
+        background: #d7ede6;
+        color: inherit;
+      }
+      :disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      output,
+      p,
+      li {
+        overflow-wrap: anywhere;
+      }
+      output {
+        color: #942f16;
+      }
+      ol {
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        margin: 0.5rem 0;
+        background: white;
+        padding: 0.7rem 1rem;
+        border-left: 4px solid #e99851;
+      }
+      input:not([type="checkbox"]),
+      select,
+      button {
+        min-height: 40px;
+      }
+      input[type="checkbox"] {
+        accent-color: #186044;
+        flex: none;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        overflow-wrap: anywhere;
+      }
+
+      :root[data-theme="dark"] body {
+        background: #1c211f;
+        color: #eef6ed;
+      }
+      :root[data-theme="dark"] :is(li, input, select) {
+        background: #293630;
+        color: inherit;
+      }
+      :root[data-theme="dark"] button[type="button"] {
+        background: #36574a;
+        color: inherit;
+      }
+      :root[data-theme="dark"] output {
+        color: #ffa590;
+      }
+      :root[data-theme="dark"] a {
+        color: #9eddb2;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Field notes</h1>
+      <form>
+        <input name="body" aria-label="Note" placeholder="Note" />
+        <button>Save</button>
+        <button type="button">Read notes</button>
+      </form>
+      <output>Opening…</output>
+      <ol></ol>
+    </main>
+    <script type="module">
+      let connection;
+      let closing;
+      async function connect() {
+        await closing;
+        const { default: openDB } = await import(
+          "https://cdn.jsdelivr.net/npm/web-sqlite-js@3.0.0/dist/index.js"
+        );
+        const db = await openDB("article-notes");
+        try {
+          await db.exec(`CREATE TABLE IF NOT EXISTS notes (
+            id INTEGER PRIMARY KEY, body TEXT NOT NULL CHECK(length(trim(body)) > 0)
+          )`);
+          return db;
+        } catch (error) {
+          await db.close();
+          throw error;
+        }
+      }
+
+      addEventListener("pagehide", () => {
+        closing = connection?.close();
+        connection = undefined;
+      });
+      addEventListener("pageshow", (event) => {
+        if (event.persisted) run();
+      });
+
+      async function notes(entry) {
+        const db = (connection ??= await connect());
+        if (entry) {
+          await db.exec("INSERT INTO notes(body) VALUES (?)", [
+            String(entry.get("body") ?? ""),
+          ]);
+        }
+
+        const rows = await db.query("SELECT body FROM notes ORDER BY id");
+        return rows.map((row) => row.body);
+      }
+
+      const form = document.querySelector("form");
+      const status = document.querySelector("output");
+      const buttons = form.querySelectorAll("button");
+      async function run(entry) {
+        for (const button of buttons) button.disabled = true;
+        status.textContent = "";
+        try {
+          const rows = await notes(entry);
+          document.querySelector("ol").replaceChildren(
+            ...rows.map((text) => {
+              const item = document.createElement("li");
+              item.textContent = text;
+              return item;
+            }),
+          );
+        } catch (reason) {
+          status.textContent = String(reason);
+        } finally {
+          for (const button of buttons) button.disabled = false;
+        }
+      }
+
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        run(new FormData(form));
+      };
+      form.querySelector('[type="button"]').onclick = () => run();
+      await run();
+    </script>
+  </body>
+</html>

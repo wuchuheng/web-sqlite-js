@@ -1,100 +1,143 @@
 ---
-description: Group SQLite writes with db.transaction in JavaScript. Try working examples of a successful commit and an automatic rollback on error.
+description: Import a batch of contacts with db.transaction. Commit their records and log entries together, then try a rollback.
 ---
 
 # Transactions
 
-Suppose a new account needs two records, a user and a log entry. A transaction keeps them together. If the second write fails, the first can be undone as well.
+Your next import contains two new contacts, Bob and Carol. Each needs an entry in the import log. If the import stops halfway, you want the address book exactly as it was. A **transaction** lets you save the whole batch or discard it.
 
-Start with Alice and her log entry. Both examples add Bob and his log entry. The outcome depends on how the callback passed to `db.transaction` finishes.
+## Commit the import in one transaction {#commit}
 
-![Resolving the callback commits Bob and his log, while throwing rolls back both changes and leaves only Alice and her log](/diagrams/rollback.svg)
+Use Alice’s [address book](/opening) as your starting point. Before the transaction starts, we’ll copy Alice from `main.users` into `temp.users` and add her entry to `temp.logs`. While these temporary tables exist, `users` and `logs` refer to them. Both disappear when you close the database, so you can repeat the exercise safely.
 
-| Callback            | Users afterward | Log entries |
-| ------------------- | --------------- | ----------- |
-| [Resolves](#commit) | Alice, Bob      | 2           |
-| [Throws](#rollback) | Alice           | 1           |
+::: details Starting here? Save the sample contact once
+[Set up Vite and its two headers](/getting-started#setup-http-headers). Run this in `src/main.js` and look for Alice in the console.
 
-## Commit two writes {#commit}
+<!--@include: ./.vitepress/FirstQuery.md-->
 
-Paste this complete module into a [configured Vite app](/getting-started#usage). The temporary tables start fresh on every run. The callback returns Bob's name, and `db.transaction` gives it back to your app after the commit.
+:::
+
+Replace `src/main.js` with this module. Inside the callback, use **`tx.exec` and `tx.query`**. The outer connection queues work until the callback finishes. Awaiting `db.exec` or `db.query` inside it can leave both waiting for each other.
 
 ```js
 import openDB from "web-sqlite-js";
 
-const db = await openDB("transaction-example");
+const db = await openDB("quick-start");
 try {
   await db.exec(`
-    CREATE TEMP TABLE users (id INTEGER PRIMARY KEY, username TEXT);
-    CREATE TEMP TABLE logs (user_id INTEGER, action TEXT);
-    INSERT INTO users VALUES (1, 'Alice');
-    INSERT INTO logs VALUES (1, 'Created');
+    CREATE TEMP TABLE users AS
+      SELECT id, username
+      FROM main.users WHERE id = 1;
+    CREATE TEMP TABLE logs (user_id INTEGER);
+    INSERT INTO logs SELECT id FROM users;
   `);
 
-  const name = await db.transaction(async (tx) => {
-    await tx.exec("INSERT INTO users VALUES (?, ?)", [2, "Bob"]);
-    await tx.exec("INSERT INTO logs VALUES (?, ?)", [2, "Created"]);
-    const rows = await tx.query("SELECT username FROM users WHERE id = ?", [2]);
-    return rows[0].username;
+  const batch = [
+    [2, "Bob"],
+    [3, "Carol"],
+  ];
+  const counts = await db.transaction(async (tx) => {
+    for (const [id, name] of batch) {
+      await tx.exec(
+        `INSERT INTO temp.users
+         VALUES (?, ?)`,
+        [id, name],
+      );
+      await tx.exec(
+        `INSERT INTO temp.logs
+         VALUES (?)`,
+        [id],
+      );
+    }
+    return tx.query(`
+      SELECT COUNT(*) AS total FROM logs
+    `);
   });
-  console.log(name);
-  console.log(await db.query("SELECT username FROM users ORDER BY id"));
-  console.log(await db.query("SELECT COUNT(*) AS total FROM logs"));
+
+  console.log(counts);
+  const rows = await db.query(`
+    SELECT username FROM users ORDER BY id
+  `);
+  console.log(rows);
 } finally {
   await db.close();
 }
 ```
 
-Expected console output after the commit.
+The callback counts three log entries, one for Alice and two for the new contacts. When the callback resolves, SQLite commits the import and `db.transaction` returns the count query’s result. The next query sees all three contacts.
 
 ```text
-Bob
-[{ username: "Alice" }, { username: "Bob" }]
-[{ total: 2 }]
+[{ total: 3 }]
+[
+  { username: "Alice" },
+  { username: "Bob" },
+  { username: "Carol" }
+]
 ```
-
-Use **`tx.exec` and `tx.query` inside the callback**. Calling and awaiting `db.exec` or `db.query` there can stall the transaction because the outer connection queues work until the callback finishes.
 
 ## Test a rollback {#rollback}
 
-Run this module on its own in a [configured Vite app](/getting-started#usage). It creates both temporary tables, adds Alice and her log, then deliberately throws after both of Bob's writes. Catch the error **outside** the callback so SQLite rolls back the transaction first.
+What if you cancel after writing Bob’s contact and log entry but before adding Carol? Throw an error inside the callback and catch it outside `db.transaction`. That lets `db.transaction` roll back both writes before it rethrows the error. Catching and suppressing the error inside the callback could let SQLite commit the changes.
+
+::: details Run the complete rollback example
+
+Replace `src/main.js` with this version. It creates fresh temporary tables with Alice and her log entry before starting the transaction.
 
 ```js
 import openDB from "web-sqlite-js";
 
-const db = await openDB("transaction-example");
+const db = await openDB("quick-start");
 try {
   await db.exec(`
-    CREATE TEMP TABLE users (id INTEGER PRIMARY KEY, username TEXT);
-    CREATE TEMP TABLE logs (user_id INTEGER, action TEXT);
-    INSERT INTO users VALUES (1, 'Alice');
-    INSERT INTO logs VALUES (1, 'Created');
+    CREATE TEMP TABLE users AS
+      SELECT id, username
+      FROM main.users WHERE id = 1;
+    CREATE TEMP TABLE logs (user_id INTEGER);
+    INSERT INTO logs SELECT id FROM users;
   `);
 
-  const cancelled = new Error("Cancel this change");
+  const cancelled = new Error("Cancel this import");
   try {
     await db.transaction(async (tx) => {
-      await tx.exec("INSERT INTO users VALUES (?, ?)", [2, "Bob"]);
-      await tx.exec("INSERT INTO logs VALUES (?, ?)", [2, "Created"]);
+      await tx.exec(
+        `INSERT INTO temp.users
+         VALUES (?, ?)`,
+        [2, "Bob"],
+      );
+      await tx.exec(
+        `INSERT INTO temp.logs
+         VALUES (?)`,
+        [2],
+      );
       throw cancelled;
     });
   } catch (error) {
     if (error !== cancelled) throw error;
   }
-  console.log(await db.query("SELECT username FROM users ORDER BY id"));
-  console.log(await db.query("SELECT COUNT(*) AS total FROM logs"));
+  const rows = await db.query(`
+    SELECT username FROM users ORDER BY id
+  `);
+  console.log(rows);
+  const counts = await db.query(`
+    SELECT COUNT(*) AS total FROM logs
+  `);
+  console.log(counts);
 } finally {
   await db.close();
 }
 ```
 
-Expected console output after the rollback.
+:::
+
+Only Alice and her log entry remain. The rollback undid both writes for Bob. Carol’s turn never came.
 
 ```text
 [{ username: "Alice" }]
 [{ total: 1 }]
 ```
 
-Alice's rows survive because they were written before the transaction. Bob's rows disappear because they were written inside it. Closing the connection then discards both temporary tables.
+For a batch containing just Bob, compare what stays in the temporary tables when the callback resolves or throws.
 
-See [`db.transaction`](/api#db-transaction-fn) for the callback type, or [try a stored table](/storage#check-persistence) that survives a reload.
+![If the callback resolves, the tables contain Alice, Bob and two log entries. If it throws, only Alice and her log entry remain.](/diagrams/rollback.svg)
+
+Even the successful import changed only the temporary tables. [Reopen the address book](/storage#check-persistence) to verify that only Alice remains in the sample file.

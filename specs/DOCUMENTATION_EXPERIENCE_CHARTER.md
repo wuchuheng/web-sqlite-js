@@ -1,8 +1,10 @@
 # Web SQLite JS documentation improvement charter
 
-**Status** — The original five milestones and the follow-up design and documentation work are implemented in the working tree on 2026-12-26. Human usability evaluation, physical device testing and production release are pending.
+**Status** — The original five milestones were implemented on 2026-12-26. The [29 December production review](DEVELOPER_ADOPTION_REVIEW_2026-12-29.md#release-decision) includes the deployed guides and a [first-use walkthrough](DEVELOPER_ADOPTION_REVIEW_2026-12-29.md#first-use-assessment). Independent human evaluation and physical device testing remain open.
 
 **Purpose** — A developer should understand what runs in the browser, try it safely, copy a working example into a project and find the next answer without reading the entire guide.
+
+The [developer adoption charter](DEVELOPER_ADOPTION_CHARTER.md) continues this work with product selection, illustrated tutorials and framework integrations.
 
 ## What success looks like
 

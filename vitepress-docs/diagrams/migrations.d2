@@ -1,6 +1,6 @@
 vars.d2-config: {
   title: Versioned copies of the database
-  description: The versions directory starts with 0.0.0.sqlite3. Version 1.0.0 creates users and adds Alice. Version 1.1.0 copies those rows and adds the reader role. A separate metadata.sqlite3 holds version metadata.
+  description: The versions directory starts with 0.0.0.sqlite3. Version 1.0.0 creates users and adds Alice. Version 1.1.0 copies those rows and adds an optional phone number. A separate metadata.sqlite3 holds version metadata.
 }
 style.fill: "#F8F5ED"
 classes.step.style: {
@@ -19,7 +19,7 @@ versions: "versions/" {
   style.fill: transparent
   base: "0.0.0.sqlite3\nInitial database" {class: step; style.fill: "#FFFDF8"}
   first: "1.0.0.sqlite3\nCreate users\nAdd Alice" {class: step; style.fill: "#FFDC99"}
-  second: "1.1.0.sqlite3\nAdd role\nAlice • role = reader" {class: step; style.fill: "#ACE2CA"}
+  second: "1.1.0.sqlite3\nAdd phone\nAlice • phone = null" {class: step; style.fill: "#ACE2CA"}
   base -> first -> second: {style.stroke: "#34564D"}
 }
 history: "metadata.sqlite3   •   Version metadata" {class: step; style.fill: "#FFE4DE"}

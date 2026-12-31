@@ -1,0 +1,16 @@
+Install the library in the project directory.
+
+```bash
+npm install web-sqlite-js
+```
+
+SQLite needs shared memory in the browser. In `vite.config.ts`, keep the existing `plugins` and add this `server` property inside `defineConfig({ … })` so Vite sends the [two isolation headers](/deployment#vite).
+
+```ts
+server: {
+  headers: {
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp",
+  },
+},
+```

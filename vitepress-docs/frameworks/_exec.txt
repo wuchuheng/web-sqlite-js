@@ -1,0 +1,101 @@
+`useExec` returns an async function. Call it from an event handler when the user acts. The excerpts below expand the statements in `todos.ts` so you can see where each value goes.
+
+#### 1. One value · Add a task {#exec-single}
+
+Try `Sam's map, folded`. **Add** saves a single title, including the apostrophe and the comma. SQLite receives the title separately from the SQL.
+
+```ts
+const add = useExec<string>(
+  "INSERT INTO todos(title) VALUES (?)",
+);
+
+async function saveOne(title: string) {
+  await add(title);
+  await Promise.all([list.refresh(), remaining.refresh()]);
+}
+```
+
+The first `await` saves the row. The second updates the list and the count. The running app shares this refresh step across actions through `taskActions`.
+
+#### 2. A tuple · Bind several values {#exec-tuple}
+
+Suppose you import a task you’ve already finished. This optional action accepts a title and its initial `done` flag.
+
+```ts
+const addWithStatus = useExec<[string, number]>(
+  "INSERT INTO todos(title, done) VALUES (?, ?)",
+);
+```
+
+Call `await addWithStatus("Buy tickets", 1)` from an async handler, then refresh both reads. The tuple describes **two separate arguments** in placeholder order. TypeScript catches a reversed pair.
+
+The app uses the same pattern for **Edit**. Press Enter to save or Escape to cancel. Two tasks can have the same title. The ID identifies the selected task, and the revision checks that you’re still editing the version you saw.
+
+```ts
+const rename = useExec<[string, number, number]>(
+  `UPDATE todos SET title = ?, revision = revision + 1
+   WHERE id = ? AND revision = ?`,
+);
+
+async function saveEdit(task: Todo, title: string) {
+  const result = await rename(title, task.id, task.revision);
+  await Promise.all([list.refresh(), remaining.refresh()]);
+  if (Number(result.changes) === 0) {
+    throw new Error("Task changed or was removed. Check the list.");
+  }
+}
+```
+
+If another tab changed that row, updating the old revision affects zero rows. Show the message and let the user review the current task before trying again.
+
+#### 3. Dynamic SQL · Check or delete a task {#exec-dynamic}
+
+A checkbox updates a row. **Delete** removes it. Pass a function to `useExec` to choose between the two statements at call time. Here’s the idea behind `changeSQL`.
+
+```ts
+const change = useExec((task: Todo, action: "toggle" | "delete") => {
+  const params = [task.id, task.revision];
+  if (action === "delete") {
+    return {
+      sql: "DELETE FROM todos WHERE id = ? AND revision = ?",
+      params,
+    };
+  }
+  return {
+    sql: `UPDATE todos SET done = 1 - done, revision = revision + 1
+          WHERE id = ? AND revision = ?`,
+    params,
+  };
+});
+```
+
+Call `await change(task, "toggle")` to check or reopen a task. The function builds `{ sql, params }` for that call. As with `saveEdit`, check [the write result](/api/exec) and refresh both reads.
+
+![Checking Pack water saves done = 1. After commit, the app refreshes the list and the number of tasks left.](/diagrams/framework-todos.svg)
+
+**What if saving fails?** Keep the draft when a write rejects. If the write committed and a read failed, choose **Retry** to repeat the reads. Submitting the same title again would create another task.
+
+::: details What if there are no parameters?
+A button that always creates the same reminder can call the function with no arguments.
+
+```ts
+const remind = useExec(
+  "INSERT INTO todos(title) VALUES ('Pack water')",
+);
+```
+
+Call `await remind()` once per click. Each call creates a separate row.
+:::
+
+::: details Can I bind parameters by name?
+Yes. Return a statement with named placeholders and include the prefix in each key.
+
+```ts
+const importTask = useExec((title: string, done: number) => ({
+  sql: "INSERT INTO todos(title, done) VALUES ($title, $done)",
+  params: { $done: done, $title: title },
+}));
+```
+
+Call `await importTask("Buy tickets", 1)`. SQLite matches the values by name, so the order of the object keys doesn’t matter.
+:::

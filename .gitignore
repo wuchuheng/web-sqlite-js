@@ -10,3 +10,8 @@ vitepress-docs/.vitepress/cache/
 *.tar.gz
 tmp/
 .wrangler/
+
+# Built from the documentation examples
+vitepress-docs/public/demos/
+
+.gitworktree/

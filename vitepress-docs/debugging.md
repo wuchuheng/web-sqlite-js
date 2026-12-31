@@ -1,86 +1,52 @@
 ---
-description: Trace SQL queries, inspect bound parameters and subscribe to database logs with web-sqlite-js debug mode and db.onLog.
+description: Find a missing row by inspecting the SQLite table, reading the SQL and checking the values the app bound to the query.
 ---
 
-# Debugging and logging
+# Debugging SQL {#debugging-and-logging}
 
-If a query returns unexpected rows, start with [debug mode](#debug-mode) to inspect the SQL and its parameters. To trace statements, [subscribe to logs](#logging). To refresh a view after a commit, use [`db.onChange`](/api#db-onchange-callback). To browse the table itself, open [Web SQLite DevTools](/devtools).
+You saved “Buy milk”. The list is empty. Did the write fail, or did the app look up the wrong note?
 
-::: warning Protect private data
-SQL and bound values can contain personal information. Use test data for debugging and review what you send to a logging service.
-:::
+Start in [Web SQLite DevTools](/devtools). Select the open database and inspect the table. If the note is missing there too, [check which file the app opened](/troubleshooting#missing-data). If you can see the row, trace the query.
 
 ## Debug mode
 
-This example looks up a note by its ID. Open the Console in your [configured app](/getting-started#setup-http-headers), include **Info** and **Verbose** messages and run the following module.
+::: warning Use test data
+SQL and bound values can contain personal information. Review the output before sharing logs.
+:::
+
+Set `debug: true` in the app’s `openDB` call. In the browser console, include **Info** and **Verbose** messages. Reproduce the empty list and find the **Debug:sql** line for the list’s `SELECT`. Compare the values after the SQL with the row you saw in DevTools.
+
+To try the “Buy milk” example, use this module in `src/main.js` in your [Quick Start project](/getting-started#usage). Each run creates a temporary table that disappears when the connection closes.
 
 ```js
 import openDB from "web-sqlite-js";
 
 const db = await openDB("debug-example", { debug: true });
 try {
-  await db.exec(
-    "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT)",
-  );
-  await db.exec("INSERT OR IGNORE INTO notes VALUES (?, ?)", [1, "Buy milk"]);
+  await db.exec("CREATE TEMP TABLE notes (id INTEGER PRIMARY KEY, body TEXT)");
+  await db.exec("INSERT INTO notes VALUES (?, ?)", [1, "Buy milk"]);
   console.log(await db.query("SELECT body FROM notes WHERE id = ?", [1]));
 } finally {
   await db.close();
 }
 ```
 
-The query prints `[{ body: "Buy milk" }]`. Find the corresponding `Debug:sql` line. Read it from left to right.
+The result should be `[{ body: "Buy milk" }]`. Find the **Debug:sql** line containing `WHERE id = ?`. The `[1]` after the SQL shows that the query used the same ID as the insert.
 
-1. **SQL** — `WHERE id = ?` means SQLite filters by ID.
-2. **Bound values** — `[1]` supplies the value for the placeholder. A different ID can explain an empty result.
-3. **Duration** — The time in milliseconds covers the operation in the worker. The page also waits for queued work and the response.
+## Reproduce the empty list
 
-![SQL statements and execution times in the browser console](./assets/debug.png)
+Change only the query’s `[1]` to `[2]` and run the module again. The insert still saves ID 1. This time the query asks for ID 2 and returns `[]`. Restoring `[1]` brings the note back.
 
-The screenshot shows another run using the named parameter `$body`. Values and timings vary. If you see the result but no SQL, confirm you passed `{ debug: true }` when opening the connection and removed any console filters.
+Back in your app, if the ID is correct and a manual query returns the row, check when the UI last read the table. If you use a [framework query](/frameworks/#signatures) named `list`, call `await list.refresh()` after a successful save. Retry just the read to avoid submitting the form twice.
 
-## Logging
+<span id="subscribe-to-log-events"></span><span id="trace-a-statement"></span><span id="filter-by-log-level"></span>
 
-[`db.onLog`](/api#db-onlog-callback) works even when `debug` is off. The listener only receives events emitted while it is subscribed.
+## Trace one operation {#logging}
 
-### Subscribe to log events
+In a busy app, [subscribe with `db.onLog` and unsubscribe](/logging#trace) around the operation you want to trace. Other statements on the same connection can appear during that interval.
 
-Insert the snippet at the end of the module's `try` block, before the `finally` that closes the database. To isolate the listener output, set `debug: false` in the module.
+In the debug console below, the `INSERT` took 19.57 ms and the `SELECT` took 2.22 ms. The duration in a SQL log measures work in the SQLite worker. Your page also waits for queued work and the reply.
 
-```js
-const unsubscribe = db.onLog(({ level, data }) => {
-  console.log(level, data);
-});
-try {
-  await db.query("SELECT 1");
-} finally {
-  unsubscribe();
-}
-await db.query("SELECT 2");
-```
+![Debug:sql shows the time in parentheses after the bound value on the INSERT line and directly after the SQL on the SELECT line.](./assets/debug.png)
 
-You should see a `debug` entry for `SELECT 1`. Calling `unsubscribe()` removes this listener immediately, so `SELECT 2` no longer reaches it. With `debug: true`, the worker can still print both statements.
-
-### Trace a statement
-
-In `web-sqlite-js@2.6.1`, SQL log entries include `sql`, `duration` in milliseconds and a `source`. The worker labels application statements `app`, console executions and seed previews `devtools`, and metadata operations `internal`. Look for `bind` when the statement uses parameters and `error` when execution fails.
-
-Statements in the same [`db.transaction`](/api#db-transaction-fn) share a numeric `transactionId` on that connection. In [DevTools](/devtools), use the **Log** filters to follow a transaction or find slow statements.
-
-### Filter by log level
-
-| Level   | Typical event                                      |
-| ------- | -------------------------------------------------- |
-| `debug` | A statement finishes, including its execution time |
-| `info`  | A transaction commits or rolls back                |
-| `error` | A write fails or a worker request times out        |
-
-To focus on failures, replace only the listener registration in the previous snippet. Keep the calls to `unsubscribe()` and `db.close()` in their respective `finally` blocks.
-
-```js
-const unsubscribe = db.onLog(({ level, data }) => {
-  if (level === "error") console.error(data);
-});
-```
-
-The successful queries produce no output from this listener. Always handle rejected promises in your application. For example, an empty query fails validation before the worker can log it. If the worker [times out](/troubleshooting#worker-timeout), check whether the write completed before retrying.
+If a write [times out](/troubleshooting#worker-timeout), check whether it completed before you retry.

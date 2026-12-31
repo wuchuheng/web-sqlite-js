@@ -1,42 +1,62 @@
 ---
-description: Configure COOP and COEP response headers for browser SQLite and verify that your page can use SharedArrayBuffer.
+description: Enable shared memory for SQLite by setting two response headers on your HTML page. Test the local server and the deployed site.
 ---
 
 # Deployment and HTTP headers
 
-Choose the server that returns your app's **HTML**. It sends two response headers so the browser can isolate the page and enable shared memory. Putting these headers on a database API or in a client-side `fetch` request leaves the page unchanged.
+Your first query works on localhost. After deployment, the same page reports that shared memory is unavailable. What changed? A different server now delivers the page.
 
-| Where does the page come from?                 | What to configure                                                          |
-| ---------------------------------------------- | -------------------------------------------------------------------------- |
-| A local React, Vue or plain JavaScript project | The development server, such as [Vite](#vite) or [Webpack](#webpack).      |
-| A Node.js server                               | [Next.js](#nextjs) or [Express middleware](#express).                      |
-| A static build or exported site                | The production host, such as [Cloudflare](#cloudflare) or [Nginx](#nginx). |
+## HTTP headers {#headers}
 
-For example, a Vite app hosted on Cloudflare needs both the [local Vite settings](#vite) and a [published `_headers` file](#cloudflare). [Verify each URL](#verify) after changing its configuration.
+Serve the app over HTTPS or localhost. Set these two headers on the **HTML response** so the browser can isolate the page and enable shared memory.
+
+```http
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+Choose the server that delivers the HTML at each URL. For a Vite app hosted on Cloudflare, for example, configure Vite locally and Cloudflare for the deployed site.
+
+| Where does the page come from? | Choose your setup                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------ |
+| A development server           | [Vite](#vite) · [Angular CLI](#angular) · [Webpack](#webpack) · [Plain HTML](#static-html) |
+| An application server          | [Next.js](#nextjs) · [Nuxt](#nuxt) · [Express](#express)                                   |
+| A static build                 | [Cloudflare](#cloudflare) · [Nginx](#nginx)                                                |
+
+After you restart the server or redeploy, reload the page and run `window.crossOriginIsolated` in the browser console. Check each URL separately. Look for `true`. If you get `false`, [check the document response](#verify).
 
 ::: tip Check external resources
-Cross-origin isolation affects popups and third-party resources. Test sign-in, embedded content, fonts and scripts. A resource blocked by `require-corp` may need to be served locally or with the appropriate CORS or CORP policy. See [MDN's isolation guide](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated).
+Cross-origin isolation affects popups and third-party resources. Test sign-in, embedded content, fonts and scripts. A resource blocked by `require-corp` may need to be served locally or with the appropriate CORS or CORP policy. See [MDN’s isolation guide](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated).
 :::
 
 ## Vite
 
-Add [`server.headers`](https://vite.dev/config/server-options#server-headers) and [`preview.headers`](https://vite.dev/config/preview-options#preview-headers) to `vite.config.js`. Merge these settings with any existing plugins.
+Add [`server.headers`](https://vite.dev/config/server-options#server-headers) and [`preview.headers`](https://vite.dev/config/preview-options#preview-headers) to your Vite config. Keep your existing plugins and other settings. If you don’t have a config yet, create `vite.config.mjs` next to `package.json`.
 
 <!--@include: ./.vitepress/ViteHeaders.md-->
 
-Restart the dev server. These settings apply to local development and preview. Configure your production host separately.
+Restart Vite with `npx vite`. Open the URL it prints and check that `window.crossOriginIsolated` returns `true` in the browser console.
 
-## Next.js {#nextjs}
+If you preview the build locally with `npx vite preview`, Vite uses `preview.headers`. For deployment, set both headers on the host that serves the built files.
 
-For the Next.js server, add [headers](https://nextjs.org/docs/app/api-reference/config/next-config-js/headers) to `next.config.mjs`. For a static export, set them on the host serving the exported files.
+## Angular CLI {#angular}
 
-<!--@include: ./.vitepress/quick-start/NextHeaders.md-->
+In `angular.json`, find your app under `projects`. Merge this into `architect.serve.options`, creating `options` if needed.
 
-Open the database in the browser, for example in a client-side event handler. The server rendering your page has no access to the visitor's OPFS files.
+```json
+{
+  "headers": {
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Embedder-Policy": "require-corp"
+  }
+}
+```
 
-## Cloudflare
+Restart with `npx ng serve`. When you publish the compiled app, set both headers on the host that serves the built files.
 
-For [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/headers/), add a file named `_headers` to the root of the published assets. In Vite, put it in `public/_headers` so the build copies it to `dist/_headers`.
+## Plain HTML {#static-html}
+
+In a folder containing only the files you want to serve, create a file named `_headers` beside `index.html`.
 
 ```text
 /*
@@ -44,34 +64,17 @@ For [Workers Static Assets](https://developers.cloudflare.com/workers/static-ass
   Cross-Origin-Embedder-Policy: require-corp
 ```
 
-Run your app's build and check that `_headers` is next to the published `index.html`. Redeploy the assets, then [verify the production URL](#verify). If Worker code generates the HTML, set the headers on that response in the Worker.
+With Node.js installed, run this command in the same folder.
 
-## Nginx
-
-Add these directives in the `server` or `location` block serving your app. Check [header inheritance](https://nginx.org/en/docs/http/ngx_http_headers_module.html#add_header) if a nested location also sets headers.
-
-```nginx
-add_header Cross-Origin-Opener-Policy "same-origin" always;
-add_header Cross-Origin-Embedder-Policy "require-corp" always;
+```bash
+npx wrangler pages dev .
 ```
 
-Validate your configuration with `nginx -t`, then reload Nginx.
-
-## Express
-
-Register this [middleware](https://expressjs.com/en/guide/using-middleware/) on your existing Express `app` before the routes or static middleware that serve HTML.
-
-```js
-app.use((req, res, next) => {
-  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-  res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
-  next();
-});
-```
+Leave the server running and open the localhost URL it prints. The [HTML + CDN example](/frameworks/cdn) uses this setup.
 
 ## Webpack
 
-For local development, merge [`devServer.headers`](https://webpack.js.org/configuration/dev-server/#devserverheaders) into your Webpack configuration. This example uses `webpack.config.cjs`.
+For local development, merge [`devServer.headers`](https://webpack.js.org/configuration/dev-server/#devserverheaders) into `webpack.config.cjs`.
 
 ```js
 module.exports = {
@@ -84,27 +87,84 @@ module.exports = {
 };
 ```
 
+## Next.js {#nextjs}
+
+Add [`headers()`](https://nextjs.org/docs/app/api-reference/config/next-config-js/headers) to the existing export in `next.config.mjs` or `next.config.ts`.
+
+<!--@include: ./.vitepress/quick-start/NextHeaders.md-->
+
+Restart with `npm run dev`. For a static export, set the headers on the host serving the exported files.
+
+## Nuxt
+
+Add `routeRules` to the existing configuration in `nuxt.config.ts`.
+
+```ts
+export default defineNuxtConfig({
+  routeRules: {
+    "/**": {
+      headers: {
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "require-corp",
+      },
+    },
+  },
+});
+```
+
+Restart with `npm run dev`. If you generate a static site, configure the host that serves the pages too.
+
+## Express
+
+Register this [middleware](https://expressjs.com/en/guide/using-middleware/) on your `app` before routes or middleware that serve HTML.
+
+```js
+app.use((req, res, next) => {
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+  next();
+});
+```
+
+## Cloudflare
+
+How you set the headers depends on how Cloudflare serves the page.
+
+- **[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/headers/)** — Place the [`_headers` file shown above](#static-html) in the root of the published assets. In Vite, save it as `public/_headers` so the build copies it to `dist/_headers`. Check that `_headers` is next to the built `index.html`.
+- **Worker-generated HTML** — Set both headers directly on the HTML response in the Worker.
+
+Redeploy and [verify the production URL](#verify).
+
+## Nginx
+
+Add these directives in the `server` or `location` block serving your app. Check [header inheritance](https://nginx.org/en/docs/http/ngx_http_headers_module.html#add_header) if a nested location also sets headers.
+
+```nginx
+add_header Cross-Origin-Opener-Policy "same-origin" always;
+add_header Cross-Origin-Embedder-Policy "require-corp" always;
+```
+
+Validate your configuration with `nginx -t`, then reload Nginx.
+
 ## Verify the response {#verify}
 
-1. Open your app and its browser developer tools. Choose **Network** and reload.
-2. Filter for documents. If the page redirected, select the final HTML document.
-3. Open **Headers → Response Headers**. Look for the two entries starting with `Cross-Origin-` near the bottom of this example.
+1. Open the **Network** panel in your browser’s developer tools and reload the app.
+2. Filter for documents and select the request for your page (`text/html`). If the page redirected, select the final HTML document.
+3. Under **Headers → Response Headers**, check [both headers](#headers) and their values. `Cross-Origin-Opener-Policy` should be `same-origin` and `Cross-Origin-Embedder-Policy` should be `require-corp`.
 
-![Network panel showing the final HTML document with Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy in Response Headers.](/response-headers.png)
+![The HTML document shows Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy in Response Headers.](/response-headers.png)
 
-Here the selected document is `getting-started.html` and its content type is `text/html`. Select your own app's document. A JavaScript bundle or a request for a font may show different headers.
+The selected document here is `getting-started.html`. A script or API request can show different headers.
 
-To check from a terminal, substitute the URL printed by your dev server or use your live URL. Look at the final response after any redirects.
+::: details Check the server from a terminal
+Replace the URL with your own. Read the last response if the server redirects.
 
 ```bash
 curl -sSL -D - -o /dev/null http://localhost:5173/
 ```
 
-Look for both response headers.
+:::
 
-```http
-Cross-Origin-Opener-Policy: same-origin
-Cross-Origin-Embedder-Policy: require-corp
-```
+If either header is missing or has the wrong value, correct it on the server that delivers the HTML, restart or redeploy, and reload the page.
 
-Finally, evaluate `window.crossOriginIsolated` in that page's browser console. If it returns `true`, [run the first query](/getting-started#usage). If it returns `false`, [troubleshoot isolation](/troubleshooting#sharedarraybuffer) before changing your SQL.
+Run `window.crossOriginIsolated` in the browser console on that page. If it returns `true`, [run the first query](/getting-started#usage). If it returns `false`, [troubleshoot isolation](/troubleshooting#sharedarraybuffer).

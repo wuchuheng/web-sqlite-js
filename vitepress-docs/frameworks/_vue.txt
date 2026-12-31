@@ -1,0 +1,73 @@
+### useDb · Wait for the database {#db}
+
+Call `useDb` in `<script setup>` to read the state of the connection that the plugin opened.
+
+```ts
+const db = useDb();
+```
+
+Check `db.loading` while the file opens and `db.error` if it fails. After opening, `db.sqlite` gives you the shared connection. The form tracks a pending save separately.
+
+### useQuery · Render the saved tasks {#query}
+
+The first read calls `useQuery<Todo>(all)`. Here’s the SQL behind `all` in `todos.ts`.
+
+```ts
+const list = useQuery<Todo>(
+  "SELECT id, title, done, revision FROM todos ORDER BY id",
+);
+```
+
+`Todo` describes one row. Check `list.loading` and `list.error` before reading `list.rows`. It starts as `undefined`. A successful read gives a `Todo[]`, including `[]` for an empty list.
+
+Vue tracks `list.rows` directly in both the script and the template. Try adding two tasks with the same title. Each has its own ID. Here’s the simplest loop over all the rows.
+
+```vue
+<ul>
+  <li v-for="task in list.rows" :key="task.id">{{ task.title }}</li>
+</ul>
+```
+
+The app applies `matching` to those rows before rendering. Choosing **Active** hides completed tasks without removing them from SQLite.
+
+::: details Filter in SQL instead
+Here’s a separate read for a search box. Import `ref` from `vue` and bind the input with `v-model="prefix"`. Each new prefix changes the bindings and reruns the query.
+
+```ts
+const prefix = ref("");
+const filtered = useQuery<Todo>(
+  `SELECT id, title, done, revision
+   FROM todos WHERE title LIKE ? ORDER BY id`,
+  () => [prefix.value + "%"],
+);
+```
+
+:::
+
+### useFirst · Count the tasks left {#first}
+
+Check one task. The count drops even if **All** still shows every task. This second read calls `useFirst` with `count` from `todos.ts`.
+
+```ts
+const remaining = useFirst<{ count: number }>(
+  "SELECT COUNT(*) AS count FROM todos WHERE done = 0",
+);
+```
+
+`remaining.row` is `undefined` before the first result. A successful query with no rows would return `null`. This aggregate always gives you one row, even when its count is zero.
+
+```vue
+<p>{{ remaining.row?.count ?? "…" }} remaining</p>
+```
+
+Check `remaining.loading` and `remaining.error` alongside the list. After a successful write, the app calls `list.refresh()` and `remaining.refresh()`.
+
+### useExec · Three ways to save a task {#exec}
+
+Declare the actions in `<script setup>`. A form’s `@submit.prevent` handler can call them without navigating away from the page.
+
+<!--@include: ./_exec.txt-->
+
+<!--@include: ./_transaction.txt-->
+
+Check `batch.loading` and `batch.error` for the transaction’s own state.

@@ -1,0 +1,20 @@
+### useTransaction · Save several tasks together {#transaction}
+
+Choose **Batch add**. Enter `Map` and `Camera` on separate lines and choose **Add tasks**. Both rows should appear together.
+
+Here’s the batch operation on its own. The handler receives the trimmed titles and starts a single [transaction](/transactions).
+
+```ts
+const batch = useTransaction();
+
+async function saveBatch(titles: string[]) {
+  await batch.transaction(async (tx) => {
+    for (const title of titles) {
+      await tx.exec("INSERT INTO todos(title) VALUES (?)", [title]);
+    }
+  });
+  await Promise.all([list.refresh(), remaining.refresh()]);
+}
+```
+
+Use `tx` for each insert. Let errors leave the callback so SQLite rolls back the entire batch. Refresh the reads after the transaction commits.

@@ -1,0 +1,22 @@
+vars.d2-config: {
+  title: One notebook, two notes
+  description: Two different rows in notes store 7 in notebook_id to refer to the same notebook. The join supplies the notebook name twice.
+}
+grid-rows: 1
+horizontal-gap: 255
+style.fill: "#F8F5ED"
+classes.step.style: {
+  font-color: "#28302B"
+  stroke: "#28302B"
+  border-radius: 10
+  font-size: 22
+}
+step1: "notebooks\nid 7   ·   Coast" {
+  class: step
+  style.fill: "#FFE4DE"
+}
+step2: "notes\nid 21   ·   High tide\nid 22   ·   Sea mist" {
+  class: step
+  style.fill: "#FFDC99"
+}
+step1 -> step2: notebook_id = 7 {style.font-color: "#28302B"; style.font-size: 18; style.stroke: "#19604F"}

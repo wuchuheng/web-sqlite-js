@@ -349,13 +349,26 @@ const switchMode = (usePractice) => {
   });
 };
 
+const sampleInsert =
+  "INSERT INTO users (username, email)\nVALUES ('Sam', 'sam@example.com');";
+const loadInsert = () => {
+  const current = sqlInput.value.trim();
+  if (
+    current &&
+    current !== SELECT_USERS &&
+    current !== sampleInsert &&
+    !window.confirm("Replace your SQL in the editor with the sample INSERT?")
+  )
+    return;
+  sqlInput.value = sampleInsert;
+  nextTick(() => consoleRef.value?.focus());
+};
+
 const tryLive = () => {
   if (practice.value) return;
   history.replaceState(history.state, "", "#practice");
   switchMode(true);
-  sqlInput.value =
-    "INSERT INTO users (username, email)\nVALUES ('Sam', 'sam@example.com');";
-  nextTick(() => consoleRef.value?.focus());
+  loadInsert();
 };
 
 const replay = () => {
@@ -457,6 +470,17 @@ onUnmounted(() => {
           >Check your setup</a
         >
       </div>
+      <p v-else-if="practice" class="demo-status">
+        <button type="button" :disabled="busy" @click="loadInsert">
+          Load sample INSERT
+        </button>
+        replaces the editor text. Change Sam to a name you’ll recognize, choose
+        <strong>Run SQL</strong> once, then reload to find your row.
+      </p>
+      <p v-else class="demo-status">
+        Watch Andy’s row return when the database reopens. Choose
+        <strong>Try it live</strong> to save a row in your own practice file.
+      </p>
     </section>
     <TechStackFooter />
   </main>
@@ -489,9 +513,11 @@ onUnmounted(() => {
   font-size: 15px;
   text-align: center;
 }
-.demo-status a {
+.demo-status a,
+.demo-status button {
   color: var(--vp-c-brand-1);
   text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .main-flow {

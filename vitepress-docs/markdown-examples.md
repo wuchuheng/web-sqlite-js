@@ -4,11 +4,11 @@ search: false
 
 # Markdown Extension Examples
 
-This page demonstrates some of the built-in markdown extensions provided by VitePress.
+Compare the Markdown input with the VitePress output for syntax highlighting and custom containers.
 
 ## Syntax Highlighting
 
-VitePress provides Syntax Highlighting powered by [Shiki](https://github.com/shikijs/shiki), with additional features like line-highlighting:
+VitePress uses [Shiki](https://github.com/shikijs/shiki) for syntax highlighting. In the opening code fence, `js` selects JavaScript and `{4}` highlights the fourth line of code, which contains `msg`.
 
 **Input**
 
@@ -37,6 +37,8 @@ export default {
 ```
 
 ## Custom Containers
+
+Use `info`, `tip`, `warning`, or `danger` for a visible callout. Use `details` for a collapsible block. Expand it in the output to see the text inside.
 
 **Input**
 
@@ -86,4 +88,4 @@ This is a details block.
 
 ## More
 
-Check out the documentation for the [full list of markdown extensions](https://vitepress.dev/guide/markdown).
+See the VitePress documentation for the [full list of Markdown extensions](https://vitepress.dev/guide/markdown).

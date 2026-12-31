@@ -1,75 +1,74 @@
 ---
-description: Create, read, update and delete SQLite rows in JavaScript. Bind SQL parameters and inspect results with db.exec and db.query.
+description: Edit a contact using db.exec and db.query. Bind a new email safely, look up the changed row and handle an empty result.
 ---
 
-# Working with SQLite
+# CRUD and parameters {#working-with-sqlite}
 
-Learn the four common operations on a row, often called **CRUD**. You'll create Alice's contact, read it, update her email and delete the contact.
+Alice wants to use her work email. Make a draft of her contact, edit it and check what changed. Then discard the draft. These four operations make up **CRUD** — create, read, update and delete.
 
-## Open and close a database {#open-and-close}
+## Choose the right method {#open-and-close}
 
-[`openDB`](/api#opendb-filename-options) takes a database name and returns a promise. Use `await` to get the connection before running SQL. In the code below, `db` is that connection and `users` is a table inside it.
+Once you [open a database](/opening), use [`db.exec`](/api/exec) to write a change and [`db.query`](/api/query) to read rows. Both return promises. Await the write before asking for the new value.
 
-| Task         | SQL      | JavaScript result                            |
-| ------------ | -------- | -------------------------------------------- |
-| Create a row | `INSERT` | `db.exec` returns write metadata             |
-| Read rows    | `SELECT` | `db.query` returns an array                  |
-| Update a row | `UPDATE` | `db.exec` reports how many rows matched      |
-| Delete a row | `DELETE` | `db.exec` reports how many rows were deleted |
+![In a new Quick Start database, the app calls db.exec to insert Alice and db.query to read her row. A worker runs both statements using a local OPFS file.](/diagrams/query.svg)
 
-In an app, share one connection until you're done and then await `db.close()`. Opening `address-book` and `address-book.sqlite3` at the same time would open the same database twice and cause a [duplicate-open error](/troubleshooting#duplicate-open).
+## Edit one contact {#execute}
 
-In [Quick Start](/getting-started#usage), the app waits for the insert to finish before it reads Alice. A worker runs both statements. The database file stays in [the browser’s private storage](/storage).
+Use the same site and browser profile as in [the previous chapter](/opening) so the example opens the same `quick-start` address book. We’ll use Alice’s ID (`1`) to copy her row from `users` into a temporary table. The update and delete affect only that draft.
 
-![The app awaits db.exec to save Alice and then calls db.query to read her row through the SQLite worker](/diagrams/query.svg)
+::: details Starting here? Save the sample contact once
+[Set up Vite and its two headers](/getting-started#setup-http-headers). Run this in `src/main.js` and look for Alice in the console.
 
-## Run all four operations {#execute}
+<!--@include: ./.vitepress/FirstQuery.md-->
 
-After [setting up the headers](/getting-started#setup-http-headers), replace your Vite entry module with this complete example. The [temporary table](https://www.sqlite.org/tempfiles.html#temp_databases) belongs to this connection. It disappears on close, so you can repeat the exercise without changing the saved user in Quick Start.
+:::
+
+Replace `src/main.js` with this module. Follow the draft through three reads in the console.
 
 ```js
 import openDB from "web-sqlite-js";
 
-const db = await openDB("address-book");
+const db = await openDB("quick-start");
 try {
   await db.exec(`
-    CREATE TEMP TABLE users (
+    CREATE TEMP TABLE drafts (
       id INTEGER PRIMARY KEY,
       username TEXT,
       email TEXT
     )
   `);
+  await db.exec(
+    `INSERT INTO temp.drafts
+     SELECT id, username, email
+     FROM users WHERE id = ?`,
+    [1],
+  );
 
-  // Create
-  await db.exec("INSERT INTO users VALUES (?, ?, ?)", [
-    1,
-    "Alice",
-    "alice@example.com",
-  ]);
-
-  // Read
   const findAlice = () =>
-    db.query("SELECT email FROM users WHERE username = $name", {
-      $name: "Alice",
-    });
+    db.query(
+      `SELECT email FROM temp.drafts
+       WHERE username = $name`,
+      { $name: "Alice" },
+    );
   console.log("Before", await findAlice());
 
-  // Update
-  await db.exec("UPDATE users SET email = ? WHERE id = ?", [
-    "alice@work.example",
-    1,
-  ]);
+  await db.exec(
+    `UPDATE temp.drafts
+     SET email = ? WHERE id = ?`,
+    ["alice@work.example", 1],
+  );
   console.log("After update", await findAlice());
 
-  // Delete
-  await db.exec("DELETE FROM users WHERE id = ?", [1]);
+  await db.exec(
+    `DELETE FROM temp.drafts
+     WHERE id = ?`,
+    [1],
+  );
   console.log("After delete", await findAlice());
 } finally {
   await db.close();
 }
 ```
-
-Compare the three console entries. Each call to `findAlice()` runs a fresh query.
 
 | Console label | Rows                                |
 | ------------- | ----------------------------------- |
@@ -77,42 +76,52 @@ Compare the three console entries. Each call to `findAlice()` runs a fresh query
 | After update  | `[{ email: "alice@work.example" }]` |
 | After delete  | `[]`                                |
 
-The `WHERE id = ?` condition limits each change to one contact. Without a `WHERE` clause, an update or delete affects every row in the table.
+**Keep the `WHERE` clause.** The ID limits each change to Alice’s draft. Omitting the condition would update or delete every row in that table.
+
+`DELETE` removes the draft. The temporary table stays available for the last query until `db.close()` removes it.
 
 ## Parameter binding {#parameter-binding}
 
-To find Alice by name, pass her name **separately** from the SQL. Both forms below produce the same query. The named form is the one used by `findAlice()`.
+Pass values separately from the SQL as the second argument to `db.exec` or `db.query`. In the update above, the first `?` receives the new email and the second receives Alice’s ID.
 
-| Style      | SQL condition            | Second argument      |
-| ---------- | ------------------------ | -------------------- |
-| Positional | `WHERE username = ?`     | `["Alice"]`          |
-| Named      | `WHERE username = $name` | `{ $name: "Alice" }` |
+You can also bind values by name. Keep the `$` prefix in the matching key. Both forms below keep the apostrophe in the search term `O'Neil` as part of the name.
 
-With multiple `?` placeholders, order matters. In the update above, the first value sets the new email and the second selects user 1. Named keys keep the `$` prefix.
+| SQL condition            | Second argument       |
+| ------------------------ | --------------------- |
+| `WHERE username = ?`     | `["O'Neil"]`          |
+| `WHERE username = $name` | `{ $name: "O'Neil" }` |
 
-Binding handles values such as `O'Neil` without building SQL strings by hand. For table or column names, map the user's choices to allowed identifiers in your code.
+Placeholders bind **values**. If a user can choose a sort column, map each choice to an allowed column name in your code.
 
-## Query rows {#queries}
+## Read the result {#queries}
 
-[`db.query`](/api#db-query-t-sql-params) returns an array, even when one row matches. Selected column names become object keys. Aliases change those keys. An empty array means no rows matched.
+`db.query` returns a promise that resolves to an array of rows. After the delete, `[]` means the query succeeded and found no draft. A failed query rejects the promise.
 
-To try an alias, add this snippet **after the insert and before the delete** in the module above.
+Add this read after the `"After delete"` log, inside the `try` block. It looks up Alice’s username in the original `users` table. The alias `AS name` makes `name` the key for that column in the result.
 
 ```js
 const contacts = await db.query(
-  "SELECT username AS name FROM users WHERE id = ?",
+  `SELECT username AS name
+   FROM users WHERE id = ?`,
   [1],
 );
 console.log(contacts); // [{ name: "Alice" }]
 ```
 
-In a TypeScript module, you can also describe the expected row shape. Place this at the same point in the example. The type helps your editor and does not validate the actual data.
+Before reading `contacts[0].name`, check that `contacts.length > 0`. You can also use `contacts[0]?.name` to get `undefined` when the array is empty.
+
+::: details Describe one row in TypeScript
+For the same query in TypeScript, give `db.query` the shape of one row. Your editor uses it to check your code. SQLite still decides what data the query returns.
 
 ```ts
-const rows = await db.query<{ username: string }>(
-  "SELECT username FROM users ORDER BY id",
+const contacts = await db.query<{ name: string }>(
+  `SELECT username AS name
+   FROM users WHERE id = ?`,
+  [1],
 );
-console.log(rows[0]?.username); // Alice
+console.log(contacts[0]?.name); // Alice
 ```
 
-Next, [commit two changes or undo them together](/transactions).
+:::
+
+Now Bob and Carol want to join the address book. [How can you import both contacts together?](/transactions)

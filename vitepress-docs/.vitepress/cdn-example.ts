@@ -9,7 +9,8 @@ export const cdnExample = resolve(root, "samples/cdn.html");
 export function buildCdnExample(outDir: string) {
   const expected = dependencies["web-sqlite-js"];
   for (const file of [
-    "vitepress-docs/getting-started.md",
+    "vitepress-docs/frameworks/cdn.md",
+    "vitepress-docs/blog/cdn-sqlite.md",
     "samples/cdn.html",
     "vitepress-docs/public/llms.txt",
   ]) {

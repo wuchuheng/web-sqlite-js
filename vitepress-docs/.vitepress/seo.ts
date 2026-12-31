@@ -3,15 +3,13 @@ import type { HeadConfig, UserConfig } from "vitepress";
 export const appName = "Web SQLite";
 export const siteUrl = "https://web-sqlite-js.wuchuheng.com";
 export const appDescription =
-  "Web SQLite (web-sqlite-js) is a JavaScript and TypeScript library that runs SQLite in a Web Worker and saves data locally in OPFS across page reloads.";
+  "Run SQLite in your browser with web-sqlite-js. Save data locally in OPFS, reload the page and query it again. Try the SQL editor or start with JavaScript.";
 
 export const pageMetadata: UserConfig["transformPageData"] = (page) => {
   if (page.relativePath === "404.md") return;
   const home = page.relativePath === "index.md";
-  const url = new URL(
-    home ? "/" : page.relativePath.replace(/\.md$/, ""),
-    siteUrl,
-  ).href;
+  const path = page.relativePath.replace(/(^|\/)index\.md$/, "$1");
+  const url = new URL(path.replace(/\.md$/, ""), siteUrl).href;
   const description = page.description || appDescription;
   const image = siteUrl + "/pwa-icon-512.png";
   const head: HeadConfig[] = (page.frontmatter.head ??= []);

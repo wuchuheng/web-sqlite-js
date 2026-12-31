@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from "vue";
-import ExpectedOutput from "./ExpectedOutput.md";
-import FirstQuery from "./FirstQuery.md";
+import { chromeStore } from "../../../navigation";
+import VersionQuery from "./VersionQuery.md";
 
 const videoDialog = ref(null);
 const showVideo = ref(false);
@@ -18,63 +18,40 @@ function watchVideo() {
   <div class="details">
     <section class="example">
       <div>
-        <h2>Your first query</h2>
+        <h2>Run SQL from JavaScript</h2>
         <p>
-          After installing the package,
-          <a href="/getting-started.html#setup-http-headers"
-            >set two HTTP headers</a
-          >. Paste this into your app’s JavaScript module to create a table,
-          save a user and read the row back.
+          Which version of SQLite is running in your browser? This query prints
+          the version number in the console. You can run it on an empty
+          database.
         </p>
+        <a class="link" href="/getting-started.html"
+          >Set up your first project →</a
+        >
+        <p><a href="/tutorials/notes.html">Build a notes app →</a></p>
       </div>
-      <div class="vp-doc"><FirstQuery /></div>
-      <div>
-        <h3>Expected output</h3>
-        <div class="output"><ExpectedOutput /></div>
-        <a class="link" href="/essentials.html">Try the CRUD tutorial →</a>
-      </div>
-    </section>
-
-    <section>
-      <h2>How it works</h2>
-      <p>
-        Web SQLite (<code>web-sqlite-js</code>) is a JavaScript and TypeScript
-        library that runs SQLite WebAssembly in a Web Worker. It stores the
-        database in the browser’s
-        <a href="/storage.html">Origin Private File System (OPFS)</a>. Data
-        survives page reloads on the same origin in the same browser profile.
-        Clearing site data can remove it.
-      </p>
-      <div class="architecture">
-        <ImagePreviewer mobile="/diagrams/architecture-mobile.svg"
-          ><img
-            src="/diagrams/architecture.svg"
-            width="986"
-            height="185"
-            loading="lazy"
-            alt="Your app sends SQL to a Web Worker and receives results. SQLite runs in the worker and reads and writes a local database file in OPFS."
-        /></ImagePreviewer>
-      </div>
-      <nav class="guides" aria-label="Advanced guides">
-        <a class="link" href="/transactions.html">Transactions →</a>
-        <a class="link" href="/releases.html">Schema migrations →</a>
-      </nav>
+      <div class="vp-doc"><VersionQuery /></div>
     </section>
 
     <section class="extension">
       <div>
         <h2>Inspect your database</h2>
         <p>
-          <a href="/devtools.html">Inspect the practice database</a> in Chrome
-          DevTools or read <code>window.sqlite["local-demo"]</code> in the page
-          console.
+          Try it with the row you saved in the playground. Open the SQLite panel
+          in Chrome DevTools,
+          <a
+            href="/devtools.html#inspect-a-table"
+            target="_blank"
+            rel="noopener"
+            >select the practice database</a
+          >
+          and look in the <code>users</code> table.
         </p>
         <a
           class="link"
-          href="https://github.com/wuchuheng/web-sqlite-js-devtools#load-the-extension"
+          :href="chromeStore"
           target="_blank"
           rel="noopener noreferrer"
-          >Load the DevTools extension
+          >Install from Chrome Web Store
           <svg
             aria-hidden="true"
             width="16"
@@ -98,8 +75,7 @@ function watchVideo() {
           />
         </ImagePreviewer>
         <button type="button" @click="watchVideo">
-          <i class="fa-solid fa-play" aria-hidden="true"></i> Watch earlier demo
-          · 0:32
+          <i class="fa-solid fa-play" aria-hidden="true"></i> Watch demo · 0:32
         </button>
       </div>
       <dialog
@@ -131,6 +107,36 @@ function watchVideo() {
       </dialog>
     </section>
 
+    <section>
+      <h2>Where does the data go?</h2>
+      <p>
+        Web SQLite runs SQL in a Web Worker. The worker and SQLite WebAssembly
+        ship in <a href="/examples/cdn.html">one JavaScript file</a>, so your
+        app can run queries without a database server.
+      </p>
+      <p>
+        The database lives in the browser’s
+        <a href="/storage.html">Origin Private File System (OPFS)</a>. Return to
+        the same site in the same browser profile to reopen it. Rows don’t sync
+        across devices, and clearing site data can erase them.
+      </p>
+      <div class="architecture">
+        <ImagePreviewer mobile="/diagrams/architecture-mobile.svg"
+          ><img
+            src="/diagrams/architecture.svg"
+            width="986"
+            height="185"
+            loading="lazy"
+            alt="Your app sends SQL to a Web Worker and receives results. SQLite runs in the worker and reads and writes a local database file in OPFS."
+        /></ImagePreviewer>
+      </div>
+      <nav class="guides" aria-label="Advanced guides">
+        <a class="link" href="/why.html">Why Web SQLite? →</a>
+        <a class="link" href="/transactions.html">Transactions →</a>
+        <a class="link" href="/releases.html">Schema migrations →</a>
+      </nav>
+    </section>
+
     <a class="finish" href="/getting-started.html"
       >Start your first database →</a
     >
@@ -153,11 +159,6 @@ h2 {
   font:
     700 clamp(30px, 3.2vw, 38px) / 1.2 Kalam,
     cursive;
-}
-
-h3 {
-  font-size: 17px;
-  font-weight: 600;
 }
 
 p {
@@ -199,33 +200,12 @@ a:hover {
 
   .example {
     grid-template-columns: 1.45fr 1fr;
-    row-gap: 0;
-  }
-
-  .example > :first-child {
-    align-self: end;
-  }
-
-  .example > :last-child {
-    align-self: start;
   }
 
   .example .vp-doc {
     grid-column: 1;
-    grid-row: 1 / span 2;
+    grid-row: 1;
   }
-}
-
-.output :deep(.copy),
-.output :deep(.lang) {
-  display: none;
-}
-.output :deep(pre) {
-  margin: 8px 0 18px;
-  border-left: 3px solid #70b393;
-  padding-left: 14px;
-  font: 14px/1.55 var(--vp-font-family-mono);
-  overflow-x: auto;
 }
 
 .vp-doc :deep(.language-js) {

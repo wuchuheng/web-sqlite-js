@@ -4,25 +4,28 @@ description: Try web-sqlite-js in the browser playground, load it from a CDN or 
 
 # Examples
 
-The Playground and Quick Start use `web-sqlite-js@2.6.1`. Choose where to run your first example.
+## Save a row in this browser
 
-| Where                                                                                 | What to try                                                                          |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [Live demo](/#playground)                                                             | Choose **Try it live** and run the insert below. Reload to see Sam again.            |
-| <a href="/examples/cdn.html" target="_blank" rel="noopener">Plain HTML with a CDN</a> | See a note saved in this browser. Open the page source to see the JavaScript module. |
-| [Your own Vite project](/getting-started)                                             | Set up the response headers, then run JavaScript in the entry module.                |
-
-In the practice editor, use this statement if it is not already filled in. Choose **Run SQL** once, then reload the page. You can also [inspect this row in DevTools](/devtools).
+<a href="/#practice" target="_blank" rel="noopener">Open the Playground</a> and replace the query in the editor with this SQL:
 
 ```sql
-INSERT INTO users (username, email) VALUES ('Sam', 'sam@example.com');
+INSERT INTO users (username, email)
+VALUES ('Sam', 'sam@example.com');
 ```
 
-The Playground accepts SQL. The examples below use JavaScript to call SQLite from your app.
+Change `Sam` to a name you’ll recognize. Choose **Run SQL** once.
+
+Note the ID beside your name. Reload the Playground. It runs a `SELECT` automatically, so look for the same name and ID in the results. Keep that tab open to <a href="/devtools.html#inspect-a-table" target="_blank" rel="noopener">find the same row in DevTools</a>.
+
+## Run a single HTML file
+
+<a href="/examples/cdn.html" target="_blank" rel="noopener">Open the CDN example</a>. The first time you open the page, it saves and displays `Hello from CDN` with ID `1`. On reload, it skips the duplicate insert and displays the same row. View the page source to see the script, or [run a notes form locally with plain HTML](/frameworks/cdn).
 
 ## Save a note and mark it complete
 
-Replace your Vite entry module with the code below. It creates a separate `notes-example` database. A new note starts with `done = 0`. An update changes it to `1`, and the query selects completed notes.
+Use a [Vite app](/getting-started) with `web-sqlite-js` installed and both isolation headers set. Run this example in `src/main.js` or `src/main.ts`. It opens a separate database called `notes-example`.
+
+The new note starts with `done = 0`. The update marks it complete by setting `done = 1`, and the query returns only completed notes.
 
 ```js
 import openDB from "web-sqlite-js";
@@ -51,23 +54,27 @@ try {
 }
 ```
 
-The first run prints one completed note. On reload, `INSERT OR IGNORE` skips the existing ID, so the same note appears once.
+Open the app and check the browser console. On the first run and after a reload, you should see one completed note.
 
 ```json
 [{ "body": "Send the invoice" }]
 ```
 
-Try changing only the query's bound value to `{ $done: 0 }`. The result is `[]` because the only note has already been completed.
+On reload, `INSERT OR IGNORE` skips the insert because ID `1` already exists. The update and query still run.
+
+Try changing only the query's bound value to `{ $done: 0 }`. The result is `[]` because the only note is complete.
 
 ## More examples
+
+Want to try this with a real checkbox? Open the [task list](/tutorials/todos) or [choose your framework](/frameworks/). Add a task, check it off, reload and find it under **Completed**.
 
 | Try this                                                         | What to check                                     |
 | ---------------------------------------------------------------- | ------------------------------------------------- |
 | [Create, read, update and delete a contact](/essentials#execute) | Watch an email change, then see the empty result. |
-| [Find Alice by name](/essentials#parameter-binding)              | Compare positional and named parameters.          |
+| [Search for `O'Neil`](/essentials#parameter-binding)             | Compare positional and named parameters.          |
 | [Read after a reload](/storage#check-persistence)                | Find Alice without inserting her again.           |
-| [Commit two writes](/transactions#commit)                        | Add Bob and his log entry together.               |
-| [Roll back two writes](/transactions#rollback)                   | Check that only Alice and her log remain.         |
+| [Import contacts](/transactions#commit)                          | Commit contacts and logs in temporary tables.     |
+| [Roll back the import](/transactions#rollback)                   | Confirm only Alice and her log entry remain.      |
 | [Add a column](/releases#usage)                                  | Upgrade a table without losing existing rows.     |
-| [Preview seed SQL](/devtools#version-tools)                      | Test an update while keeping Sam's original row.  |
+| [Preview seed SQL](/devtools/versions#version-tools)             | Try an update on an in-memory copy.               |
 | [Trace SQL](/debugging)                                          | Read the time spent executing a statement.        |

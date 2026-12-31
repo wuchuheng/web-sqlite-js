@@ -1,0 +1,24 @@
+## Check what survived {#clean-up-and-verify}
+
+In the [task list](#todos), delete a task you just added and choose **Undo**. Reload the example. The restored task should still be there.
+
+**Undo** restores the last deletion or **Clear completed** operation. Use it before the next deletion or reload. Each new task gets a fresh ID so a stale button can’t act on an unrelated task.
+
+**Complete all** checks every active task. **Clear completed** deletes every checked task. Both apply to the whole list, including tasks hidden by the current filter.
+
+::: details Try a rollback in your local copy
+Undo restores data after a commit. A rollback cancels a transaction before it commits.
+
+In your own copy of the app, find the batch insert loop in `submit` in `todos.ts`. Temporarily replace that loop with this code.
+
+```ts
+for (const line of lines) {
+  await tx.exec(insert, [line]);
+  throw new Error("Stop after the first insert");
+}
+```
+
+Add two distinctive titles on separate lines. The callback rejects after its first insert. Reload and look for both titles. Neither should be there. Restore the loop and try again to save the pair.
+
+For a standalone version with a temporary table, [run the rollback example](/transactions#rollback).
+:::

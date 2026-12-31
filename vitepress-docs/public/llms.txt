@@ -1,23 +1,35 @@
 # Web SQLite (web-sqlite-js)
 
-> A JavaScript and TypeScript library for running SQLite in a browser. SQLite WebAssembly runs in a Web Worker. The database file lives in the browser's Origin Private File System (OPFS).
+> Web SQLite is a JavaScript and TypeScript library that runs SQLite in a browser. Apps can save data locally and query it after a reload without a database server.
 
-The Playground uses `web-sqlite-js@2.6.1`. Install with `npm install web-sqlite-js`. Serve the app over HTTPS or localhost with cross-origin isolation enabled. No database server is required.
+Try SQL in the [Playground](https://web-sqlite-js.wuchuheng.com/#practice), which runs `web-sqlite-js@3.0.0`, or install with `npm install web-sqlite-js`. Serve your app over HTTPS or localhost with cross-origin isolation enabled.
 
-Rows in persistent tables survive reloads on the same origin in the same browser profile. Clearing site data or browser eviction can remove the files. The library does not sync them across devices.
+SQLite WebAssembly runs in a Web Worker. Database files live in the browser's Origin Private File System (OPFS), scoped to an origin and browser profile. Clearing site data or browser eviction can remove the files. The library does not sync them across devices.
 
 ## Documentation
 
-- [Quick start](https://web-sqlite-js.wuchuheng.com/getting-started): Install, open a database and verify a saved row.
-- [Deployment](https://web-sqlite-js.wuchuheng.com/deployment): Set COOP and COEP headers for SharedArrayBuffer.
-- [API reference](https://web-sqlite-js.wuchuheng.com/api): openDB, db.exec, db.query, db.transaction, db.export, db.download and db.close.
-- [Download a snapshot](https://web-sqlite-js.wuchuheng.com/api#db-download) with `await db.download()` from a click handler. Use `await db.export()` to get a File instead.
+- [Why Web SQLite?](https://web-sqlite-js.wuchuheng.com/why) compares local storage options.
+- [Quick Start](https://web-sqlite-js.wuchuheng.com/getting-started) walks through installation, opening a database and reading a saved row after reload.
+- [Open a database](https://web-sqlite-js.wuchuheng.com/opening) explains how to share a connection and when to close it.
+- [Database backup](https://web-sqlite-js.wuchuheng.com/backup) covers saving and checking a snapshot.
+- [Change notifications](https://web-sqlite-js.wuchuheng.com/changes) explains when a committed write should refresh a view.
+- [Logging](https://web-sqlite-js.wuchuheng.com/logging) traces one connection.
+- [Version management](https://web-sqlite-js.wuchuheng.com/versions) shows how to try a migration on a development copy.
+- [Deployment](https://web-sqlite-js.wuchuheng.com/deployment) covers the COOP and COEP headers required for SharedArrayBuffer.
+- [Frameworks](https://web-sqlite-js.wuchuheng.com/frameworks/) covers [Vanilla JavaScript](https://web-sqlite-js.wuchuheng.com/frameworks/vanilla), React and Next.js (`web-sqlite-js/react`), Vue and Nuxt (`web-sqlite-js/vue`), SolidJS, Angular, Svelte and plain HTML with a CDN.
+- [Framework adapters](https://web-sqlite-js.wuchuheng.com/frameworks/#adapters) expose connection state through `useDb`, read with `useQuery` and `useFirst`, and group writes with `useTransaction`. [useExec](https://web-sqlite-js.wuchuheng.com/frameworks/react#exec) returns a function. Bind a scalar, use a tuple for separate arguments, or pass a function returning `{ sql, params }`. Angular provides the `Sql` service. Refresh reads explicitly after commit.
+- [Tutorials](https://web-sqlite-js.wuchuheng.com/tutorials/) show how to build notes and task apps and test snapshots.
+- [Field notes in three steps](https://web-sqlite-js.wuchuheng.com/tutorials/steps) pairs each step with source code and a running example.
+- [Blog](https://web-sqlite-js.wuchuheng.com/blog/) shows how to build a local notes app in each framework or one HTML file, and how to verify persistence after a reload.
+- [API reference](https://web-sqlite-js.wuchuheng.com/api) covers `openDB`, `db.exec`, `db.query`, `db.transaction`, `db.export`, `db.download` and `db.close`.
+- [Download a snapshot](https://web-sqlite-js.wuchuheng.com/api/download) with `await db.download()` from a click handler. Use `await db.export()` to get a File instead.
+- [Install Web SQLite DevTools](https://chromewebstore.google.com/detail/web-sqlite-devtools/gacoipdgbohogohjdofcnbflcfldidfh) from the Chrome Web Store.
 - [Inspect a live connection](https://web-sqlite-js.wuchuheng.com/devtools) with the SQLite panel or `window.sqlite` in the Playground.
-- [Offscreen DevTools](https://web-sqlite-js.wuchuheng.com/devtools#offscreen) for a Chrome extension's own development build.
-- [Storage](https://web-sqlite-js.wuchuheng.com/storage): A new database opens <name>/versions/0.0.0.sqlite3 by default. It does not import databases from earlier layouts.
-- [Transactions](https://web-sqlite-js.wuchuheng.com/transactions): Commit and rollback examples.
-- [Migrations](https://web-sqlite-js.wuchuheng.com/releases): Update a schema while preserving user rows.
-- [Troubleshooting](https://web-sqlite-js.wuchuheng.com/troubleshooting): Browser requirements, duplicate connections and missing data.
+- [Offscreen DevTools](https://web-sqlite-js.wuchuheng.com/devtools/extensions#offscreen) for a Chrome extension's own development build.
+- [Storage](https://web-sqlite-js.wuchuheng.com/storage) explains where to find the database file.
+- [Transactions](https://web-sqlite-js.wuchuheng.com/transactions) shows how to commit or roll back a group of writes.
+- [Migrations](https://web-sqlite-js.wuchuheng.com/releases) explains how to update a schema while preserving user rows.
+- [Troubleshooting](https://web-sqlite-js.wuchuheng.com/troubleshooting) covers browser requirements, duplicate connections and missing data.
 
 ## Project
 
