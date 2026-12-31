@@ -30,6 +30,37 @@
   --vp-c-brand-soft: #76c99722;
 }
 
+/* Keep the homepage and its demos on the same slim, rounded scrollbar style. */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--doc-thumb) transparent;
+}
+
+html::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html::-webkit-scrollbar-thumb {
+  background: var(--doc-thumb);
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+
+html:hover {
+  scrollbar-color: var(--vp-c-text-2) transparent;
+}
+
+html:hover::-webkit-scrollbar-thumb {
+  background: var(--vp-c-text-2);
+  background-clip: padding-box;
+}
+
 .Layout .VPHome {
   max-width: 1400px !important;
   margin: 0 auto 32px;

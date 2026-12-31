@@ -51,18 +51,39 @@ const message = computed(() => {
 <style scoped>
 .table-container {
   width: 100%;
-  padding: 15px 16px;
+  padding: 0;
   min-width: 0;
 }
 .table-scroll {
   background: #fdfbf6;
   color: #242b27;
   border: 1px solid #bdbbb0;
-  border-radius: 8px;
   overflow: auto;
   max-height: 300px;
   min-height: 166px;
   font: 14px/1.45 var(--vp-font-family-base);
+  scrollbar-width: thin;
+  scrollbar-color: #a8b1aa transparent;
+}
+.table-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.table-scroll::-webkit-scrollbar-thumb {
+  background: #a8b1aa;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+.table-scroll:hover {
+  scrollbar-color: #68756b transparent;
+}
+.table-scroll:hover::-webkit-scrollbar-thumb {
+  background: #68756b;
+  background-clip: padding-box;
 }
 .message {
   padding: 18px 12px;
@@ -188,9 +209,6 @@ td span {
   }
 }
 @media (max-width: 530px) {
-  .table-container {
-    padding: 12px;
-  }
   .demo {
     --row-height: 34px;
     min-height: 138px;
