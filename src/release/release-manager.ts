@@ -17,6 +17,7 @@ import {
 import type {
   DBInterface,
   SQLParams,
+  SqlLogOptions,
   ExecResult,
   ExecParams,
   InspectionResult,
@@ -109,7 +110,7 @@ export const openReleaseDB = async ({
     sql: string,
     params?: SQLParams,
     target: DbTarget = "active",
-    transactionId?: number,
+    flags?: Pick<ExecParams, "transactionId" | "role">,
   ): Promise<T[]> => {
     if (typeof sql !== "string" || sql.trim() === "") {
       throw new Error("SQL query must be a non-empty string");
@@ -118,7 +119,7 @@ export const openReleaseDB = async ({
       sql,
       bind: params,
       target,
-      transactionId,
+      ...flags,
     });
   };
 
@@ -126,8 +127,8 @@ export const openReleaseDB = async ({
     _exec(sql, params, "meta", { silentChange: true });
   const migrationExec = (sql: string) =>
     _exec(sql, undefined, "active", { silentChange: true });
-  const metaQuery = <T = unknown>(sql: string, params?: SQLParams) =>
-    _query<T>(sql, params, "meta");
+  const metaQuery = <T = unknown>(sql: string, role?: string) =>
+    _query<T>(sql, undefined, "meta", { role });
 
   /**
    * Ensures metadata tables exist and applies F-003 migration to add original SQL columns.
@@ -193,9 +194,10 @@ export const openReleaseDB = async ({
   await ensureMetadata();
   console.debug("[openDB] ensured metadata tables and default row");
 
-  const readHistory = () =>
+  const readHistory = (role?: string) =>
     metaQuery<ReleaseRow>(
       "SELECT id, version, migrationSQLHash, seedSQLHash, originalMigrationSQL, originalSeedSQL, mode, createdAt FROM release ORDER BY id",
+      role,
     );
   const history = await readHistory();
   if (!history.length) throw new Error("release metadata not initialized");
@@ -500,8 +502,9 @@ export const openReleaseDB = async ({
   const query = async <T = unknown>(
     sql: string,
     params?: SQLParams,
+    { role }: SqlLogOptions = {},
   ): Promise<T[]> => {
-    return runMutex(() => _query<T>(sql, params, "active"));
+    return runMutex(() => _query<T>(sql, params, "active", { role }));
   };
 
   let transactionSequence = 0;
@@ -522,9 +525,13 @@ export const openReleaseDB = async ({
             assertActive();
             return execInTransaction(sql, params);
           },
-          query: async <U = unknown>(sql: string, params?: SQLParams) => {
+          query: async <U = unknown>(
+            sql: string,
+            params?: SQLParams,
+            { role }: SqlLogOptions = {},
+          ) => {
             assertActive();
-            return _query<U>(sql, params, "active", transactionId);
+            return _query<U>(sql, params, "active", { transactionId, role });
           },
         });
         active = false;
@@ -718,7 +725,7 @@ export const openReleaseDB = async ({
     release: devToolRelease,
     rollback: devToolRollback,
     openCursor: cursors.openCursor,
-    execute: async (sql, bind, { signal } = {}) => {
+    execute: async (sql, bind, { signal, role } = {}) => {
       if (signal?.aborted) throw cancelled();
       const activation = latestRow;
       return runMutex(async () => {
@@ -740,6 +747,7 @@ export const openReleaseDB = async ({
             {
               sql,
               bind,
+              role,
               cancellation,
             },
           );
@@ -756,10 +764,11 @@ export const openReleaseDB = async ({
           silentChange: true,
         }),
       ),
-    getInfo: () =>
+    getInfo: ({ role } = {}) =>
       runMutex(async () => {
         const [runtime] = await metaQuery<{ sqliteVersion: string }>(
           "SELECT sqlite_version() AS sqliteVersion",
+          role,
         );
         return {
           filename: name,
@@ -769,9 +778,9 @@ export const openReleaseDB = async ({
           libraryVersion,
         };
       }),
-    getReleases: () =>
+    getReleases: ({ role } = {}) =>
       runMutex(async () => {
-        const rows = await readHistory();
+        const rows = await readHistory(role);
         return rows.map((row) => ({
           version: row.version,
           mode: row.mode,
@@ -811,6 +820,13 @@ export const openReleaseDB = async ({
     onChange,
     devTool,
   };
+  // Adapter reads must never execute the writes allowed by db.query().
+  Object.defineProperty(db, Symbol.for("web-sqlite-js.readonly"), {
+    value: <T>(sql: string, bind?: SQLParams) =>
+      runMutex(() =>
+        sendMsg<T[], ExecParams>(SqliteEvent.READ_ONLY, { sql, bind }),
+      ),
+  });
 
   // v2.1.0: Create DatabaseRecord for registry and global namespace
   // F-003: Include original SQL Maps

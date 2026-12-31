@@ -175,7 +175,9 @@ it("quarantines a timed-out worker and drops a late reply without reporting a co
     expect(first).rejects.toThrow(/15ms/),
     expect(queued).rejects.toThrow(/15ms/),
   ]);
-  onmessage({ data: { id: 1, success: true, changed: true } } as MessageEvent);
+  onmessage({
+    data: { id: 1, success: true, changed: { tables: ["t"] } },
+  } as MessageEvent);
   await expect(bridge.sendMsg(SqliteEvent.QUERY)).rejects.toThrow(/15ms/);
   expect(changes).toBe(0);
   expect(failures).toBe(1);

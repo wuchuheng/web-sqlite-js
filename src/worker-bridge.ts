@@ -6,6 +6,7 @@ import {
   type SqliteResMsg,
   SqliteEvent,
 } from "./types/message";
+import type { DatabaseChange } from "./types/DB";
 import type { LogDispatcher } from "./logs/log-dispatcher";
 
 /**
@@ -18,7 +19,7 @@ export const DEFAULT_BRIDGE_TIMEOUT_MS = 5_000;
 export const INSPECTION_TIMEOUT_MS = 60_000;
 
 export type WorkerBridgeOptions = {
-  notifyChange?: () => void;
+  notifyChange?: (change: DatabaseChange) => void;
   onFatal?: () => void;
   /**
    * Per-message timeout in milliseconds. Defaults to DEFAULT_BRIDGE_TIMEOUT_MS.
@@ -124,7 +125,7 @@ export const createWorkerBridge = (
     }
 
     idMapPromise.delete(id);
-    if (event.data.changed) options.notifyChange?.();
+    if (event.data.changed) options.notifyChange?.(event.data.changed);
 
     // Dispatch logs to registered callbacks
     if (logs && logs.length > 0) {

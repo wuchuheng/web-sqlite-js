@@ -429,15 +429,33 @@ export interface Sqlite3Capi {
   sqlite3_backup_finish(backup: number): number;
   sqlite3_set_authorizer(
     db: Sqlite3DB,
-    authorize: (context: number, action: number) => number,
+    authorize:
+      | ((
+          context: number,
+          action: number,
+          name: string | 0,
+          detail: string | 0,
+          schema: string | 0,
+        ) => number)
+      | 0,
     context: number,
   ): number;
+  readonly SQLITE_INSERT: number;
+  readonly SQLITE_UPDATE: number;
+  readonly SQLITE_DELETE: number;
+  readonly SQLITE_TRANSACTION: number;
+  readonly SQLITE_SAVEPOINT: number;
   readonly SQLITE_ATTACH: number;
   readonly SQLITE_DENY: number;
   readonly SQLITE_PRAGMA: number;
   sqlite3_commit_hook(
     db: Sqlite3DB,
     callback: () => number,
+    context: number,
+  ): unknown;
+  sqlite3_rollback_hook(
+    db: Sqlite3DB,
+    callback: () => void,
     context: number,
   ): unknown;
   sqlite3_get_autocommit(db: Sqlite3DB): number;

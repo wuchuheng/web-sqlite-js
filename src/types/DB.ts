@@ -28,9 +28,17 @@ export type LogEntry = {
   data: unknown;
 };
 
+/** Main tables that may have changed. A null list invalidates the whole connection. */
+export type DatabaseChange = {
+  readonly tables: readonly string[] | null;
+};
+
 export type DbTarget = "active" | "meta";
 
-export type ExecParams = {
+/** Optional caller label for this statement's logs. Blank labels are omitted. */
+export type SqlLogOptions = { role?: string };
+
+export type ExecParams = SqlLogOptions & {
   sql: string;
   bind?: SQLParams;
   target?: DbTarget;
@@ -135,6 +143,7 @@ export interface DBInterface {
    *
    * @param sql - SELECT SQL to execute.
    * @param params - Optional bind parameters for the query.
+   * @param options - Optional caller label for this query's logs.
    * @returns Array of result rows.
    *
    * @example
@@ -145,7 +154,11 @@ export interface DBInterface {
    * );
    * ```
    */
-  query<T = unknown>(sql: string, params?: SQLParams): Promise<T[]>;
+  query<T = unknown>(
+    sql: string,
+    params?: SQLParams,
+    options?: SqlLogOptions,
+  ): Promise<T[]>;
 
   /**
    * Execute a transaction with automatic rollback on error.
@@ -190,7 +203,7 @@ export interface DBInterface {
   onLog(callback: (log: LogEntry) => void): () => void;
 
   /** Invalidate cached data after a local write commit or version switch. */
-  onChange(callback: () => void): () => void;
+  onChange(callback: (change: DatabaseChange) => void): () => void;
 
   /**
    * Dev tooling for creating and managing dev versions.
@@ -217,7 +230,7 @@ export interface Transaction {
   /**
    * Execute a query within the transaction.
    */
-  query<T = unknown>(sql: string, params?: SQLParams): Promise<T[]>;
+  query: DBInterface["query"];
 }
 
 /** Active migration and runtime versions for this open connection. */
@@ -274,7 +287,7 @@ export type DevTool = {
   execute(
     sql: string,
     params?: SQLParams,
-    options?: InspectionOptions,
+    options?: InspectionOptions & SqlLogOptions,
   ): Promise<InspectionResult>;
   /** Prepare one read-only statement on an independent snapshot. */
   openCursor(
@@ -283,9 +296,9 @@ export type DevTool = {
     options?: InspectionOptions,
   ): Promise<InspectionCursor>;
   /** Report the active migration, web-sqlite-js version and SQLite engine version. */
-  getInfo(): Promise<DatabaseInfo>;
+  getInfo(options?: SqlLogOptions): Promise<DatabaseInfo>;
   /** Read the ordered release history, including development versions. */
-  getReleases(): Promise<ReleaseInfo[]>;
+  getReleases(options?: SqlLogOptions): Promise<ReleaseInfo[]>;
   /** Run only this seed on a disposable in-memory copy of the current version. */
   previewSeed(seedSQL: string): Promise<void>;
   /**

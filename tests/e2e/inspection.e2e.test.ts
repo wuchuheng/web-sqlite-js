@@ -2,6 +2,62 @@ import { expect, test } from "vitest";
 import { openDB } from "../../src/main";
 import type { LogEntry } from "../../src/types/DB";
 
+test("a log role belongs only to the request that supplied it", async () => {
+  const db = await openDB("roles-" + crypto.randomUUID());
+  const logs: LogEntry[] = [];
+  const stop = db.onLog((entry) => logs.push(entry));
+  try {
+    const sql = "SELECT sqlite_version() AS sqliteVersion";
+    const auto = { role: "devTool" };
+    await Promise.all([
+      db.devTool.execute(sql),
+      db.devTool.execute(sql, undefined, auto),
+      db.query(sql),
+      db.devTool.getInfo(auto),
+      db.devTool.getInfo(),
+      db.devTool.execute(sql, undefined, { role: "  " }),
+    ]);
+    expect(logs.map(({ data }) => data)).toMatchObject([
+      { sql, source: "devtools" },
+      { sql, source: "devtools", role: "devTool" },
+      { sql, source: "app" },
+      { sql, source: "internal", role: "devTool" },
+      { sql, source: "internal" },
+      { sql, source: "devtools" },
+    ]);
+    for (const index of [0, 2, 4, 5]) {
+      expect(logs[index].data).not.toHaveProperty("role");
+    }
+    await db.devTool.getReleases(auto);
+    expect(logs.at(-1)?.data).toMatchObject({
+      source: "internal",
+      role: "devTool",
+    });
+    await db.query(sql, undefined, { role: "" });
+    expect(logs.at(-1)?.data).not.toHaveProperty("role");
+    await db.transaction(async (tx) => {
+      await tx.query(sql, undefined, auto);
+      expect(logs.at(-1)?.data).toMatchObject({
+        source: "app",
+        role: "devTool",
+        transactionId: expect.any(Number),
+      });
+      await tx.query(sql);
+      expect(logs.at(-1)?.data).not.toHaveProperty("role");
+    });
+    await expect(
+      db.devTool.execute("SELECT * FROM missing", undefined, auto),
+    ).rejects.toThrow();
+    expect(logs.at(-1)).toMatchObject({
+      level: "error",
+      data: { source: "devtools", role: "devTool" },
+    });
+  } finally {
+    stop();
+    await db.close();
+  }
+});
+
 test("inspection preserves SQL values, column order, empty headers and single execution", async () => {
   const db = await openDB("inspect-" + crypto.randomUUID());
   try {

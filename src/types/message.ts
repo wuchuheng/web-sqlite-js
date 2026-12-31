@@ -1,4 +1,4 @@
-import type { ExecParams } from "./DB";
+import type { DatabaseChange, ExecParams } from "./DB";
 
 /**
  * SqliteEvent enum used at runtime and in types.
@@ -15,6 +15,7 @@ export enum SqliteEvent {
   RUN = "run",
   /** Execute query and return rows */
   QUERY = "query",
+  READ_ONLY = "read-only",
   INSPECT = "inspect",
   CURSOR_OPEN = "cursor-open",
   CURSOR_FETCH = "cursor-fetch",
@@ -69,7 +70,7 @@ export type SqliteResMsg<T> = {
   error?: Error;
   payload?: T;
   logs?: WorkerLogEntry[];
-  changed?: boolean;
+  changed?: DatabaseChange;
 };
 
 /**

@@ -33,6 +33,7 @@ it("reopens the actual development copy and can roll back to dev and release fil
     db.onChange(events);
     await db.devTool.release(first);
     expect(events).toHaveBeenCalledTimes(1);
+    expect(events).toHaveBeenCalledWith({ tables: null });
     await db.close();
 
     db = await openDB(filename, { releases: [base] });
@@ -87,6 +88,7 @@ it("reopens the actual development copy and can roll back to dev and release fil
     ]);
     expect(await db.devTool.getReleases()).toHaveLength(2);
     expect(changes).toHaveBeenCalledTimes(3);
+    expect(changes).toHaveBeenLastCalledWith({ tables: null });
     await expect(db.devTool.rollback("0.0.0")).rejects.toThrow("below");
     for (const map of [
       record.migrationSQL,

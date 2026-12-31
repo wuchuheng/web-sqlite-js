@@ -4,6 +4,8 @@ import { opfsFailure } from "./jswasm/opfs-response";
 import { prepareSnapshot } from "./inspection/snapshot";
 import { cancelled } from "./inspection/cancel";
 import { rowBytes } from "./inspection/row-bytes";
+import { watchCommits } from "./commit-changes";
+import { readRows } from "./read-only";
 import type { ExecParams, InspectionResult, SqlValue } from "./types/DB";
 import { previewSeed } from "./release/preview-seed";
 import {
@@ -27,8 +29,7 @@ let sqlite3: Sqlite3 | null = null;
 let cursor: Awaited<ReturnType<typeof prepareSnapshot>> | undefined;
 let cleanupFailure: Error | undefined;
 let isDebug = false;
-// Commit hooks cannot re-enter SQLite. Coalesce them into the worker reply.
-let committed = false;
+let changes: ReturnType<typeof watchCommits> | undefined;
 
 // Log collection for structured logging
 let workerLogs: WorkerLogEntry[] = [];
@@ -116,15 +117,9 @@ const handleOpen = async (payload: OpenDBArgs) => {
   // Keep the original connection usable if opening the destination fails.
   const next = new sqlite3.oo1!.OpfsDb!(filename, "c");
   try {
-    sqlite3.capi.sqlite3_commit_hook(
-      next,
-      () => {
-        committed = true;
-        return 0;
-      },
-      0,
-    );
+    const nextChanges = watchCommits(sqlite3.capi, next);
     activeDb?.close();
+    changes = nextChanges;
   } catch (error) {
     next.close();
     throw error;
@@ -231,7 +226,8 @@ function handleSQL(event: SqliteEvent, payload: ExecParams) {
       : target === "meta" || payload.silentChange
         ? "internal"
         : "app";
-  const context = { sql, bind, source, transactionId };
+  const role = typeof payload.role === "string" && payload.role.trim();
+  const context = { sql, bind, source, transactionId, ...(role && { role }) };
   try {
     let result: unknown;
     if (event === SqliteEvent.INSPECT) {
@@ -243,6 +239,13 @@ function handleSQL(event: SqliteEvent, payload: ExecParams) {
         );
       }
       previewSeed(sqlite3!, db, sql);
+    } else if (event === SqliteEvent.READ_ONLY) {
+      try {
+        result = readRows(sqlite3!, db, payload);
+      } finally {
+        // The read-only guard temporarily replaces the connection authorizer.
+        changes?.observe();
+      }
     } else if (event === SqliteEvent.QUERY) {
       result = db.selectObjects(sql, bind);
     } else {
@@ -299,6 +302,7 @@ const handlePrepare = (payload: unknown): PrepareResponse => {
 
 const handleClose = () => {
   if (activeDb) {
+    changes = undefined;
     activeDb.close();
     activeDb = null;
     activeFilename = undefined;
@@ -323,7 +327,10 @@ const handleMessage = async (
 
   // Clear logs for this request
   workerLogs = [];
-  committed = false;
+  const takeChange = () => {
+    const change = changes?.take();
+    return (payload as ExecParams)?.silentChange ? undefined : change;
+  };
 
   try {
     if (opfsFailure || cleanupFailure) throw opfsFailure ?? cleanupFailure;
@@ -369,6 +376,7 @@ const handleMessage = async (
 
       case SqliteEvent.EXECUTE:
       case SqliteEvent.QUERY:
+      case SqliteEvent.READ_ONLY:
       case SqliteEvent.INSPECT:
       case SqliteEvent.PREVIEW_SEED:
         result = handleSQL(event, payload as ExecParams);
@@ -392,7 +400,7 @@ const handleMessage = async (
       id,
       success: true,
       payload: result,
-      changed: committed && !(payload as ExecParams)?.silentChange,
+      changed: takeChange(),
       logs: workerLogs.length > 0 ? [...workerLogs] : undefined,
     };
     self.postMessage(res);
@@ -420,7 +428,7 @@ const handleMessage = async (
         message: errorObj.message,
         stack: errorObj.stack,
       } as Error,
-      changed: committed && !(payload as ExecParams)?.silentChange,
+      changed: takeChange(),
       logs: workerLogs.length > 0 ? [...workerLogs] : undefined,
     };
     self.postMessage(res);
