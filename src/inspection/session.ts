@@ -1,7 +1,7 @@
 import { cancelled } from "./cancel";
 import {
   createWorkerBridge,
-  INSPECTION_TIMEOUT_MS,
+  SQL_TIMEOUT_MS,
   type WorkerBridge,
 } from "../worker-bridge";
 import type { LogDispatcher } from "../logs/log-dispatcher";
@@ -61,7 +61,7 @@ export function snapshotSession(
     try {
       const snapshot = await exportFile({ signal: controller.signal });
       if (closed) throw closed;
-      worker = createWorkerBridge(logger, { timeoutMs: INSPECTION_TIMEOUT_MS });
+      worker = createWorkerBridge(logger, { timeoutMs: SQL_TIMEOUT_MS });
       const columns = await worker.sendMsg<string[], CursorRequest>(
         SqliteEvent.CURSOR_OPEN,
         { snapshot, sql, bind },

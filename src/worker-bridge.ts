@@ -16,13 +16,22 @@ import type { LogDispatcher } from "./logs/log-dispatcher";
  * Must outlast the sqlite3.mjs opRun watchdog (3000ms).
  */
 export const DEFAULT_BRIDGE_TIMEOUT_MS = 5_000;
-export const INSPECTION_TIMEOUT_MS = 60_000;
+export const SQL_TIMEOUT_MS = 60_000;
+
+// A single SQL request can perform thousands of OPFS operations.
+const longRunningEvents = new Set([
+  SqliteEvent.EXECUTE,
+  SqliteEvent.QUERY,
+  SqliteEvent.READ_ONLY,
+  SqliteEvent.PREVIEW_SEED,
+  SqliteEvent.INSPECT,
+]);
 
 export type WorkerBridgeOptions = {
   notifyChange?: (change: DatabaseChange) => void;
   onFatal?: () => void;
   /**
-   * Per-message timeout in milliseconds. Defaults to DEFAULT_BRIDGE_TIMEOUT_MS.
+   * Override the event-specific timeout in milliseconds.
    */
   timeoutMs?: number;
   /**
@@ -170,8 +179,8 @@ export const createWorkerBridge = (
     if (stopped) return Promise.reject(stopped);
     const timeoutMs =
       options.timeoutMs ??
-      (event === SqliteEvent.INSPECT
-        ? INSPECTION_TIMEOUT_MS
+      (longRunningEvents.has(event)
+        ? SQL_TIMEOUT_MS
         : DEFAULT_BRIDGE_TIMEOUT_MS);
     const id = getLatestMsgId();
     const msg: SqliteReqMsg<TReq> = {

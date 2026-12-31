@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createWorkerBridge } from "./worker-bridge";
 import { createLogDispatcher } from "./logs/log-dispatcher";
 import { SqliteEvent, type SqliteReqMsg } from "./types/message";
@@ -182,4 +182,28 @@ it("quarantines a timed-out worker and drops a late reply without reporting a co
   expect(changes).toBe(0);
   expect(failures).toBe(1);
   expect(worker.onmessage).toBeNull();
+});
+
+it.each([
+  [SqliteEvent.EXECUTE, 60_000],
+  [SqliteEvent.QUERY, 60_000],
+  [SqliteEvent.READ_ONLY, 60_000],
+  [SqliteEvent.PREVIEW_SEED, 60_000],
+  [SqliteEvent.INSPECT, 60_000],
+  [SqliteEvent.OPEN, 5_000],
+] as const)("bounds %s requests at %i ms", async (event, limit) => {
+  vi.useFakeTimers();
+  try {
+    const worker = new FakeWorker({ responseDelayMs: limit + 1 });
+    const bridge = createWorkerBridge(createLogDispatcher(), {
+      workerFactory: () => worker as unknown as Worker,
+    });
+    const rejected = expect(bridge.sendMsg(event)).rejects.toThrow(
+      `${limit}ms`,
+    );
+    await vi.advanceTimersByTimeAsync(limit);
+    await rejected;
+  } finally {
+    vi.useRealTimers();
+  }
 });
