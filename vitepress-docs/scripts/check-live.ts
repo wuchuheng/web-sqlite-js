@@ -100,9 +100,34 @@ async function checkHookTutorial(page: Page) {
   await frame.getByText("Camera").waitFor();
 }
 
+async function checkSimpleTodos(page: Page) {
+  await page.goto("/demos/react-simple-todos.html");
+  const input = page.getByLabel("New task");
+  for (const title of ["Buy milk", "Call Sam"]) {
+    await input.fill(title);
+    await input.press("Enter");
+    await page.getByText(title).waitFor();
+  }
+  await page.reload();
+  await page.getByRole("checkbox", { name: "Buy milk" }).click();
+  await page.locator("input:checked").waitFor();
+  await page
+    .locator("li")
+    .filter({ hasText: "Call Sam" })
+    .getByText("Delete")
+    .click();
+  await page.getByText("Call Sam").waitFor({ state: "hidden" });
+  await page.reload();
+  await page.locator("input:checked").waitFor();
+  assert.deepEqual(await page.locator("li span").allTextContents(), [
+    "Buy milk",
+  ]);
+}
+
 export async function checkLive(browser: Browser, baseURL: string) {
   const tutorial = await browser.newPage({ baseURL, serviceWorkers: "block" });
   try {
+    await checkSimpleTodos(tutorial);
     await checkHookTutorial(tutorial);
   } finally {
     await tutorial.close();

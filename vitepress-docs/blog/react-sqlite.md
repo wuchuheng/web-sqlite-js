@@ -91,8 +91,10 @@ Reload the same URL in the same browser profile. Both notes should return from t
 
 ### Try a blank note {#prove-the-relationship-and-the-rollback}
 
-Enter a new notebook name such as `Ghost`, leave **Note** empty and choose **Save**. SQLite rejects the note with a `CHECK` error. The error leaves the callback, so SQLite [rolls back](/transactions#rollback) the new notebook too.
+Enter a new notebook name such as `Ghost`, leave **Note** empty and choose **Save**. SQLite rejects the note with a `CHECK` error. The error leaves the callback, so the transaction helper [rolls back](/transactions#rollback) the new notebook too.
 
 The failed save skipped `list.refresh()`. React is still showing the old list. Choose **Read notes** and wait for the error to clear. The join includes empty notebooks, so a leftover notebook would appear as **Ghost · (empty)**. You should see both Coast notes and no Ghost.
 
 Use the same button if a save succeeds but the following read fails. If the note is already there, another submission would save it twice.
+
+[Follow a React Todo app in Chrome DevTools](/blog/react-sqlite-wasm#inspect-the-live-database-in-chrome) to see the SQL behind each click.

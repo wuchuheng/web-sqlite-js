@@ -107,6 +107,7 @@ export const sidebar: DefaultTheme.Sidebar = {
       text: "Blog",
       items: [
         { text: "All articles", link: "/blog/" },
+        { text: "React Todo and DevTools", link: "/blog/react-sqlite-wasm" },
         {
           text: "Did SQLite save that row?",
           link: "/blog/sqlite-after-reload",

@@ -26,3 +26,7 @@ Use sample text. The demos on this site share the `article-books` database in yo
 ## Did SQLite really save that row?
 
 A page can recreate its sample data every time it loads. [Try a reload experiment](/blog/sqlite-after-reload) with a phrase the app can’t guess, then check the downloaded database independently.
+
+## SQLite WASM in React web apps
+
+[Build a React Todo app and debug it in Chrome DevTools](/blog/react-sqlite-wasm). Start with Vite, then follow each task from the form to a SQLite row and back after reopening the app.

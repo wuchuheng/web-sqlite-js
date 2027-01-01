@@ -46,18 +46,26 @@ function compilePanel(id: string, filename: string, code: string) {
 
 try {
   for (const [id, filename, , , main] of clients) {
-    for (const variant of ["books", "todos"]) {
+    const variants = ["books", "todos"];
+    if (id === "react") variants.push("simple-todos");
+    for (const variant of variants) {
       const name = id + "-" + variant;
       const dir = join(root, name);
       mkdirSync(dir);
       const adapter = variant === "todos";
       const example = (file: string) =>
         readFileSync(join(docs, "frameworks/examples", file), "utf8");
-      const panel = adapter ? example(filename) : component(id, filename);
+      const panel =
+        variant === "simple-todos"
+          ? source("examples/Todo.tsx")
+          : adapter
+            ? example(filename)
+            : component(id, filename);
       const app = id === "react" ? "App.tsx" : "App.ts";
       writeFileSync(join(dir, app), compilePanel(id, filename, panel));
       if (adapter) writeFileSync(join(dir, "todos.ts"), example("todos.ts"));
-      else writeFileSync(join(dir, "store.ts"), source("examples/books.ts"));
+      else if (variant === "books")
+        writeFileSync(join(dir, "store.ts"), source("examples/books.ts"));
       const start = adapter && id === "vue" ? example("vue-main.ts") : main;
       entries[name] = join(dir, "main.tsx");
       writeFileSync(
